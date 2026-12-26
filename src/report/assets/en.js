@@ -161,6 +161,7 @@ const TEXT = (() => {
     clicksFromStart: (n) => `${count(n, 'click')} from the start page`,
     clicksUnit: (n) => (n === 1 ? 'click' : 'clicks'),
     unlinked: { name: 'In the sitemap, but no page links to them', short: 'No link', unit: 'sitemap only' },
+    unlinkedVersions: { name: 'In the sitemap or in hreflang, but no page links to them', short: 'No link', unit: 'sitemap or hreflang' },
     external: { name: 'Links to other sites', short: 'Off site', unit: 'other hosts' },
     rowLabel: (name, n) => `${name}: ${urls(n)}`,
     deeper: (clicks) => `Deeper than ${count(clicks, 'click')}. Search engines visit pages this far down less often.`,
@@ -302,6 +303,15 @@ const TEXT = (() => {
       canonicalTags: (n) => `(${num(n)} canonical tags)`,
       metaRobots: 'Meta robots',
       robotsHeader: 'X-Robots-Tag',
+      versions: 'Language versions (hreflang)',
+      firstVersions: (shown, total) => `The first ${num(shown)} of ${num(total)} (all of them are in crawl.json):`,
+      noCode: 'no code',
+      notInCrawl: 'not in this crawl',
+      /** 1 is the HTML, 2 the HTTP header and 4 the sitemap: this is their sum. */
+      namedIn: (places) => `named in the ${list(['HTML', 'HTTP header', 'sitemap'].filter((_, i) => places & (1 << i)))}`,
+      namedBy: (shown, total) => (total > shown
+        ? `The first ${num(shown)} of the ${num(total)} pages that name this URL as a version (all of them are in crawl.json):`
+        : shown === 1 ? 'The page that names this URL as a version:' : 'Pages that name this URL as a version:'),
       content: 'Content',
       title: 'Title',
       titleTags: (n) => `(${num(n)} title tags)`,
@@ -325,8 +335,6 @@ const TEXT = (() => {
       openGraph: 'Open Graph',
       present: 'Present',
       missing: 'Missing',
-      hreflang: 'Hreflang',
-      alternates: (n) => count(n, 'alternate'),
       insecure: 'Insecure resources',
       links: 'Links',
       clicks: 'Clicks from the start',

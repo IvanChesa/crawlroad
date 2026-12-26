@@ -9,7 +9,7 @@ use common::{Reply, Site, html, serve};
 use crawlroad::checks::{self, Issue};
 use crawlroad::config::Config;
 use crawlroad::crawler::crawl;
-use crawlroad::model::{CrawlResult, Page};
+use crawlroad::model::{CrawlResult, HreflangSource, Page};
 use url::Url;
 
 async fn demo_site() -> Site {
@@ -273,4 +273,189 @@ async fn external_links_are_checked_on_request() {
     assert!(!has(&issues, "broken-external-link", &gone));
     // No sitemap here: said once, against the start URL.
     assert!(has(&issues_checked, "no-sitemap", &site.url("/")));
+}
+
+/// A site in several languages, with its annotations in the three places:
+/// `/` and `/es` in the HTML, the guides in the `Link` header, and the shop and
+/// the blog in the sitemap.
+async fn multilingual_site() -> Site {
+    serve(|addr| {
+        let link = |code: &str, path: &str| {
+            format!(r#"<link rel="alternate" hreflang="{code}" href="{path}">"#)
+        };
+        let entry = |path: &str, versions: &[(&str, &str)]| {
+            let versions: String = versions
+                .iter()
+                .map(|(code, path)| {
+                    format!(
+                        r#"<xhtml:link rel="alternate" hreflang="{code}" href="http://{addr}{path}"/>"#
+                    )
+                })
+                .collect();
+            format!("<url><loc>http://{addr}{path}</loc>{versions}</url>")
+        };
+        let shop = [("en", "/shop"), ("es", "/tienda"), ("x-default", "/shop")];
+        let blog = [("es", "/blog-es"), ("x-default", "/blog-es")];
+        HashMap::from([
+            (
+                "/",
+                html(
+                    "Home page in English for everybody",
+                    &[
+                        link("en-UK", "/"),
+                        link("es", "/es"),
+                        link("de", "/de"),
+                        link("fr", "http://localhost:9/fr"),
+                        link("x-default", "/"),
+                    ]
+                    .concat(),
+                    r#"<a href="/guide.pdf">Guide</a> <a href="/shop">Shop</a> <a href="/blog">Blog</a>"#,
+                ),
+            ),
+            // Nothing links to it: only the hreflang of the start page.
+            (
+                "/es",
+                html(
+                    "Home page in Spanish",
+                    &[link("en", "/"), link("es", "/es"), link("ca", "/ca"), link("x-default", "/")]
+                        .concat(),
+                    r#"<a href="/only-from-es">Not followed</a>"#,
+                ),
+            ),
+            // Named only by the page above, and it does not answer to it.
+            ("/ca", html("Home page in Catalan", "", "")),
+            (
+                "/guide.pdf",
+                Reply::Raw(
+                    "200 OK\r\nContent-Type: application/pdf\r\n\
+                     Link: </guide.pdf>; rel=\"alternate\"; hreflang=\"en\"\r\n\
+                     Link: </guia.pdf>; rel=\"alternate\"; hreflang=\"es\", \
+                     </guide.pdf>; rel=\"alternate\"; hreflang=\"x-default\""
+                        .into(),
+                    "not really a pdf".into(),
+                ),
+            ),
+            ("/guia.pdf", Reply::Body("application/pdf", "neither".into())),
+            ("/shop", html("The shop in English", "", "")),
+            ("/tienda", html("The shop in Spanish", "", "")),
+            ("/blog", html("The blog in English", "", "")),
+            (
+                "/blog-es",
+                html("The blog in Spanish", r#"<meta name="robots" content="noindex">"#, ""),
+            ),
+            (
+                "/sitemap.xml",
+                Reply::Body(
+                    "application/xml",
+                    format!(
+                        r#"<urlset xmlns:xhtml="http://www.w3.org/1999/xhtml">{}{}{}</urlset>"#,
+                        entry("/shop", &shop),
+                        entry("/tienda", &shop),
+                        entry("/blog", &blog),
+                    ),
+                ),
+            ),
+        ])
+    })
+    .await
+}
+
+#[tokio::test]
+async fn hreflang_is_read_from_its_three_places() {
+    let site = multilingual_site().await;
+    let (result, issues) = run(&site, |_| {}).await;
+
+    let read = |path: &str| -> Vec<(HreflangSource, String, String)> {
+        page(&result, &site.url(path))
+            .hreflang()
+            .map(|(source, found)| (source, found.lang.clone(), found.href.clone()))
+            .collect()
+    };
+    let said = |source, code: &str, path: &str| (source, code.to_string(), site.url(path));
+    assert_eq!(read("/").len(), 5);
+    assert_eq!(read("/")[1], said(HreflangSource::Html, "es", "/es"));
+    assert_eq!(
+        read("/guide.pdf"),
+        [
+            said(HreflangSource::Header, "en", "/guide.pdf"),
+            said(HreflangSource::Header, "es", "/guia.pdf"),
+            said(HreflangSource::Header, "x-default", "/guide.pdf"),
+        ]
+    );
+    assert_eq!(
+        read("/tienda"),
+        [
+            said(HreflangSource::Sitemap, "en", "/shop"),
+            said(HreflangSource::Sitemap, "es", "/tienda"),
+            said(HreflangSource::Sitemap, "x-default", "/shop"),
+        ]
+    );
+
+    // The versions that nothing links to are visited, once each, and their
+    // links are not followed. The ones on other sites are left alone.
+    for path in ["/", "/es", "/ca", "/de", "/guia.pdf", "/tienda", "/blog-es"] {
+        assert_eq!(site.hits(path), 1, "{path}");
+    }
+    assert_eq!(page(&result, &site.url("/ca")).depth, None);
+    assert_eq!(site.hits("/only-from-es"), 0);
+    assert!(result.pages.iter().all(|page| page.internal));
+
+    let found: Vec<(&str, String, &str)> = issues
+        .iter()
+        .filter(|issue| issue.code.starts_with("hreflang-"))
+        .map(|issue| (issue.code, issue.url.clone(), issue.detail.as_str()))
+        .collect();
+    let (home, es) = (site.url("/"), site.url("/es"));
+    let blog = format!("noindex; alternate of 1 page, e.g. {}", site.url("/blog"));
+    let gone = format!("404; alternate of 1 page, e.g. {home}");
+    let guide = format!(
+        "does not name 1 page that names it, e.g. {}",
+        site.url("/guide.pdf")
+    );
+    let ca = format!("does not name 1 page that names it, e.g. {es}");
+    assert_eq!(
+        found,
+        vec![
+            ("hreflang-invalid-code", home, "\"en-UK\" (unknown region)"),
+            (
+                "hreflang-broken-target",
+                site.url("/blog-es"),
+                blog.as_str()
+            ),
+            ("hreflang-broken-target", site.url("/de"), gone.as_str()),
+            ("hreflang-missing-return", site.url("/ca"), ca.as_str()),
+            (
+                "hreflang-missing-return",
+                site.url("/guia.pdf"),
+                guide.as_str()
+            ),
+            ("hreflang-missing-self", site.url("/blog"), ""),
+        ]
+    );
+    // It is not in the sitemap: it is not an orphan of it.
+    assert!(!has(&issues, "orphan-page", &es));
+}
+
+/// A crawl that may not reach a version does not guess what is there.
+#[tokio::test]
+async fn versions_out_of_reach_are_not_judged() {
+    let site = multilingual_site().await;
+    let about_others = |issues: &[Issue]| -> Vec<String> {
+        let codes = ["hreflang-broken-target", "hreflang-missing-return"];
+        issues
+            .iter()
+            .filter(|issue| codes.contains(&issue.code))
+            .map(|issue| issue.url.clone())
+            .collect()
+    };
+    let (result, issues) = run(&site, |cfg| cfg.max_pages = 1).await;
+    assert_eq!(result.pages.len(), 1);
+    assert_eq!(about_others(&issues), Vec::<String>::new());
+
+    let (_, issues) = run(&site, |cfg| {
+        cfg.exclude = vec![regex::Regex::new("/(de|ca)$").unwrap()];
+    })
+    .await;
+    assert_eq!(about_others(&issues), Vec::<String>::new());
+    assert_eq!(site.hits("/de"), 0);
 }

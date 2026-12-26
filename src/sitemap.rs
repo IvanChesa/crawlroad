@@ -1,32 +1,43 @@
 //! XML sitemaps (and sitemap indexes, gzipped or not).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Read;
 use std::sync::LazyLock;
 
 use flate2::read::GzDecoder;
-use regex::Regex;
+use regex::{Captures, Regex};
 use reqwest::Client;
 use url::Url;
 
 use crate::config::Config;
-use crate::model::SitemapFile;
+use crate::model::{Hreflang, SitemapFile};
 use crate::urls::{self, Scope};
 
 /// Sitemap files read in one crawl, at most.
-const MAX_FILES: usize = 200;
+pub(crate) const MAX_FILES: usize = 200;
 /// Size limit for one (decompressed) sitemap file. The protocol says 50 MB.
 const MAX_BYTES: u64 = 60 * 1024 * 1024;
 
 // `<loc>` only: `<image:loc>`, `<video:player_loc>` and friends are not pages.
-static LOC: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<loc\s*>(.*?)</loc\s*>").expect("valid regex"));
+// `<xhtml:link>`, with any prefix, and where each entry starts and ends.
+static TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"(?is)<loc\s*>(?<loc>.*?)</loc\s*>|<(?:[\w.-]+:)?link\s(?<link>(?:[^>"']|"[^"]*"|'[^']*')*)>|</?url\s*>"#,
+    )
+    .expect("valid regex")
+});
+
+static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?s)([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#).expect("valid regex")
+});
 
 #[derive(Debug, PartialEq)]
 pub struct SitemapDoc {
     /// A sitemap index lists other sitemaps instead of pages.
     pub is_index: bool,
     pub locs: Vec<String>,
+    /// The hreflang annotations of each entry, with its position in `locs`.
+    pub hreflang: Vec<(usize, Hreflang)>,
 }
 
 fn unescape(raw: &str) -> String {
@@ -41,6 +52,26 @@ fn unescape(raw: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&amp;", "&")
+}
+
+/// The annotation in the attributes of a `<xhtml:link>`; `None` when it is for
+/// something else, such as the mobile version of the page.
+fn annotation(attributes: &str) -> Option<Hreflang> {
+    let value = |name: &str| {
+        ATTRIBUTE
+            .captures_iter(attributes)
+            .find(|caps| caps[1].eq_ignore_ascii_case(name))
+            .and_then(|caps| caps.get(2).or(caps.get(3)))
+            .map(|value| unescape(value.as_str()))
+    };
+    value("rel")?
+        .split_whitespace()
+        .any(|rel| rel.eq_ignore_ascii_case("alternate"))
+        .then_some(())?;
+    Some(Hreflang {
+        lang: value("hreflang")?,
+        href: value("href")?,
+    })
 }
 
 /// Parse the body of a sitemap. Accepts XML, gzipped XML and plain text
@@ -68,31 +99,57 @@ pub fn parse(bytes: &[u8]) -> SitemapDoc {
         return SitemapDoc {
             is_index: false,
             locs,
+            hreflang: Vec::new(),
         };
     }
 
+    let mut locs = Vec::new();
+    let mut hreflang = Vec::new();
+    // The links of an entry can come before its address.
+    let mut entry: (Option<usize>, Vec<Hreflang>) = (None, Vec::new());
+    let mut finish = |(at, links): (Option<usize>, Vec<Hreflang>)| {
+        if let Some(at) = at {
+            hreflang.extend(links.into_iter().map(|link| (at, link)));
+        }
+    };
+    let part = |caps: &Captures, name| caps.name(name).map(|part| part.as_str().to_string());
+    for caps in TAG.captures_iter(&text) {
+        if let Some(loc) = part(&caps, "loc") {
+            let loc = unescape(&loc);
+            if !loc.is_empty() {
+                entry.0 = Some(locs.len());
+                locs.push(loc);
+            }
+        } else if let Some(link) = part(&caps, "link") {
+            entry.1.extend(annotation(&link));
+        } else {
+            finish(std::mem::take(&mut entry));
+        }
+    }
+    finish(entry);
     SitemapDoc {
         is_index: text.contains("<sitemapindex"),
-        locs: LOC
-            .captures_iter(&text)
-            .map(|caps| unescape(&caps[1]))
-            .filter(|loc| !loc.is_empty())
-            .collect(),
+        locs,
+        hreflang,
     }
 }
 
+/// What the sitemaps of a site say.
+#[derive(Debug, Default)]
+pub struct Sitemaps {
+    pub files: Vec<SitemapFile>,
+    /// The distinct in-scope page URLs they list, normalised, in order of
+    /// appearance.
+    pub pages: Vec<String>,
+    /// The hreflang annotations of those pages.
+    pub hreflang: HashMap<String, Vec<Hreflang>>,
+}
+
 /// Fetch `start` and every sitemap it points to.
-///
-/// Returns the files read and the distinct in-scope page URLs they list,
-/// normalised, in order of appearance.
-pub async fn collect(
-    client: &Client,
-    start: Vec<Url>,
-    scope: &Scope,
-    cfg: &Config,
-) -> (Vec<SitemapFile>, Vec<String>) {
+pub async fn collect(client: &Client, start: Vec<Url>, scope: &Scope, cfg: &Config) -> Sitemaps {
     let mut files = Vec::new();
     let mut pages = Vec::new();
+    let mut hreflang: HashMap<String, Vec<Hreflang>> = HashMap::new();
     let mut seen_pages = HashSet::new();
     let mut seen_files: HashSet<String> = start.iter().map(|u| u.to_string()).collect();
     let mut queue: VecDeque<Url> = start.into();
@@ -116,6 +173,22 @@ pub async fn collect(
                     let doc = parse(&body);
                     file.is_index = doc.is_index;
                     file.entries = doc.locs.len();
+                    if !doc.is_index {
+                        for (at, found) in doc.hreflang {
+                            let page = Url::parse(&doc.locs[at]).map(urls::normalize);
+                            let Some(page) = page.ok().filter(|page| scope.contains(page)) else {
+                                continue;
+                            };
+                            let Some(href) = urls::resolve(&page, &found.href) else {
+                                continue;
+                            };
+                            let found = Hreflang {
+                                lang: found.lang,
+                                href: href.into(),
+                            };
+                            hreflang.entry(page.into()).or_default().push(found);
+                        }
+                    }
                     for loc in doc.locs {
                         let Ok(loc) = Url::parse(&loc).map(urls::normalize) else {
                             continue;
@@ -134,7 +207,17 @@ pub async fn collect(
         files.push(file);
     }
 
-    (files, pages)
+    // A page can be in several sitemaps.
+    for found in hreflang.values_mut() {
+        let mut seen = HashSet::new();
+        found.retain(|found| seen.insert(found.clone()));
+    }
+
+    Sitemaps {
+        files,
+        pages,
+        hreflang,
+    }
 }
 
 async fn fetch(client: &Client, url: Url) -> Result<(u16, Vec<u8>), String> {
@@ -189,6 +272,43 @@ mod tests {
                 "https://a.com/",
                 "https://a.com/buscar?q=1&p=2",
                 "https://a.com/cdata"
+            ]
+        );
+    }
+
+    #[test]
+    fn hreflang_of_each_entry() {
+        let xml = r#"<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+              xmlns:xhtml="http://www.w3.org/1999/xhtml">
+          <url>
+            <loc>https://a.com/en</loc>
+            <xhtml:link rel="alternate" hreflang="en" href="https://a.com/en"/>
+            <xhtml:link href='https://a.com/es?a=1&amp;b=2>' hreflang='es'
+                        rel='alternate' ></xhtml:link>
+            <xhtml:link rel="alternate" media="only screen" href="https://m.a.com/en"/>
+          </url>
+          <url><loc>https://a.com/none</loc></url>
+          <url>
+            <x:link rel="alternate" hreflang="x-default" href="https://a.com/"/>
+            <loc>https://a.com/es</loc>
+          </url>
+          <url><xhtml:link rel="alternate" hreflang="fr" href="https://a.com/fr"/></url>
+        </urlset>"#;
+        let doc = parse(xml.as_bytes());
+        assert_eq!(
+            doc.locs,
+            vec!["https://a.com/en", "https://a.com/none", "https://a.com/es"]
+        );
+        let found = |at: usize, lang: &str, href: &str| {
+            let (lang, href) = (lang.to_string(), href.to_string());
+            (at, Hreflang { lang, href })
+        };
+        assert_eq!(
+            doc.hreflang,
+            vec![
+                found(0, "en", "https://a.com/en"),
+                found(0, "es", "https://a.com/es?a=1&b=2>"),
+                found(2, "x-default", "https://a.com/"),
             ]
         );
     }

@@ -22,6 +22,21 @@ a public interface: any change to them is listed here.
   ones), `crawl.settings.disabled_rules` and `crawl.config`, what
   `crawlroad.toml` has to say for `crawl.command` to repeat the crawl. Without
   a settings file, every file is as it was.
+- hreflang: the versions of a page in other languages are read from the HTML,
+  from the `Link` header and from the sitemaps, and there are six new rules
+  about them: `hreflang-invalid-code`, `hreflang-broken-target`,
+  `hreflang-missing-return` and `hreflang-canonicalised` (errors),
+  `hreflang-missing-self` (warning) and `hreflang-missing-x-default` (notice).
+  A site without hreflang gets the same results as before.
+- The versions of the same site that only hreflang names are fetched at the end
+  of the crawl, like the URLs that are only in the sitemap. A site that has them
+  gets more URLs than before.
+- `crawl.json` has two new fields in each page, which are left out when they
+  have nothing to say: `hreflang_header` and `hreflang_sitemap`, lists of `lang`
+  and `href` like the `html.hreflang` that was already there. `hreflang_count`,
+  in `pages.csv`, still counts only the ones in the HTML.
+- In the report, the sheet of a URL lists its versions, what each one answered
+  and where it is named, and the pages that name it.
 - Internal linking, five new rules:
   - `link-without-text` (warning): links with no text, `alt`, `aria-label` or
     `title`.

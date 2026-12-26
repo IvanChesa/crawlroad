@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue, LOCATION};
+use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue, LINK, LOCATION};
 use reqwest::{Client, redirect};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -17,7 +17,10 @@ use crate::config::{Config, Settings};
 use crate::model::{CrawlResult, Edge, LinkKind, Page, RobotsInfo};
 use crate::robots::Robots;
 use crate::urls::{self, Scope};
-use crate::{link_graph, parse, sitemap};
+use crate::{
+    link_graph, parse,
+    sitemap::{self, Sitemaps},
+};
 
 /// robots.txt is cut at this size, like Google does.
 const MAX_ROBOTS_BYTES: usize = 500 * 1024;
@@ -26,7 +29,8 @@ const MAX_ROBOTS_BYTES: usize = 500 * 1024;
 #[derive(Debug, Clone)]
 struct Task {
     url: Url,
-    /// Clicks from the seed; `None` for sitemap-only and external URLs.
+    /// Clicks from the seed; `None` for external URLs and for the ones that
+    /// no page links to.
     depth: Option<u32>,
     internal: bool,
     /// Whether links found on this page are added to the queue.
@@ -50,6 +54,18 @@ impl Frontier {
     fn push(&mut self, task: Task) {
         if self.seen.insert(task.url.to_string()) {
             self.queue.push_back(task);
+        }
+    }
+
+    /// Queue a URL of the site that no page links to.
+    fn push_unlinked(&mut self, url: &str) {
+        if let Ok(url) = Url::parse(url) {
+            self.push(Task {
+                url,
+                depth: None,
+                internal: true,
+                follow: false,
+            });
         }
     }
 
@@ -232,6 +248,11 @@ async fn fetch_page(client: &Client, task: &Task, cfg: &Config) -> Page {
         if !x_robots.is_empty() {
             page.x_robots_tag = Some(x_robots.join(", "));
         }
+        page.hreflang_header = headers
+            .get_all(LINK)
+            .iter()
+            .flat_map(|v| parse::link_header(&String::from_utf8_lossy(v.as_bytes()), &task.url))
+            .collect();
         if status.is_redirection() {
             page.redirect_to = headers
                 .get(LOCATION)
@@ -348,8 +369,7 @@ where
     // robots.txt, one per origin, fetched the first time the origin is seen.
     let mut robots_cache: HashMap<String, Arc<Robots>> = HashMap::new();
     let mut robots_info = None;
-    let mut sitemap_files = Vec::new();
-    let mut sitemap_pages = Vec::new();
+    let mut sitemaps = Sitemaps::default();
 
     if cfg.respect_robots || cfg.use_sitemaps {
         let robots = Arc::new(fetch_robots(&aux_client, &seed, &cfg).await);
@@ -369,11 +389,15 @@ where
             {
                 start.push(default);
             }
-            (sitemap_files, sitemap_pages) =
-                sitemap::collect(&aux_client, start, &scope, &cfg).await;
+            sitemaps = sitemap::collect(&aux_client, start, &scope, &cfg).await;
         }
         robots_cache.insert(seed.origin().ascii_serialization(), robots);
     }
+    let Sitemaps {
+        files: sitemap_files,
+        pages: sitemap_pages,
+        hreflang: mut sitemap_hreflang,
+    } = sitemaps;
     let in_sitemap: HashSet<&str> = sitemap_pages.iter().map(String::as_str).collect();
 
     let mut frontier = Frontier::default();
@@ -391,6 +415,8 @@ where
     let mut truncated = false;
     let mut interrupted = false;
     let mut sitemap_pass_done = false;
+    // The other language versions that the pages name.
+    let mut alternates: Vec<String> = Vec::new();
     tokio::pin!(stop);
 
     loop {
@@ -422,6 +448,9 @@ where
                             depth: task.depth,
                             blocked_by_robots: true,
                             in_sitemap: in_sitemap.contains(task.url.as_str()),
+                            hreflang_sitemap: sitemap_hreflang
+                                .remove(task.url.as_str())
+                                .unwrap_or_default(),
                             ..Page::default()
                         };
                         on_progress(Progress {
@@ -451,20 +480,22 @@ where
         }
 
         if running.is_empty() {
-            // Nothing left to follow. Last pass: URLs that are listed in the
-            // sitemap but that no page links to. Only meaningful when the
-            // crawl was allowed to reach the whole site.
-            if !sitemap_pass_done && !truncated && cfg.covers_whole_site() {
-                sitemap_pass_done = true;
-                for url in &sitemap_pages {
-                    if let Ok(url) = Url::parse(url) {
-                        frontier.push(Task {
-                            url,
-                            depth: None,
-                            internal: true,
-                            follow: false,
-                        });
-                    }
+            // Nothing left to follow. Last passes: URLs that no page links to,
+            // but that are listed in the sitemap and then, as long as there are
+            // new ones, that a page names as its version in another language.
+            // Only meaningful when the crawl was allowed to reach the whole
+            // site.
+            if !truncated && cfg.covers_whole_site() {
+                if !sitemap_pass_done {
+                    sitemap_pass_done = true;
+                    sitemap_pages
+                        .iter()
+                        .for_each(|url| frontier.push_unlinked(url));
+                }
+                if frontier.queue.is_empty() {
+                    std::mem::take(&mut alternates)
+                        .iter()
+                        .for_each(|url| frontier.push_unlinked(url));
                 }
                 if !frontier.queue.is_empty() {
                     continue;
@@ -486,6 +517,16 @@ where
         };
 
         page.in_sitemap = in_sitemap.contains(page.url.as_str());
+        page.hreflang_sitemap = sitemap_hreflang.remove(&page.url).unwrap_or_default();
+        if page.internal {
+            let named = page.hreflang().map(|(_, found)| &found.href);
+            alternates.extend(
+                named
+                    .filter(|url| !frontier.seen.contains(*url))
+                    .filter(|url| Url::parse(url).is_ok_and(|url| scope.contains(&url)))
+                    .cloned(),
+            );
+        }
 
         if let Some(target) = page.redirect_to.as_deref().and_then(|t| Url::parse(t).ok()) {
             frontier.discover(target, &task, true, &cfg, &scope);
