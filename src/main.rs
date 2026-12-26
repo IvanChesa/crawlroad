@@ -10,11 +10,13 @@ use regex::Regex;
 use url::Url;
 
 use crawlroad::NAME;
-use crawlroad::checks::{self, Severity};
+use crawlroad::checks::{self, RULES, Severity};
 use crawlroad::config::Config;
+use crawlroad::config_file::ConfigFile;
 use crawlroad::crawler::{self, Progress};
 use crawlroad::explanations::Lang;
 use crawlroad::report;
+use crawlroad::suggest::did_you_mean;
 
 /// Crawl a website and report its SEO problems: broken links, redirect
 /// chains, missing or duplicate titles, sitemap and robots.txt mistakes.
@@ -81,9 +83,15 @@ struct Cli {
     #[arg(long, value_name = "REGEX")]
     include: Vec<Regex>,
 
-    /// Never follow internal links matching this regex (repeatable)
+    /// Never follow internal links matching this regex (repeatable). Takes the
+    /// place of the ones in the settings file
     #[arg(long, value_name = "REGEX")]
     exclude: Vec<Regex>,
+
+    /// Settings file with limits, rules and exclusions [default:
+    /// crawlroad.toml in the current folder, if there is one]
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
 
     /// URLs shown per issue in the summary
     #[arg(long, default_value_t = 5, value_name = "N")]
@@ -175,15 +183,7 @@ fn explain(rule: Option<&str>, lang: Lang) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     };
     let Some(rule) = checks::rule_for(code) else {
-        let similar: Vec<String> = checks::similar_rules(code)
-            .iter()
-            .map(|rule| format!("'{}'", rule.code))
-            .collect();
-        let hint = match similar.split_last() {
-            None => String::new(),
-            Some((only, [])) => format!(" Did you mean {only}?"),
-            Some((last, rest)) => format!(" Did you mean {} or {last}?", rest.join(", ")),
-        };
+        let hint = did_you_mean(code, RULES.iter().map(|rule| rule.code));
         bail!(
             "there is no rule called '{code}'.{hint}\n\
              Run '{NAME} explain' to see every rule."
@@ -199,6 +199,10 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     }
     let url = cli.url.as_deref().context("the URL is missing")?;
     let mut cfg = Config::new(parse_seed(url)?);
+    // First the settings file: what the command line says goes on top.
+    if let Some(file) = ConfigFile::load(cli.config.as_deref())? {
+        file.apply(&mut cfg);
+    }
     cfg.concurrency = cli.concurrency.max(1);
     cfg.delay = Duration::from_millis(cli.delay);
     cfg.max_pages = cli.max_pages;
@@ -212,7 +216,9 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     cfg.check_external = cli.check_external;
     cfg.include_subdomains = cli.include_subdomains;
     cfg.include = cli.include;
-    cfg.exclude = cli.exclude;
+    if !cli.exclude.is_empty() {
+        cfg.exclude = cli.exclude;
+    }
 
     let show_progress = !cli.quiet && std::io::stderr().is_terminal();
     let stop = async {

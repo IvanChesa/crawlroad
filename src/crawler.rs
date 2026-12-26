@@ -532,6 +532,7 @@ where
     let settings = Settings::new(&cfg);
     Ok(CrawlResult {
         command: settings.command(&seed),
+        config: settings.config_file_text(),
         seed: seed.into(),
         started: started_at,
         settings,

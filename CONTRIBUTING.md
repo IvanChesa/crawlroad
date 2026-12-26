@@ -31,9 +31,10 @@ For anything bigger than a small fix, open an issue first: the
 A few things to know before you start:
 
 - **The code has three stages.** `crawler` records what is there, `checks`
-  decides what is wrong, `report` prints and writes it. A new check is a row
-  in `RULES`, its logic, its test and its explanation (what it means, why it
-  matters, how to fix it) in `src/explanations/`, in English and in Spanish.
+  decides what is wrong, `report` prints and writes it. A new check is a
+  rule in one of the families of `src/checks/`, with its logic, its test and
+  its explanation (what it means, why it matters, how to fix it) in English and
+  in Spanish: [how to add a rule](docs/ADDING-RULES.md).
 - **Some things are a public interface**: rule codes, CSV columns, the
   structure of `crawl.json` and the exit codes. Say so clearly if you need to
   change one.

@@ -127,6 +127,9 @@ crawlroad https://example.com --concurrency 2 --delay 500
 # Only the blog
 crawlroad https://example.com/blog/ --include '/blog/'
 
+# With the settings of a file (see below)
+crawlroad https://example.com --config client.toml
+
 # In CI: fail the job when there are errors
 crawlroad https://staging.example.com --fail-on error
 
@@ -143,6 +146,55 @@ Run `crawlroad --help` for every option.
 and `crawlroad explain`. The data (`crawl.json` and the CSV files), `--help` and
 the error messages are always in English, so scripts work the same with any
 language.
+
+### Settings for a site: `crawlroad.toml`
+
+What you always want for a site can live in a file instead of in every command:
+other limits for the rules, rules you do not need, URLs to leave out.
+
+```toml
+# Never follow links that match one of these regular expressions
+exclude = ['/tag/', '\?sort=']
+
+# The numbers behind the rules
+[limits]
+title_max = 65
+slow_ms = 1000
+
+# Rules that do not matter on this site
+[rules]
+multiple-h1 = false
+missing-canonical = false
+```
+
+Every part is optional. With single quotes, a regular expression is written as
+it is, without doubling its backslashes.
+
+| Limit | Default | Rule |
+|-------|---------|------|
+| `title_min`, `title_max` | 20, 60 | `title-too-short`, `title-too-long` (characters) |
+| `description_min`, `description_max` | 70, 160 | `description-too-short`, `description-too-long` (characters) |
+| `slow_ms` | 2000 | `slow-response` (milliseconds) |
+| `deep_clicks` | 4 | `deep-page` (clicks from the start page) |
+
+- **Where it is looked for.** `crawlroad.toml` in the folder where you run the
+  command, and nowhere else. `--config FILE` reads another one instead. When a
+  file is used, the summary says so.
+- **What wins.** The command line. If you pass `--exclude`, the exclusions of
+  the file are not used; its limits and rules still are.
+- **Mistakes are not ignored.** A setting, a limit or a rule that does not exist,
+  or a value that makes no sense, stops the program with an error and exit
+  status 2 before anything is crawled.
+- **Rules that are off** do not appear anywhere and do not count for
+  `--fail-on`. The report says which ones they were.
+- **The results say what was used.** `crawl.json` and the report carry the
+  settings and the command that repeats the crawl. When the command also needs
+  the file, they have what to put in it. Neither the name nor the folder of your
+  file is saved.
+
+As with `--exclude`, a crawl that leaves URLs out does not look for the pages
+that are only in the sitemap, so it does not report orphans.
+`crawlroad explain` always gives the default limits.
 
 ### What you get with `--output`
 
@@ -283,8 +335,8 @@ cargo fmt
 
 The code is three stages, one module each: `crawler` records what is
 there, `checks` decides what is wrong, `report` prints and writes it.
-A new check is a row in `RULES`, a few lines in `checks::analyze` and its
-explanation in `src/explanations/`. The HTML report is in
+The rules are in families, one file each in `src/checks/`:
+[how to add a rule](docs/ADDING-RULES.md). The HTML report is in
 `src/report/`: `html.rs` puts together the files in `assets/`.
 
 ## License

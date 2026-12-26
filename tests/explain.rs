@@ -4,6 +4,7 @@ use std::process::{Command, Output};
 
 use crawlroad::checks::RULES;
 use crawlroad::explanations::{Lang, explanation_for, title_for};
+use crawlroad::limits::Limits;
 
 fn crawlroad(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_crawlroad"))
@@ -27,18 +28,18 @@ fn unwrapped(text: &str) -> String {
 
 #[test]
 fn explains_every_rule() {
-    for rule in RULES {
+    for rule in RULES.iter() {
         let output = crawlroad(&["explain", rule.code]);
         assert_eq!(output.status.code(), Some(0), "{}", rule.code);
         let text = unwrapped(&stdout(&output));
-        let explanation = explanation_for(rule.code, Lang::En).unwrap();
+        let explanation = explanation_for(rule, Lang::En, &Limits::default());
         for part in [
-            rule.title,
+            &title_for(rule, Lang::En, &Limits::default()),
             rule.code,
             rule.severity.as_str(),
-            explanation.meaning,
-            explanation.why,
-            explanation.fix,
+            &explanation.meaning,
+            &explanation.why,
+            &explanation.fix,
         ] {
             assert!(
                 text.contains(part),
@@ -54,11 +55,11 @@ fn without_a_rule_lists_them_all() {
     let output = crawlroad(&["explain"]);
     assert_eq!(output.status.code(), Some(0));
     let text = stdout(&output);
-    for rule in RULES {
+    for rule in RULES.iter() {
         assert!(
             text.lines()
                 .any(|line| line.split_whitespace().next() == Some(rule.code)
-                    && line.ends_with(rule.title)),
+                    && line.ends_with(&*title_for(rule, Lang::En, &Limits::default()))),
             "{} is not listed",
             rule.code
         );
@@ -93,20 +94,20 @@ fn a_crawl_still_needs_a_url() {
 
 #[test]
 fn explains_every_rule_in_spanish() {
-    for rule in RULES {
+    for rule in RULES.iter() {
         let output = crawlroad(&["explain", rule.code, "--lang", "es"]);
         assert_eq!(output.status.code(), Some(0), "{}", rule.code);
         let text = unwrapped(&stdout(&output));
-        let explanation = explanation_for(rule.code, Lang::Es).unwrap();
+        let explanation = explanation_for(rule, Lang::Es, &Limits::default());
         for part in [
-            title_for(rule, Lang::Es),
+            &title_for(rule, Lang::Es, &Limits::default()),
             rule.code,
             "Qué significa",
-            explanation.meaning,
+            &explanation.meaning,
             "Por qué importa",
-            explanation.why,
+            &explanation.why,
             "Cómo se arregla",
-            explanation.fix,
+            &explanation.fix,
         ] {
             assert!(
                 text.contains(part),
@@ -114,7 +115,8 @@ fn explains_every_rule_in_spanish() {
                 rule.code
             );
         }
-        assert!(!text.contains(rule.title), "{}: in English", rule.code);
+        let english = title_for(rule, Lang::En, &Limits::default());
+        assert!(!text.contains(&*english), "{}: in English", rule.code);
     }
 
     let list = stdout(&crawlroad(&["explain", "--lang", "es"]));

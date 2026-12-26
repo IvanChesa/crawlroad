@@ -187,6 +187,10 @@ pub struct CrawlResult {
     pub settings: Settings,
     /// The command that repeats this crawl. See [`Settings::command`].
     pub command: String,
+    /// What the settings file has to say for `command` to repeat this crawl.
+    /// Left out when the command is enough.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub config: Option<String>,
     pub pages: Vec<Page>,
     pub edges: Vec<Edge>,
     pub robots: Option<RobotsInfo>,

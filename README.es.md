@@ -128,6 +128,9 @@ crawlroad https://example.com --concurrency 2 --delay 500
 # Solo el blog
 crawlroad https://example.com/blog/ --include '/blog/'
 
+# Con los ajustes de un archivo (se explica más abajo)
+crawlroad https://example.com --config cliente.toml
+
 # En integración continua: que falle si hay errores
 crawlroad https://staging.example.com --fail-on error
 
@@ -141,6 +144,56 @@ El programa habla en inglés si no le dices otra cosa. Con `--lang es` salen en
 español el resumen, el informe y `crawlroad explain`. Los datos (`crawl.json` y
 los CSV), `--help` y los mensajes de error están siempre en inglés, así los
 scripts funcionan igual con cualquier idioma.
+
+### Ajustes para una web: `crawlroad.toml`
+
+Lo que quieres siempre para una web puede ir en un archivo, en vez de en cada
+comando: otros límites para las reglas, reglas que no te hacen falta y URL que
+hay que dejar fuera.
+
+```toml
+# No seguir nunca los enlaces que cumplan una de estas expresiones regulares
+exclude = ['/tag/', '\?sort=']
+
+# Los números de las reglas
+[limits]
+title_max = 65
+slow_ms = 1000
+
+# Reglas que no importan en esta web
+[rules]
+multiple-h1 = false
+missing-canonical = false
+```
+
+Todas las partes son opcionales. Entre comillas simples, una expresión regular
+se escribe tal cual, sin duplicar las barras invertidas.
+
+| Límite | Por defecto | Regla |
+|--------|-------------|-------|
+| `title_min`, `title_max` | 20, 60 | `title-too-short`, `title-too-long` (caracteres) |
+| `description_min`, `description_max` | 70, 160 | `description-too-short`, `description-too-long` (caracteres) |
+| `slow_ms` | 2000 | `slow-response` (milisegundos) |
+| `deep_clicks` | 4 | `deep-page` (clics desde la página de inicio) |
+
+- **Dónde se busca.** `crawlroad.toml` en la carpeta donde ejecutas el comando,
+  y en ningún otro sitio. `--config ARCHIVO` lee otro en su lugar. Cuando se usa
+  un archivo, el resumen lo dice.
+- **Quién manda.** La línea de comandos. Si pasas `--exclude`, las exclusiones
+  del archivo no se usan; sus límites y sus reglas, sí.
+- **Los errores no se pasan por alto.** Un ajuste, un límite o una regla que no
+  existe, o un valor sin sentido, detiene el programa con un error y el código
+  de salida 2 antes de rastrear nada.
+- **Las reglas desactivadas** no aparecen en ningún sitio ni cuentan para
+  `--fail-on`. El informe dice cuáles eran.
+- **Los resultados dicen qué se usó.** `crawl.json` y el informe llevan los
+  ajustes y el comando que repite el rastreo. Si el comando necesita además el
+  archivo, incluyen lo que hay que poner en él. No se guarda ni el nombre ni la
+  carpeta de tu archivo.
+
+Igual que con `--exclude`, un rastreo que deja URL fuera no busca las páginas
+que solo están en el sitemap, así que no avisa de las huérfanas.
+`crawlroad explain` da siempre los límites por defecto.
 
 ### Qué se guarda con `--output`
 
@@ -285,9 +338,9 @@ cargo fmt
 ```
 
 El código tiene tres etapas, un módulo cada una: `crawler` anota lo que
-hay, `checks` decide qué está mal y `report` lo muestra y lo guarda. Una
-comprobación nueva es una fila en `RULES`, unas líneas en
-`checks::analyze` y su explicación en `src/explanations/`. El informe HTML
+hay, `checks` decide qué está mal y `report` lo muestra y lo guarda. Las
+reglas van por familias, un archivo cada una en `src/checks/`:
+[cómo se añade una regla](docs/ADDING-RULES.md) (en inglés). El informe HTML
 está en `src/report/`: `html.rs` une los archivos de `assets/`.
 
 ## Licencia

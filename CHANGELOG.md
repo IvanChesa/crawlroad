@@ -9,6 +9,20 @@ a public interface: any change to them is listed here.
 
 ## [Unreleased]
 
+### Added
+
+- `crawlroad.toml`, a settings file for a site: the limits of the rules
+  (`title_max`, `slow_ms`…), rules to turn off and URLs to leave out. It is
+  read from the current folder or from where `--config` says. The command line
+  goes on top of it, and anything in it that is not understood is an error with
+  exit status 2.
+- When a settings file is used, the summary and the report say so, and
+  `crawl.json` has these new fields, which are left out when they have nothing
+  to say: `crawl.settings.config_file`, `crawl.settings.limits` (the changed
+  ones), `crawl.settings.disabled_rules` and `crawl.config`, what
+  `crawlroad.toml` has to say for `crawl.command` to repeat the crawl. Without
+  a settings file, every file is as it was.
+
 ## [0.1.0] - 2026-12-26
 
 First version. Crawlroad runs on your own computer: no server, no account and

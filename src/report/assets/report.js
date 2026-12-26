@@ -185,7 +185,8 @@ function renderMast() {
 
   const broken = sm.client_errors + sm.server_errors + sm.failed_requests;
   const files = sm.internal_urls - sm.html_pages - sm.redirects - broken - sm.blocked_by_robots;
-  $('#m-lede').textContent = TEXT.lede(m.tool, m.seed, sm, broken, files, TEXT.duration(m.duration));
+  $('#m-lede').textContent = TEXT.lede(m.tool, m.seed, sm, broken, files, TEXT.duration(m.duration))
+    + (m.settings.disabled_rules ? ` ${TEXT.rulesOff(m.settings.disabled_rules.length)}` : '');
 
   const partial = $('#m-partial');
   partial.hidden = !(m.truncated || m.interrupted);
@@ -411,7 +412,8 @@ function renderFix() {
     const urls = new Set(rules.flatMap((r) => r.pages)).size;
     const line = rules.length
       ? `${TEXT.findingsOn(finds, urls)} ${TEXT.severity[sev].about}`
-      : TEXT.allClean[sev](R.rules.filter((r) => r.sev === sev).length);
+      : R.rules.some((r) => r.sev === sev) ? TEXT.allClean[sev](R.rules.filter((r) => r.sev === sev).length)
+      : TEXT.allOff;
     return `<div class="sev${rules.length ? '' : ' is-none'}" id="${sev}s"><div class="sev-head"><h3>${sign(SEV_SIGN[sev])}${TEXT.severity[sev].title}</h3><p>${line}</p></div>`
       + rules.map((r) =>
         `<details class="rule" id="rule-${r.code}" data-rule="${r.i}"><summary><span class="rule-title">${titleHtml(r.title)}</span>`
@@ -577,10 +579,12 @@ function renderAbout() {
       [A.exclude, filter(st.exclude)],
       [A.userAgent, `<span class="u">${brk(st.user_agent)}</span>`],
       st.credentials && [A.access, A.credentials],
+      st.limits && [A.limits, Object.entries(st.limits).map(([name, value]) => `<code>${esc(name)}</code> = ${value}`).join('<br>')],
+      st.disabled_rules && [A.rulesOff, st.disabled_rules.map((code) => `<code>${esc(code)}</code>`).join(', ')],
     ])],
     [A.files, facts(files)],
     [A.howToRead, `<ul>${A.notes(m.limits).map((note) => `<li>${note}</li>`).join('')}</ul>`],
-    [A.again, `<p>${A.command}</p><pre><code>${esc(m.command)}</code></pre><p>${A.madeWithHtml(esc(m.tool), esc(m.version))}</p>`],
+    [A.again, `<p>${A.command}</p><pre><code>${esc(m.command)}</code></pre>${m.config ? `<p>${A.needsFileHtml(esc(m.config[0]))}</p><pre><code>${esc(m.config[1].trim())}</code></pre>` : ''}<p>${A.madeWithHtml(esc(m.tool), esc(m.version))}</p>`],
   ].map(([title, body]) => `<div><h3>${title}</h3>${body}</div>`).join('');
 }
 
