@@ -157,24 +157,20 @@ mod tests {
         assert_eq!(file.disabled_rules, ["missing-h1", "noindex"]);
     }
 
-    /// The example of the READMEs works, and their tables have every limit.
+    /// The example of the README works, and its table has every limit.
     #[test]
     fn the_documentation_is_right() {
-        for readme in [
-            include_str!("../README.md"),
-            include_str!("../README.es.md"),
-        ] {
-            let example = readme.split("```toml").nth(1).expect("an example");
-            let file = ConfigFile::parse(example.split("```").next().unwrap()).unwrap();
-            assert!(!file.exclude.is_empty() && !file.disabled_rules.is_empty());
-            assert_eq!(file.limits.get(&TITLE_MAX), 65);
-            for limit in checks::limits() {
-                assert!(
-                    readme.contains(&format!("`{}`", limit.name)),
-                    "{}",
-                    limit.name
-                );
-            }
+        let readme = include_str!("../README.md");
+        let example = readme.split("```toml").nth(1).expect("an example");
+        let file = ConfigFile::parse(example.split("```").next().unwrap()).unwrap();
+        assert!(!file.exclude.is_empty() && !file.disabled_rules.is_empty());
+        assert_eq!(file.limits.get(&TITLE_MAX), 65);
+        for limit in checks::limits() {
+            assert!(
+                readme.contains(&format!("`{}`", limit.name)),
+                "{}",
+                limit.name
+            );
         }
     }
 

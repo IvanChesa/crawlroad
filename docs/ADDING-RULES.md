@@ -23,8 +23,7 @@ texts are in the file with the same name in `src/explanations/`.
    of the family, with its phrase in both languages in `parts`.
 5. **Tests**, in the same file. `checks::testing` has pages, links and crawls to
    start from, and `assert_said` checks a finding in English, Spanish and JSON.
-6. **Documentation.** `README.md`, `README.es.md` ("What it checks") and
-   `CHANGELOG.md`.
+6. **Documentation.** `README.md` ("What it checks") and `CHANGELOG.md`.
 
 No order to keep: a new rule is reported after the older ones of its severity.
 Do not add it to `VERSION_0_1`.
@@ -40,7 +39,7 @@ pub(crate) const FEW_WORDS: Limit = Limit::new("words_min", 200, Unit::Number);
 Add it to `FAMILY.limits`, read it with `site.limits.get(&FEW_WORDS)` and write
 `{words_min}` where the texts say it. That is all it takes to work in
 `crawlroad.toml`, in `crawl.json` and in the report. Add it to the table of
-limits of both READMEs.
+limits of `README.md`.
 
 ## A new family
 

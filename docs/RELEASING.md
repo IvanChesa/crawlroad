@@ -1,40 +1,40 @@
-# Publicar una versión
+# Publishing a version
 
-Ejemplo con la 0.2.0. Lo que hace la CI está en
+The example uses 0.2.0. What the CI does is in
 `.github/workflows/release.yml`.
 
-| Paso | Quién |
+| Step | Who |
 |---|---|
-| 1. Preparar la versión en un pull request | una sesión de trabajo |
-| 2. Fusionar | la sesión de control, con el «sí» de Iván |
-| 3. Poner la etiqueta | Iván, o la sesión de control con su «sí» |
-| 4. Compilar y crear la versión en GitHub | la CI, sola |
-| 5. Comprobarla | Iván o la sesión de control |
-| 6. Publicar en crates.io | Iván: la cuenta y el token son suyos |
+| 1. Prepare the version in a pull request | a working session |
+| 2. Merge | the control session, with Iván's approval |
+| 3. Push the tag | Iván, or the control session with Iván's approval |
+| 4. Build and create the version on GitHub | the CI, on its own |
+| 5. Check it | Iván or the control session |
+| 6. Publish on crates.io | Iván: the account and the token are Iván's |
 
-## 1. Preparar la versión
+## 1. Prepare the version
 
-En una rama, con un pull request:
+On a branch, with a pull request:
 
 1. `Cargo.toml`: `version = "0.2.0"`.
-2. `cargo check`, para que `Cargo.lock` recoja el número nuevo.
-3. `CHANGELOG.md`: lo que hay en «Unreleased» pasa a una sección
-   `## [0.2.0] - AAAA-MM-DD`. Esa sección será el texto de la versión en
-   GitHub. Al final del archivo, su enlace:
+2. `cargo check`, so that `Cargo.lock` picks up the new number.
+3. `CHANGELOG.md`: what is under "Unreleased" moves to a section
+   `## [0.2.0] - YYYY-MM-DD`. That section will be the text of the version on
+   GitHub. At the end of the file, its link:
    `[0.2.0]: https://github.com/IvanChesa/crawlroad/releases/tag/v0.2.0`.
-4. `cargo publish --dry-run` termina sin errores.
+4. `cargo publish --dry-run` finishes without errors.
 
-Como cambia `Cargo.toml`, la CI del pull request compila también los cinco
-ejecutables, sin crear ninguna versión. Quedan en la ejecución del flujo
-«Release», en el artefacto `release-files`.
+Because `Cargo.toml` changes, the CI of the pull request also builds the five
+executables, without creating any version. They stay in the run of the
+"Release" workflow, in the `release-files` artifact.
 
-## 2. Fusionar
+## 2. Merge
 
-Con la CI en verde y el «sí» de Iván.
+With the CI green and Iván's approval.
 
-## 3. Poner la etiqueta
+## 3. Push the tag
 
-Con la CI de `main` en verde:
+With the CI of `main` green:
 
 ```sh
 git switch main
@@ -43,44 +43,45 @@ git tag -a v0.2.0 -m "v0.2.0"
 git push origin v0.2.0
 ```
 
-La etiqueta es `v` más el número exacto de `Cargo.toml`. Si no coinciden, la
-CI se para antes de compilar.
+The tag is `v` plus the exact number in `Cargo.toml`. If they do not match, the
+CI stops before building.
 
-Una etiqueta con guion (`v0.2.0-rc.1`, con `version = "0.2.0-rc.1"`) crea una
-versión preliminar, que no sale como la última.
+A tag with a hyphen (`v0.2.0-rc.1`, with `version = "0.2.0-rc.1"`) creates a
+pre-release, which is not shown as the latest version.
 
-## 4. Lo que hace la CI
+## 4. What the CI does
 
-1. Comprueba que la etiqueta, `Cargo.toml` y `CHANGELOG.md` dicen lo mismo y
-   que el paquete de crates.io se compila.
-2. Compila para Windows (x64), macOS (Intel y Apple Silicon) y Linux (x64 y
-   arm64).
-3. Empaqueta cada ejecutable con `README.md`, `LICENSE` y `OFL.txt` (la
-   licencia de la tipografía del informe), y prueba lo empaquetado: arranca,
-   dice la versión correcta y lee una página de https://ivanchesa.com.
-4. Calcula las sumas y las guarda en `SHA256SUMS`.
-5. Crea la versión en GitHub Releases, ya pública, con los seis archivos.
+1. It checks that the tag, `Cargo.toml` and `CHANGELOG.md` say the same, and
+   that the crates.io package builds.
+2. It builds for Windows (x64), macOS (Intel and Apple silicon) and Linux (x64
+   and arm64).
+3. It packages each executable with `README.md`, `LICENSE` and `OFL.txt` (the
+   licence of the typeface of the report), and tests what it packaged: it
+   starts, says the right version and reads a page of https://ivanchesa.com.
+4. It computes the checksums and saves them in `SHA256SUMS`.
+5. It creates the version on GitHub Releases, already public, with the six
+   files.
 
-Si algo falla antes del paso 5, no se crea nada.
+If something fails before step 5, nothing is created.
 
-## 5. Comprobarla
+## 5. Check it
 
-En https://github.com/IvanChesa/crawlroad/releases: están los seis archivos
-y el texto es el del `CHANGELOG.md`. Descargar el de Windows y ejecutar
+At https://github.com/IvanChesa/crawlroad/releases: the six files are there and
+the text is the one in `CHANGELOG.md`. Download the Windows one and run
 `.\crawlroad.exe --version`.
 
-## 6. Publicar en crates.io
+## 6. Publish on crates.io
 
-Al final, porque **no se puede deshacer**: una versión publicada se puede
-retirar (`cargo yank`), pero no borrar ni volver a subir con el mismo número.
+Last, because it **cannot be undone**: a published version can be withdrawn
+(`cargo yank`), but not deleted or uploaded again with the same number.
 
-Solo la primera vez: entrar en https://crates.io con la cuenta de GitHub,
-confirmar el correo y crear un token en
-https://crates.io/settings/tokens con los permisos `publish-new` y
-`publish-update`. Después, `cargo login` y pegar el token cuando lo pida. El
-token no se escribe en ningún archivo del repositorio ni en un chat.
+Only the first time: sign in at https://crates.io with the GitHub account,
+confirm the email address and create a token at
+https://crates.io/settings/tokens with the `publish-new` and `publish-update`
+scopes. Then run `cargo login` and paste the token when it asks for it. The
+token is never written in a file of the repository or in a chat.
 
-Desde el código de la etiqueta y sin cambios pendientes:
+From the code of the tag and with no pending changes:
 
 ```sh
 git switch --detach v0.2.0
@@ -89,13 +90,13 @@ cargo publish
 git switch main
 ```
 
-## Si algo sale mal
+## If something goes wrong
 
-- **Falló la CI por algo pasajero** (la red, un servidor): en la ejecución,
-  «Re-run failed jobs».
-- **Hay que cambiar código y la versión no llegó a crearse**: se borra la
-  etiqueta (`git push origin --delete v0.2.0` y `git tag -d v0.2.0`), se
-  arregla en un pull request y se vuelve a etiquetar.
-- **La versión ya es pública y está mal**: no se reemplaza. Se arregla y se
-  publica la siguiente (0.2.1). Si está en crates.io,
+- **The CI failed because of something temporary** (the network, a server): in
+  the run, "Re-run failed jobs".
+- **The code has to change and the version was not created**: delete the tag
+  (`git push origin --delete v0.2.0` and `git tag -d v0.2.0`), fix it in a pull
+  request and tag again.
+- **The version is already public and it is wrong**: it is not replaced. Fix it
+  and publish the next one (0.2.1). If it is on crates.io,
   `cargo yank --version 0.2.0`.

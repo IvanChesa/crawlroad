@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        You can write in English or Spanish. / Puedes escribir en inglés o en español.
+        You can write in English or Spanish.
 
-        What is already planned is in [docs/PLAN.md](https://github.com/IvanChesa/crawlroad/blob/main/docs/PLAN.md) (in Spanish).
+        What is already planned is in [docs/PLAN.md](https://github.com/IvanChesa/crawlroad/blob/main/docs/PLAN.md).
   - type: textarea
     id: problem
     attributes:
