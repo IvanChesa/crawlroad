@@ -113,6 +113,11 @@ fn visible_text(body: ElementRef) -> String {
     clean(&texts_of(body, |tag| is_code(tag) || tag == "svg").join(" "))
 }
 
+/// Every link can say that its name is the whole page: only so many elements,
+/// and so many characters of each, are read.
+const LABELS_MAX: usize = 10;
+const LABEL_MAX: usize = 300;
+
 /// The text of a link and the other names it has. The first is what is
 /// between its tags or, without that, the `alt` of its images: in an image
 /// link, it plays the role of the text. The `<title>` of an SVG counts as text.
@@ -129,8 +134,9 @@ fn link_names(a: ElementRef, labels: &HashMap<&str, ElementRef>) -> (String, Vec
     let attr = |name| a.value().attr(name).map(clean).unwrap_or_default();
     let labelled_by: Vec<String> = attr("aria-labelledby")
         .split_whitespace()
-        .filter_map(|id| labels.get(id).copied())
-        .map(text_of)
+        .take(LABELS_MAX)
+        .filter_map(|id| labels.get(id))
+        .map(|el| el.text().flat_map(str::chars).take(LABEL_MAX).collect())
         .collect();
     for name in [
         clean(&labelled_by.join(" ")),
@@ -440,6 +446,18 @@ mod tests {
         ] {
             assert_eq!(names(link), (text.into(), others.into()), "{link}");
         }
+    }
+
+    #[test]
+    fn a_link_cannot_be_called_the_whole_page() {
+        let link = format!(
+            r#"<a href="/x" aria-labelledby="{}"></a>"#,
+            "all ".repeat(50)
+        );
+        let html = format!(r#"<div id="all">{}{link}</div>"#, "word ".repeat(10_000));
+        let parsed = parse(&html, &Url::parse("https://shop.test/").unwrap());
+        let name = &parsed.links[0].other_texts[0];
+        assert!(name.starts_with("word word") && name.len() <= LABELS_MAX * (LABEL_MAX + 1));
     }
 
     #[test]
