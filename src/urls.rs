@@ -35,6 +35,68 @@ pub fn resolve(base: &Url, href: &str) -> Option<Url> {
     }
 }
 
+/// `url` without its page number, and the number, when it is one of the pages
+/// of a list: `/blog?page=3`, `/blog/page/3/`, `/blog/page-3`. The trailing
+/// slash is left out, so that the pages of a list have the same address.
+///
+/// It goes by the address, so it only knows the usual ways of writing it.
+pub fn split_page_number(url: &str) -> (String, Option<u32>) {
+    // Longer numbers are identifiers.
+    let number = |text: &str| {
+        let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        (digits && text.len() <= 5).then(|| text.parse().ok())?
+    };
+    let word = |text: &str| {
+        let text = text.to_ascii_lowercase();
+        matches!(text.as_str(), "page" | "pagina" | "p%c3%a1gina" | "pag")
+    };
+
+    let (path, query) = url.split_once('?').unwrap_or((url, ""));
+    let mut path = path.trim_end_matches('/');
+    let mut page = None;
+
+    // In the query: the other parameters stay as they are.
+    let mut rest = Vec::new();
+    for pair in query.split('&').filter(|pair| !pair.is_empty()) {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let known =
+            word(name) || ["p", "pg", "paged"].contains(&name.to_ascii_lowercase().as_str());
+        match number(value) {
+            Some(n) if known && page.is_none() => page = Some(n),
+            _ => rest.push(pair),
+        }
+    }
+
+    // At the end of the path: /page/3 or /page-3.
+    if page.is_none()
+        && let Some((before, last)) = path.rsplit_once('/')
+    {
+        let at = last
+            .find(|c: char| c.is_ascii_digit())
+            .unwrap_or(last.len());
+        // The digits of the escaped "á" are not the number.
+        let at = last.rfind(['-', '_']).map_or(at, |dash| dash + 1);
+        let (name, digits) = last.split_at(at);
+        if let Some(n) = number(last)
+            && let Some((list, name)) = before.rsplit_once('/')
+            && word(name)
+        {
+            (path, page) = (list, Some(n));
+        } else if let Some(n) = number(digits)
+            && word(name.trim_end_matches(['-', '_']))
+        {
+            (path, page) = (before, Some(n));
+        }
+    }
+
+    let mut list = path.trim_end_matches('/').to_string();
+    if !rest.is_empty() {
+        list.push('?');
+        list.push_str(&rest.join("&"));
+    }
+    (list, page)
+}
+
 /// Whether the URL is on the computer that asks for it: `localhost`, its
 /// subdomains, 127.0.0.0/8 and ::1.
 pub fn is_loopback(url: &Url) -> bool {
@@ -105,6 +167,48 @@ mod tests {
             "https://a.com/x?b=1"
         );
         assert_eq!(normalize(u("http://a.com")).as_str(), "http://a.com/");
+    }
+
+    #[test]
+    fn pages_of_a_list() {
+        for (url, list, page) in [
+            ("https://a.com/blog?page=3", "https://a.com/blog", Some(3)),
+            ("https://a.com/blog/?Page=3", "https://a.com/blog", Some(3)),
+            ("https://a.com/?paged=2", "https://a.com", Some(2)),
+            (
+                "https://a.com/s?q=x&p=2&c=1",
+                "https://a.com/s?q=x&c=1",
+                Some(2),
+            ),
+            ("https://a.com/blog/page/3/", "https://a.com/blog", Some(3)),
+            ("https://a.com/pagina/2", "https://a.com", Some(2)),
+            ("https://a.com/x/p%C3%A1gina/2", "https://a.com/x", Some(2)),
+            ("https://a.com/blog/page-3", "https://a.com/blog", Some(3)),
+            ("https://a.com/blog/page3", "https://a.com/blog", Some(3)),
+            // Not the page of a list.
+            ("https://a.com/", "https://a.com", None),
+            ("https://a.com/blog/", "https://a.com/blog", None),
+            ("https://a.com/blog/3", "https://a.com/blog/3", None),
+            (
+                "https://a.com/landing-page-3",
+                "https://a.com/landing-page-3",
+                None,
+            ),
+            (
+                "https://a.com/post/comment-page-2/",
+                "https://a.com/post/comment-page-2",
+                None,
+            ),
+            (
+                "https://a.com/?page=about",
+                "https://a.com?page=about",
+                None,
+            ),
+            ("https://a.com/?p=1234567", "https://a.com?p=1234567", None),
+            ("https://a.com/?id=3", "https://a.com?id=3", None),
+        ] {
+            assert_eq!(split_page_number(url), (list.into(), page), "{url}");
+        }
     }
 
     #[test]

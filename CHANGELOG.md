@@ -37,6 +37,31 @@ a public interface: any change to them is listed here.
   in `pages.csv`, still counts only the ones in the HTML.
 - In the report, the sheet of a URL lists its versions, what each one answered
   and where it is named, and the pages that name it.
+- Internal linking, five new rules:
+  - `link-without-text` (warning): links with no text, `alt`, `aria-label` or
+    `title`.
+  - `paginated-canonical` (warning): the second page of a list, or a later one,
+    has its canonical on the first. `canonicalised` is no longer reported on
+    those pages, unless this rule is turned off.
+  - `generic-link-text` (notice): "click here", "read more", "leer más"…
+  - `few-inlinks` (notice): an indexable page that few others link to. Its limits
+    are `inlinks_min` and `inlinks_site_min`.
+  - `only-nofollow-links` (notice): an indexable page with no other links.
+- Link score of each page: how much the links of the site point to it, worked out
+  with the links of the crawl. The README says how, and how to check it.
+- New columns, after the ones there were: `link_score` in `pages.csv`, and
+  `other_texts` and `counts_for_score` in `links.csv`.
+- New fields in `crawl.json`: `link_score` in each page and, in the links that have
+  something to say there, `other_texts` (what else the page calls the URL: the
+  `alt`, `aria-label` or `title` of the link and the texts of its other links to
+  it) and `also_followed` (the link is `nofollow`, but the page has another to the
+  same URL that is not).
+
+### Fixed
+
+- The text of a link no longer includes the code inside it, such as the
+  `<style>` of an SVG or the contents of a `<noscript>`. When its first image has
+  an empty `alt`, the `alt` of the next one is used.
 
 ## [0.1.0] - 2026-12-26
 

@@ -211,6 +211,144 @@ async fn output_has_the_report_and_the_data() {
     assert!(!files["issues.csv"].contains("http-page"));
 }
 
+/// What the links of a page say of the ones they lead to, from its HTML to the
+/// files.
+#[tokio::test]
+async fn links_are_told_in_every_file() {
+    let site = serve(|_| {
+        HashMap::from([
+            (
+                "/",
+                html(
+                    "Home page of the shop",
+                    "",
+                    r#"<a href="/boots"><img src="/boots.jpg" alt=""></a>
+                       <a href="/boots">Read more</a> <a href="/boots">Winter boots</a>
+                       <a href="/icon"><svg><style>.a{fill:red}</style></svg></a>
+                       <a href="/named" aria-label="The named page"></a>
+                       <a href="/list">Leer más</a> <a href="/list?page=2">»</a>
+                       <a href="/login" rel="nofollow">Log in</a>"#,
+                ),
+            ),
+            (
+                "/boots",
+                html("Boots for the winter", "", r#"<a href="/">Home</a>"#),
+            ),
+            (
+                "/icon",
+                html("Behind an icon", "", r#"<a href="/">Home</a>"#),
+            ),
+            (
+                "/named",
+                html("Named by an attribute", "", r#"<a href="/">Home</a>"#),
+            ),
+            ("/list", html("A list of things", "", "<p>One</p>")),
+            (
+                "/list?page=2",
+                html(
+                    "A list of things",
+                    r#"<link rel="canonical" href="/list">"#,
+                    r#"<p>Two</p><a href="/" rel="nofollow">&lt;/script&gt;</a>"#,
+                ),
+            ),
+            ("/login", html("The way in", "", r#"<a href="/">Home</a>"#)),
+        ])
+    })
+    .await;
+    let (_, files) = crawl_to("links", &[&site.url("/")]).await;
+    let json: Value = serde_json::from_str(&files["crawl.json"]).unwrap();
+    let data = data(&files["report.html"]);
+
+    let found: Vec<(&str, String)> = json["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|issue| {
+            let url = issue["url"].as_str().unwrap();
+            (
+                issue["code"].as_str().unwrap(),
+                url.replace(&site.url(""), ""),
+            )
+        })
+        .filter(|(code, _)| {
+            code.contains("link-") || code.contains("-links") || code.contains("canonical")
+        })
+        .filter(|(code, _)| *code != "missing-canonical")
+        .collect();
+    let found: Vec<(&str, &str)> = found.iter().map(|(code, url)| (*code, &**url)).collect();
+    assert_eq!(
+        found,
+        [
+            ("link-without-text", "/icon"),
+            ("paginated-canonical", "/list?page=2"),
+            ("generic-link-text", "/list"),
+            ("generic-link-text", "/list?page=2"),
+            ("only-nofollow-links", "/login"),
+        ]
+    );
+
+    // The new columns go last, and the others stay where they were.
+    let records = |file: &str| -> Vec<csv::StringRecord> {
+        let mut csv = csv::ReaderBuilder::new()
+            .has_headers(false)
+            .from_reader(files[file].as_bytes());
+        csv.records().map(Result::unwrap).collect()
+    };
+    let links = records("links.csv");
+    assert_eq!(
+        links[0],
+        [
+            "from",
+            "to",
+            "kind",
+            "text",
+            "nofollow",
+            "internal",
+            "target_status",
+            "other_texts",
+            "counts_for_score"
+        ]
+        .to_vec()
+    );
+    let link = |from: &str, to: &str| {
+        let (from, to) = (site.url(from), site.url(to));
+        let mut rows = links.iter();
+        let row = rows.find(|row| row[0] == from && row[1] == to && &row[2] == "anchor");
+        let row = row.unwrap();
+        (row[3].to_string(), row[7].to_string(), row[8].to_string())
+    };
+    let said = |text: &str, others: &str, counts: &str| {
+        (text.to_string(), others.to_string(), counts.to_string())
+    };
+    assert_eq!(
+        link("/", "/boots"),
+        said("", "Read more | Winter boots", "yes")
+    );
+    assert_eq!(link("/", "/named"), said("", "The named page", "yes"));
+    assert_eq!(link("/", "/login"), said("Log in", "", "no"));
+
+    // The score: the same in every file, and an average of 1.
+    let pages = records("pages.csv");
+    assert_eq!(&pages[0][pages[0].len() - 1], "link_score");
+    assert_eq!(&pages[0][pages[0].len() - 2], "content_hash");
+    let mut total = 0.0;
+    for page in json["crawl"]["pages"].as_array().unwrap() {
+        let url = page["url"].as_str().unwrap();
+        let score = page["link_score"].as_f64();
+        assert_eq!(score.is_some(), page["html"].is_object(), "{url}");
+        let written = pages.iter().find(|row| &row[0] == url).unwrap();
+        let written = written[written.len() - 1].to_string();
+        assert_eq!(written, score.map(|s| s.to_string()).unwrap_or_default());
+        assert_eq!(row(&data, url).get("ls").and_then(Value::as_f64), score);
+        total += score.unwrap_or_default();
+    }
+    assert!((total - 7.0).abs() < 0.05, "{total}");
+
+    // The sheet of a page says what its links are called.
+    let named = row(&data, &site.url("/named"));
+    assert_eq!(named["in"][0][1], "The named page");
+}
+
 /// A page can say anything in its title, its links and its headers. None of
 /// it may run in the report or break it.
 #[tokio::test]

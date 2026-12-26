@@ -1,5 +1,6 @@
 //! Reads the SEO-relevant parts of an HTML document.
 
+use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::LazyLock;
 
@@ -9,7 +10,7 @@ use regex::bytes::Regex as BytesRegex;
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
-use crate::model::{Hreflang, HtmlData, Link, LinkKind};
+use crate::model::{Hreflang, HtmlData, Link, LinkKind, add_name};
 use crate::urls;
 
 macro_rules! selector {
@@ -34,6 +35,8 @@ selector!(H1, "h1");
 selector!(H2, "h2");
 selector!(ANCHOR, "a[href]");
 selector!(IMG, "img");
+selector!(LABELLED, "a[href][aria-labelledby]");
+selector!(WITH_ID, "[id]");
 selector!(
     SUBRESOURCE,
     r#"img[src], script[src], iframe[src], source[src], video[src], audio[src], link[rel~="stylesheet" i][href]"#
@@ -76,35 +79,73 @@ fn non_empty(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-fn is_hidden(tag: &str) -> bool {
-    matches!(tag, "script" | "style" | "noscript" | "template" | "svg")
+/// Whether what is inside this element is code, not text.
+fn is_code(tag: &str) -> bool {
+    matches!(tag, "script" | "style" | "noscript" | "template")
+}
+
+/// The pieces of text inside `el`, except the ones inside a `skipped` element.
+fn texts_of(el: ElementRef<'_>, skipped: fn(&str) -> bool) -> Vec<&str> {
+    let mut texts = Vec::new();
+    let mut depth = 0usize;
+    for edge in el.traverse() {
+        match edge {
+            Edge::Open(node) => match node.value() {
+                Node::Element(el) if skipped(el.name()) => depth += 1,
+                Node::Text(text) if depth == 0 => texts.push(&**text),
+                _ => {}
+            },
+            Edge::Close(node) => {
+                if let Node::Element(el) = node.value()
+                    && skipped(el.name())
+                {
+                    depth -= 1;
+                }
+            }
+        }
+    }
+    texts
 }
 
 /// Text a visitor can read: everything in `<body>` except scripts, styles
 /// and the like.
 fn visible_text(body: ElementRef) -> String {
-    let mut out = String::new();
-    let mut hidden_depth = 0usize;
-    for edge in body.traverse() {
-        match edge {
-            Edge::Open(node) => match node.value() {
-                Node::Element(el) if is_hidden(el.name()) => hidden_depth += 1,
-                Node::Text(text) if hidden_depth == 0 => {
-                    out.push_str(text);
-                    out.push(' ');
-                }
-                _ => {}
-            },
-            Edge::Close(node) => {
-                if let Node::Element(el) = node.value()
-                    && is_hidden(el.name())
-                {
-                    hidden_depth -= 1;
-                }
-            }
+    clean(&texts_of(body, |tag| is_code(tag) || tag == "svg").join(" "))
+}
+
+/// Every link can say that its name is the whole page: only so many elements,
+/// and so many characters of each, are read.
+const LABELS_MAX: usize = 10;
+const LABEL_MAX: usize = 300;
+
+/// The text of a link and the other names it has. The first is what is
+/// between its tags or, without that, the `alt` of its images: in an image
+/// link, it plays the role of the text. The `<title>` of an SVG counts as text.
+fn link_names(a: ElementRef, labels: &HashMap<&str, ElementRef>) -> (String, Vec<String>) {
+    let mut text = clean(&texts_of(a, is_code).concat());
+    let mut others = Vec::new();
+    for alt in a.select(&IMG).filter_map(|img| img.value().attr("alt")) {
+        if text.is_empty() {
+            text = clean(alt);
+        } else {
+            add_name(&mut others, &text, clean(alt));
         }
     }
-    clean(&out)
+    let attr = |name| a.value().attr(name).map(clean).unwrap_or_default();
+    let labelled_by: Vec<String> = attr("aria-labelledby")
+        .split_whitespace()
+        .take(LABELS_MAX)
+        .filter_map(|id| labels.get(id))
+        .map(|el| el.text().flat_map(str::chars).take(LABEL_MAX).collect())
+        .collect();
+    for name in [
+        clean(&labelled_by.join(" ")),
+        attr("aria-label"),
+        attr("title"),
+    ] {
+        add_name(&mut others, &text, name);
+    }
+    (text, others)
 }
 
 /// Cut `text` at every `separator` that is not inside `<…>` or quotes.
@@ -247,20 +288,22 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
     text.hash(&mut hasher);
     data.content_hash = format!("{:016x}", hasher.finish());
 
+    // The elements that name others: hardly any page has them.
+    let mut labels: HashMap<&str, ElementRef> = HashMap::new();
+    if doc.select(&LABELLED).next().is_some() {
+        for el in doc.select(&WITH_ID) {
+            // Repeated, the first one counts.
+            labels
+                .entry(el.value().id().unwrap_or_default())
+                .or_insert(el);
+        }
+    }
     for a in doc.select(&ANCHOR) {
         let el = a.value();
         let Some(url) = el.attr("href").and_then(|href| urls::resolve(&base, href)) else {
             continue;
         };
-        let mut text = text_of(a);
-        if text.is_empty() {
-            // Image links: the alt text plays the role of the anchor text.
-            text = a
-                .select(&IMG)
-                .find_map(|img| img.value().attr("alt"))
-                .map(clean)
-                .unwrap_or_default();
-        }
+        let (text, other_texts) = link_names(a, &labels);
         let nofollow = el.attr("rel").is_some_and(|rel| {
             rel.split_whitespace()
                 .any(|r| r.eq_ignore_ascii_case("nofollow"))
@@ -269,6 +312,7 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
             url: url.into(),
             kind: LinkKind::Anchor,
             text,
+            other_texts,
             nofollow,
         });
     }
@@ -285,6 +329,7 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
                 url: url.into(),
                 kind: LinkKind::Image,
                 text: clean(el.attr("alt").unwrap_or_default()),
+                other_texts: Vec::new(),
                 nofollow: false,
             });
         }
@@ -401,6 +446,77 @@ mod tests {
         assert_eq!(d.image_count, 3);
         assert_eq!(d.images_missing_alt, 1);
         assert_eq!(d.mixed_content, 1);
+    }
+
+    #[test]
+    fn what_a_link_is_called() {
+        let names = |link: &str| {
+            let html = format!(r#"<p id="a">All the</p><p id="b">shoes</p>{link}"#);
+            let link = parse(&html, &Url::parse("https://shop.test/").unwrap())
+                .links
+                .into_iter()
+                .find(|link| link.kind == LinkKind::Anchor)
+                .unwrap();
+            (link.text, link.other_texts.join(" | "))
+        };
+        for (link, text, others) in [
+            (r#"<a href="/x">Shoes</a>"#, "Shoes", ""),
+            (r#"<a href="/x"> <i></i> </a>"#, "", ""),
+            (r#"<a href="/x"><img alt=""></a>"#, "", ""),
+            (r#"<a href="/x"><img alt="Shoes"></a>"#, "Shoes", ""),
+            // The first image is an ornament.
+            (
+                r#"<a href="/x"><img alt=""><img alt="Shoes"></a>"#,
+                "Shoes",
+                "",
+            ),
+            (
+                r#"<a href="/x"><img alt="Red shoes">More</a>"#,
+                "More",
+                "Red shoes",
+            ),
+            (
+                r#"<a href="/x" aria-label="Shoes" title="Shoes"></a>"#,
+                "",
+                "Shoes",
+            ),
+            (
+                r#"<a href="/x" aria-labelledby="a b none"></a>"#,
+                "",
+                "All the shoes",
+            ),
+            (r#"<a href="/x" title="Shoes">Shoes</a>"#, "Shoes", ""),
+            (
+                r#"<a href="/x"><svg><title>Shoes</title></svg></a>"#,
+                "Shoes",
+                "",
+            ),
+            // Code inside a link is not its text.
+            (
+                r#"<a href="/x"><svg><style>.a{fill:#fff}</style></svg></a>"#,
+                "",
+                "",
+            ),
+            (
+                r#"<a href="/x"><noscript><img src="/x.png"></noscript></a>"#,
+                "",
+                "",
+            ),
+        ] {
+            assert_eq!(names(link), (text.into(), others.into()), "{link}");
+        }
+    }
+
+    #[test]
+    fn a_link_cannot_be_called_the_whole_page() {
+        let link = format!(
+            r#"<a href="/x" aria-labelledby="{}"></a>"#,
+            "all ".repeat(50)
+        );
+        let html = format!(r#"<div id="all">{}{link}</div>"#, "word ".repeat(10_000));
+        let parsed = parse(&html, &Url::parse("https://shop.test/").unwrap());
+        let name = &parsed.links[0].other_texts[0];
+        assert!(name.starts_with("word word") && name.len() <= LABELS_MAX * (LABEL_MAX + 1));
     }
 
     #[test]
