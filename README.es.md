@@ -42,8 +42,7 @@ AVISOS
 
 Cada versión publicada lleva sus ejecutables en la
 [página de versiones](https://github.com/IvanChesa/crawlroad/releases) (Releases).
-No hace falta instalar nada más. Si esa página todavía está vacía, es que aún no
-se ha publicado ninguna versión: usa [`cargo install`](#con-cargo).
+No hace falta instalar nada más.
 
 | Sistema | Archivo |
 |---------|---------|
