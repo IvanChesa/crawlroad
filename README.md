@@ -42,8 +42,7 @@ WARNINGS
 
 Each published version comes with executables on the
 [Releases page](https://github.com/IvanChesa/crawlroad/releases). They need
-nothing else installed. If that page is still empty, no version has been
-published yet: use [`cargo install`](#with-cargo).
+nothing else installed.
 
 | System | File |
 |--------|------|

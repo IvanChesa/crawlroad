@@ -28,10 +28,6 @@ Como cambia `Cargo.toml`, la CI del pull request compila también los cinco
 ejecutables, sin crear ninguna versión. Quedan en la ejecución del flujo
 «Release», en el artefacto `release-files`.
 
-**La primera vez** no hay ninguna etiqueta y `Cargo.toml` ya dice 0.1.0. Se
-puede etiquetar como `v0.1.0` sin cambiar el número: basta con pasar lo de
-«Unreleased» a la sección 0.1.0 y poner la fecha del día.
-
 ## 2. Fusionar
 
 Con la CI en verde y el «sí» de Iván.
