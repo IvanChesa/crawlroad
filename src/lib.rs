@@ -7,18 +7,23 @@
 //! 2. [`checks`] turns that record into a list of [`checks::Issue`]s.
 //! 3. [`report`] prints the summary and writes the HTML, CSV and JSON files.
 //!
-//! [`explanations`] says what each rule means and how to fix it.
+//! [`config`] has the settings of a crawl, which can come from a file
+//! ([`config_file`]). [`explanations`] says what each rule means and how to fix
+//! it, and [`limits`] holds the numbers they compare with.
 
 pub mod checks;
 pub mod config;
+pub mod config_file;
 pub mod crawler;
 pub mod detail;
 pub mod explanations;
+pub mod limits;
 pub mod model;
 pub mod parse;
 pub mod report;
 pub mod robots;
 pub mod sitemap;
+pub mod suggest;
 pub mod urls;
 
 /// The name of the program, as in `Cargo.toml`: the command, and how it

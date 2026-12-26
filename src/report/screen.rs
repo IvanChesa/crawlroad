@@ -5,6 +5,7 @@ use std::path::Path;
 
 use crate::NAME;
 use crate::checks::Severity;
+use crate::config::Settings;
 use crate::explanations::Lang;
 
 /// A noun, for one and for any other number.
@@ -27,6 +28,7 @@ pub(super) struct Words {
     pub failed_requests: &'static str,
     pub blocked: &'static str,
     pub external_urls: &'static str,
+    pub config_file: &'static str,
     // Their values.
     /// "312 in 9.4 s"
     pub in_time: &'static str,
@@ -35,6 +37,10 @@ pub(super) struct Words {
     pub no_sitemap: &'static str,
     pub files: Noun,
     pub urls: Noun,
+    limits_changed: Noun,
+    rules_off: Noun,
+    exclusions: Noun,
+    nothing_changed: &'static str,
     pub interrupted: &'static str,
     pub truncated: &'static str,
     // What was found.
@@ -58,12 +64,17 @@ const ENGLISH: Words = Words {
     failed_requests: "Failed requests",
     blocked: "Blocked by robots",
     external_urls: "External URLs",
+    config_file: "Settings file",
     in_time: "in",
     indexable: Noun("indexable", "indexable"),
     robots_failed: "could not be fetched",
     no_sitemap: "not found",
     files: Noun("file", "files"),
     urls: Noun("URL", "URLs"),
+    limits_changed: Noun("limit changed", "limits changed"),
+    rules_off: Noun("rule turned off", "rules turned off"),
+    exclusions: Noun("URL pattern excluded", "URL patterns excluded"),
+    nothing_changed: "it changes nothing",
     interrupted: "Stopped before the end: the figures below are partial.",
     truncated: "The page limit was reached: raise --max-pages to crawl the whole site.",
     headings: ["ERRORS", "WARNINGS", "NOTICES"],
@@ -85,12 +96,17 @@ const SPANISH: Words = Words {
     failed_requests: "Sin respuesta",
     blocked: "Bloqueadas (robots)",
     external_urls: "URL externas",
+    config_file: "Archivo de ajustes",
     in_time: "en",
     indexable: Noun("indexable", "indexables"),
     robots_failed: "sin respuesta",
     no_sitemap: "no encontrado",
     files: Noun("archivo", "archivos"),
     urls: Noun("URL", "URL"),
+    limits_changed: Noun("límite cambiado", "límites cambiados"),
+    rules_off: Noun("regla desactivada", "reglas desactivadas"),
+    exclusions: Noun("patrón de URL excluido", "patrones de URL excluidos"),
+    nothing_changed: "no cambia nada",
     interrupted: "El rastreo se detuvo antes de terminar: las cifras son parciales.",
     truncated: "Se alcanzó el límite de URL: sube --max-pages para rastrear la web entera.",
     headings: ["ERRORES", "AVISOS", "NOTAS"],
@@ -128,6 +144,25 @@ pub(super) fn crawl_delay(seconds: &str, lang: Lang) -> String {
     match lang {
         Lang::En => format!(" (asks for {seconds} s between requests)"),
         Lang::Es => format!(" (pide {seconds} s entre peticiones)"),
+    }
+}
+
+/// What the settings file changed: "1 limit changed, 2 rules turned off".
+pub(super) fn config_file(settings: &Settings, lang: Lang) -> String {
+    let words = Words::of(lang);
+    let changes: Vec<String> = [
+        (&words.limits_changed, settings.limits.changed().len()),
+        (&words.rules_off, settings.disabled_rules.len()),
+        (&words.exclusions, settings.exclude.len()),
+    ]
+    .iter()
+    .filter(|(_, n)| *n > 0)
+    .map(|(noun, n)| noun.count(*n, lang))
+    .collect();
+    if changes.is_empty() {
+        words.nothing_changed.into()
+    } else {
+        changes.join(", ")
     }
 }
 
@@ -197,6 +232,7 @@ mod tests {
                 words.failed_requests,
                 words.blocked,
                 words.external_urls,
+                words.config_file,
             ] {
                 assert!(label.chars().count() < 20, "{lang:?}: {label}");
             }

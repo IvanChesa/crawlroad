@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use crate::checks::{Issue, RULES, Rule, Severity};
 use crate::explanations::{Lang, explanation_for, title_for};
+use crate::limits::Limits;
 use crate::model::CrawlResult;
 use crate::{BRAND, NAME};
 
@@ -114,6 +115,7 @@ fn write_summary(
 ) -> std::io::Result<()> {
     let s = Summary::new(crawl, issues);
     let words = Words::of(lang);
+    let limits = &crawl.settings.limits;
     let num = |n: usize| lang.number(n);
     let row =
         |out: &mut dyn Write, label: &str, value: String| writeln!(out, "  {label:<20}{value}");
@@ -176,6 +178,13 @@ fn write_summary(
         };
         row(out, "Sitemap", text)?;
     }
+    if crawl.settings.config_file {
+        row(
+            out,
+            words.config_file,
+            screen::config_file(&crawl.settings, lang),
+        )?;
+    }
 
     if crawl.interrupted {
         writeln!(out, "\n  {}", words.interrupted)?;
@@ -205,7 +214,7 @@ fn write_summary(
                 out,
                 "  {style}{:>4}{style:#}  {}  {DIM}{}{DIM:#}",
                 num(found.len()),
-                title_for(rule, lang),
+                title_for(rule, lang, limits),
                 rule.code
             )?;
             for issue in found.iter().take(examples) {
@@ -256,14 +265,15 @@ fn write_rules(out: &mut impl Write, lang: Lang) -> std::io::Result<()> {
             Words::of(lang).heading(severity)
         )?;
         for rule in RULES.iter().filter(|rule| rule.severity == severity) {
-            writeln!(out, "  {:<width$}  {}", rule.code, title_for(rule, lang))?;
+            let title = title_for(rule, lang, &Limits::default());
+            writeln!(out, "  {:<width$}  {title}", rule.code)?;
         }
     }
     writeln!(out, "\n{}", screen::explain_hint(lang))
 }
 
 /// Print what a rule means, why it matters and how to fix it:
-/// `crawlroad explain <RULE>`.
+/// `crawlroad explain <RULE>`. There is no crawl, so it has the default limits.
 pub fn print_explanation(rule: &Rule, lang: Lang) {
     let _ = write_explanation(&mut anstream::stdout().lock(), rule, lang);
 }
@@ -271,9 +281,11 @@ pub fn print_explanation(rule: &Rule, lang: Lang) {
 fn write_explanation(out: &mut impl Write, rule: &Rule, lang: Lang) -> std::io::Result<()> {
     const WIDTH: usize = 76;
     let words = Words::of(lang);
-    let explanation = explanation_for(rule.code, lang).expect("every rule is explained");
+    let limits = Limits::default();
+    let explanation = explanation_for(rule, lang, &limits);
     let style = severity_style(rule.severity);
-    writeln!(out, "\n{BOLD}{}{BOLD:#}", title_for(rule, lang))?;
+    let title = title_for(rule, lang, &limits);
+    writeln!(out, "\n{BOLD}{title}{BOLD:#}")?;
     writeln!(
         out,
         "{style}{}{style:#}  {DIM}{}{DIM:#}",
@@ -286,7 +298,7 @@ fn write_explanation(out: &mut impl Write, rule: &Rule, lang: Lang) -> std::io::
         (words.fix, explanation.fix),
     ] {
         writeln!(out, "\n{BOLD}{heading}{BOLD:#}")?;
-        for line in wrap(text, WIDTH) {
+        for line in wrap(&text, WIDTH) {
             writeln!(out, "  {line}")?;
         }
     }

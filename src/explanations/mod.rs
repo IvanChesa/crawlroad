@@ -1,33 +1,63 @@
 //! What each rule means, why it matters and how to fix it: the texts behind
 //! `crawlroad explain` and the reports.
 //!
-//! There is one table per language, one file each. To add a language: a file
-//! with its table and the titles of the rules, a variant in [`Lang`] and its
-//! entry in [`Lang::ALL`]. The tests below then fail until every rule has its
-//! title and its three texts, and the compiler asks for the rest: the phrases
-//! of [`crate::detail`], the summary on screen and the words of the HTML
-//! report.
+//! There is one file for each family of rules in `src/checks/`, with the
+//! texts of each rule in every language, one next to the other. To add a
+//! language: a variant in [`Lang`], its entry in [`Lang::ALL`] and a field in
+//! [`Texts`]. The compiler asks for the rest: the titles and texts of every
+//! rule, the phrases of the findings (`src/checks/` and [`crate::detail`]), the
+//! summary on screen and the words of the HTML report.
+//!
+//! The Spanish is that of Spain, with the words people who do SEO use there:
+//! title, meta description, canonical, noindex, sitemap. «URL» does not change
+//! in the plural.
 //!
 //! Only what people read changes with the language. The CSV files and
 //! `crawl.json` are data, and are the same in all of them.
 
+use std::borrow::Cow;
+
 use crate::checks::Rule;
+use crate::limits::Limits;
 
-mod en;
-mod es;
+pub(crate) mod content;
+pub(crate) mod indexing;
+pub(crate) mod links;
+pub(crate) mod metadata;
+pub(crate) mod redirects;
+pub(crate) mod resources;
+pub(crate) mod responses;
+pub(crate) mod sitemaps;
 
-/// The three texts of a rule.
+/// What is written about a rule.
+#[derive(Debug)]
+pub struct Texts {
+    pub en: Text,
+    pub es: Text,
+}
+
+/// What is written about a rule in one language.
 ///
-/// They are plain text, except that code (tags, URLs, headers) goes between
-/// backticks, so that a report can style it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Explanation {
+/// It is plain text, except that code (tags, URLs, headers) goes between
+/// backticks, so that a report can style it. `{name}` stands for the value of
+/// the limit with that name: `{title_max}`.
+#[derive(Debug)]
+pub struct Text {
+    pub title: &'static str,
     /// What the crawler found.
     pub meaning: &'static str,
     /// What it does to visitors and search engines.
     pub why: &'static str,
     /// What to do about it.
     pub fix: &'static str,
+}
+
+/// The three texts of a rule, ready to be read. See [`Text`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explanation {
+    pub meaning: Cow<'static, str>,
+    pub why: Cow<'static, str>,
+    pub fix: Cow<'static, str>,
 }
 
 /// A language that people can read the results in.
@@ -81,58 +111,56 @@ impl Lang {
             Lang::Es => number.replace('.', ","),
         }
     }
+}
 
-    fn texts(self) -> &'static [(&'static str, Explanation)] {
-        match self {
-            Lang::En => en::TEXTS,
-            Lang::Es => es::TEXTS,
+impl Rule {
+    fn text(&self, lang: Lang) -> &'static Text {
+        match lang {
+            Lang::En => &self.texts.en,
+            Lang::Es => &self.texts.es,
         }
     }
 }
 
-/// The title of `rule` in `lang`. The English ones are in
-/// [`crate::checks::RULES`].
-pub fn title_for(rule: &Rule, lang: Lang) -> &'static str {
-    let titles = match lang {
-        Lang::En => return rule.title,
-        Lang::Es => es::TITLES,
-    };
-    titles
-        .iter()
-        .find(|(code, _)| *code == rule.code)
-        .map_or(rule.title, |(_, title)| title)
+/// The title of `rule` in `lang`, with the `limits` of a crawl.
+pub fn title_for(rule: &Rule, lang: Lang, limits: &Limits) -> Cow<'static, str> {
+    limits.fill(rule.text(lang).title, lang)
 }
 
-/// The explanation of the rule called `code`. There is one for every rule in
-/// [`crate::checks::RULES`]; `None` means there is no such rule.
-pub fn explanation_for(code: &str, lang: Lang) -> Option<&'static Explanation> {
-    lang.texts()
-        .iter()
-        .find(|(rule, _)| *rule == code)
-        .map(|(_, explanation)| explanation)
+/// The explanation of `rule` in `lang`, with the `limits` of a crawl.
+pub fn explanation_for(rule: &Rule, lang: Lang, limits: &Limits) -> Explanation {
+    let text = rule.text(lang);
+    Explanation {
+        meaning: limits.fill(text.meaning, lang),
+        why: limits.fill(text.why, lang),
+        fix: limits.fill(text.fix, lang),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::checks::{
-        DEEP_CLICKS, DESCRIPTION_MAX, DESCRIPTION_MIN, RULES, SLOW_MS, TITLE_MAX, TITLE_MIN,
-    };
+    use crate::checks::metadata::{DESCRIPTION_MIN, TITLE_MAX};
+    use crate::checks::responses::SLOW_MS;
+    use crate::checks::{RULES, limits, rule_for};
 
     #[test]
-    fn every_rule_has_its_three_texts() {
+    fn every_rule_has_its_texts() {
         for &lang in Lang::ALL {
-            for rule in RULES {
-                let texts = explanation_for(rule.code, lang)
-                    .unwrap_or_else(|| panic!("{} has no explanation in {lang:?}", rule.code));
+            for rule in RULES.iter() {
+                let text = rule.text(lang);
                 for (name, text) in [
-                    ("meaning", texts.meaning),
-                    ("why", texts.why),
-                    ("fix", texts.fix),
+                    ("title", text.title),
+                    ("meaning", text.meaning),
+                    ("why", text.why),
+                    ("fix", text.fix),
                 ] {
                     let place = format!("{} / {name} / {lang:?}", rule.code);
                     assert!(!text.trim().is_empty(), "{place}: empty");
-                    assert!(text.ends_with('.'), "{place}: not a full sentence");
+                    assert!(
+                        name == "title" || text.ends_with('.'),
+                        "{place}: not a full sentence"
+                    );
                     // A slip in a string that spans several lines.
                     assert!(!text.contains("  "), "{place}: double space");
                     assert!(!text.contains('\n'), "{place}: line break");
@@ -145,26 +173,72 @@ mod tests {
         }
     }
 
-    /// Every rule has its title, in the same order as the rules.
+    /// The names between braces in the texts of a rule.
+    fn marks(text: &Text) -> Vec<&'static str> {
+        let mut marks: Vec<_> = [text.title, text.meaning, text.why, text.fix]
+            .into_iter()
+            .flat_map(|text| text.split('{').skip(1))
+            .filter_map(|rest| rest.split_once('}'))
+            .map(|(name, _)| name)
+            .collect();
+        marks.sort_unstable();
+        marks.dedup();
+        marks
+    }
+
+    /// Titles are translated, and each language quotes the same limits.
     #[test]
-    fn every_rule_has_its_title_in_spanish() {
-        let rules: Vec<_> = RULES.iter().map(|rule| rule.code).collect();
-        let titled: Vec<_> = es::TITLES.iter().map(|(code, _)| *code).collect();
-        assert_eq!(titled, rules);
-        // The titles quote the limits too: the same ones in both languages.
-        let digits = |text: &str| -> Vec<String> {
-            text.split(|c: char| !c.is_ascii_digit())
-                .filter(|number| !number.is_empty())
-                .map(String::from)
-                .collect()
-        };
-        for rule in RULES {
-            let title = title_for(rule, Lang::Es);
-            assert!(!title.trim().is_empty(), "{}: empty", rule.code);
-            assert_ne!(title, rule.title, "{}: in English", rule.code);
-            assert_eq!(digits(title), digits(rule.title), "{}", rule.code);
-            assert_eq!(title_for(rule, Lang::En), rule.title);
+    fn languages_say_the_same() {
+        for rule in RULES.iter() {
+            let (en, es) = (rule.text(Lang::En), rule.text(Lang::Es));
+            assert_ne!(es.title, en.title, "{}: in English", rule.code);
+            assert_eq!(marks(es), marks(en), "{}", rule.code);
         }
+    }
+
+    /// A limit is quoted by its name, never by its number: people can change
+    /// it. And the texts of some rule have to say it.
+    #[test]
+    fn every_limit_is_quoted() {
+        let quoted: Vec<_> = RULES
+            .iter()
+            .flat_map(|rule| marks(rule.text(Lang::En)))
+            .collect();
+        for limit in limits() {
+            assert!(quoted.contains(&limit.name), "{} is not said", limit.name);
+        }
+    }
+
+    #[test]
+    fn texts_say_the_limits_of_the_crawl() {
+        let said = |code, lang, limits: &Limits| {
+            let rule = rule_for(code).unwrap();
+            let texts = explanation_for(rule, lang, limits);
+            (title_for(rule, lang, limits).into_owned(), texts)
+        };
+        let mut limits = Limits::default();
+        let (title, _) = said("title-too-long", Lang::En, &limits);
+        assert_eq!(title, "Title longer than 60 characters");
+        let (title, _) = said("slow-response", Lang::Es, &limits);
+        assert_eq!(title, "El servidor tardó más de 2 segundos en responder");
+        let (title, _) = said("deep-page", Lang::En, &limits);
+        assert_eq!(title, "More than 4 clicks away from the start page");
+
+        limits.set(&TITLE_MAX, 65);
+        limits.set(&DESCRIPTION_MIN, 50);
+        limits.set(&SLOW_MS, 1500);
+        let (title, texts) = said("title-too-long", Lang::En, &limits);
+        assert_eq!(title, "Title longer than 65 characters");
+        assert_eq!(
+            texts.meaning,
+            "The title of the page has more than 65 characters."
+        );
+        let (_, texts) = said("missing-title", Lang::Es, &limits);
+        assert!(texts.fix.contains("entre 20 y 65 caracteres"));
+        let (_, texts) = said("missing-description", Lang::En, &limits);
+        assert!(texts.fix.contains("between 50 and 160 characters"));
+        let (title, _) = said("slow-response", Lang::Es, &limits);
+        assert_eq!(title, "El servidor tardó más de 1,5 segundos en responder");
     }
 
     #[test]
@@ -189,47 +263,5 @@ mod tests {
             assert_eq!(Lang::from_code(lang.code()), Some(lang));
         }
         assert_eq!(Lang::from_code("xx"), None);
-    }
-
-    /// Same rules, same order: no leftovers from a rule that was renamed.
-    #[test]
-    fn explanations_follow_the_rules() {
-        let rules: Vec<_> = RULES.iter().map(|rule| rule.code).collect();
-        for &lang in Lang::ALL {
-            let explained: Vec<_> = lang.texts().iter().map(|(code, _)| *code).collect();
-            assert_eq!(explained, rules, "{lang:?}");
-        }
-    }
-
-    /// The texts quote the limits. If a limit changes, so must its text.
-    #[test]
-    fn limits_match_the_checks() {
-        let title = [TITLE_MIN, TITLE_MAX];
-        let description = [DESCRIPTION_MIN, DESCRIPTION_MAX];
-        for &lang in Lang::ALL {
-            let texts = |code| explanation_for(code, lang).unwrap();
-            for (text, numbers) in [
-                (texts("missing-title").fix, &title[..]),
-                (texts("title-too-long").meaning, &title[1..]),
-                (texts("title-too-short").meaning, &title[..1]),
-                (texts("missing-description").fix, &description[..]),
-                (texts("description-too-long").meaning, &description[1..]),
-                (texts("description-too-long").fix, &description[1..]),
-                (texts("description-too-short").meaning, &description[..1]),
-                (texts("slow-response").meaning, &[SLOW_MS as usize / 1000]),
-                (texts("deep-page").meaning, &[DEEP_CLICKS as usize]),
-            ] {
-                let quoted: Vec<usize> = text
-                    .split(|c: char| !c.is_ascii_digit())
-                    .filter_map(|number| number.parse().ok())
-                    .collect();
-                assert_eq!(quoted, numbers, "{lang:?}: {text}");
-            }
-        }
-    }
-
-    #[test]
-    fn unknown_rules_have_no_explanation() {
-        assert_eq!(explanation_for("no-such-rule", Lang::En), None);
     }
 }

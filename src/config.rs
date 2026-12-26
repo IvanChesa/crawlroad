@@ -5,6 +5,8 @@ use regex::Regex;
 use serde::Serialize;
 use url::Url;
 
+use crate::config_file::CONFIG_FILE;
+use crate::limits::Limits;
 use crate::{NAME, REPOSITORY};
 
 /// Token matched against `User-agent:` lines in robots.txt.
@@ -45,6 +47,12 @@ pub struct Config {
     pub exclude: Vec<Regex>,
     /// HTML bodies are cut at this size.
     pub max_body_bytes: usize,
+    /// The numbers the rules compare with.
+    pub limits: Limits,
+    /// Codes of the rules that are turned off.
+    pub disabled_rules: Vec<&'static str>,
+    /// A settings file was read. See [`crate::config_file`].
+    pub config_file: bool,
 }
 
 impl Config {
@@ -64,6 +72,9 @@ impl Config {
             include: Vec::new(),
             exclude: Vec::new(),
             max_body_bytes: 10 * 1024 * 1024,
+            limits: Limits::default(),
+            disabled_rules: Vec::new(),
+            config_file: false,
         }
     }
 
@@ -117,6 +128,16 @@ pub struct Settings {
     pub exclude: Vec<String>,
     /// The start URL came with a user name or a password (not saved).
     pub credentials: bool,
+    /// A settings file was read. This and what follows are left out when they
+    /// have nothing to say.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub config_file: bool,
+    /// The limits that are not the default ones.
+    #[serde(skip_serializing_if = "Limits::is_default")]
+    pub limits: Limits,
+    /// Codes of the rules that were turned off.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub disabled_rules: Vec<&'static str>,
 }
 
 impl Settings {
@@ -140,15 +161,38 @@ impl Settings {
             include: patterns(&cfg.include),
             exclude: patterns(&cfg.exclude),
             credentials: cfg.has_credentials(),
+            config_file: cfg.config_file,
+            limits: cfg.limits.clone(),
+            disabled_rules: cfg.disabled_rules.clone(),
         }
     }
 
-    /// The command that repeats the crawl of `seed`.
+    /// What the settings file has to say for [`Settings::command`] to repeat
+    /// the crawl: what has no option of its own. `None` when the command is
+    /// enough.
+    pub fn config_file_text(&self) -> Option<String> {
+        let mut sections = Vec::new();
+        if !self.limits.is_default() {
+            let limits = self.limits.changed();
+            let lines = limits.map(|(name, value)| format!("{name} = {value}\n"));
+            sections.push(format!("[limits]\n{}", lines.collect::<String>()));
+        }
+        if !self.disabled_rules.is_empty() {
+            let codes = self.disabled_rules.iter();
+            let lines = codes.map(|code| format!("{code} = false\n"));
+            sections.push(format!("[rules]\n{}", lines.collect::<String>()));
+        }
+        (!sections.is_empty()).then(|| sections.join("\n"))
+    }
+
+    /// The command that repeats the crawl of `seed`, together with
+    /// [`Settings::config_file_text`] when there is one.
     ///
     /// It is written from the settings, not copied from what was typed, so
     /// that it cannot carry a password or a folder of this computer. The
     /// options that say nothing about the crawl (`--quiet`, `--examples`,
-    /// `--fail-on`) are left out, and `--output` always says `report`.
+    /// `--fail-on`) are left out, `--output` always says `report` and
+    /// `--config`, the usual name.
     pub fn command(&self, seed: &Url) -> String {
         let default = Settings::new(&Config::new(seed.clone()));
         let mut command = format!(
@@ -198,6 +242,9 @@ impl Settings {
         }
         for pattern in &self.exclude {
             option("--exclude", Some(pattern.clone()));
+        }
+        if self.config_file_text().is_some() {
+            option("--config", Some(CONFIG_FILE.into()));
         }
         option("--output", Some("report".into()));
         command
@@ -278,6 +325,54 @@ mod tests {
             command(&config("https://example.com/?a=1&b=2")),
             "crawlroad 'https://example.com/?a=1&b=2' --output report"
         );
+    }
+
+    #[test]
+    fn command_says_when_it_needs_the_settings_file() {
+        let mut cfg = config("https://example.com");
+        cfg.config_file = true;
+        cfg.exclude = vec![Regex::new("/tag/").unwrap()];
+        // The option says it all.
+        assert_eq!(Settings::new(&cfg).config_file_text(), None);
+        assert_eq!(
+            command(&cfg),
+            "crawlroad https://example.com/ --exclude /tag/ --output report"
+        );
+
+        cfg.limits.set(&crate::checks::metadata::TITLE_MAX, 65);
+        cfg.disabled_rules = vec!["missing-h1", "noindex"];
+        assert_eq!(
+            command(&cfg),
+            "crawlroad https://example.com/ --exclude /tag/ --config crawlroad.toml --output report"
+        );
+        let text = Settings::new(&cfg).config_file_text().unwrap();
+        assert_eq!(
+            text,
+            "[limits]\ntitle_max = 65\n\n[rules]\nmissing-h1 = false\nnoindex = false\n"
+        );
+        // It can be read back.
+        let file = crate::config_file::ConfigFile::parse(&text).unwrap();
+        assert_eq!(file.limits, cfg.limits);
+        assert_eq!(file.disabled_rules, cfg.disabled_rules);
+    }
+
+    /// `crawl.json` is a public format: without a settings file, its settings
+    /// are the ones it always had.
+    #[test]
+    fn a_settings_file_only_shows_when_there_is_one() {
+        let mut cfg = config("https://example.com");
+        let saved = |cfg: &Config| serde_json::to_value(Settings::new(cfg)).unwrap();
+        let settings = saved(&cfg);
+        for key in ["config_file", "limits", "disabled_rules"] {
+            assert_eq!(settings.get(key), None, "{key}");
+        }
+        cfg.config_file = true;
+        cfg.limits.set(&crate::checks::metadata::TITLE_MAX, 65);
+        cfg.disabled_rules = vec!["noindex"];
+        let settings = saved(&cfg);
+        assert_eq!(settings["config_file"], true);
+        assert_eq!(settings["limits"], serde_json::json!({"title_max": 65}));
+        assert_eq!(settings["disabled_rules"], serde_json::json!(["noindex"]));
     }
 
     #[test]

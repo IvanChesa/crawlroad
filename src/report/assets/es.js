@@ -176,8 +176,10 @@ const TEXT = (() => {
     fixLede: (checks, found) => (found
       ? `Cada URL ha pasado por ${num(checks)} comprobaciones, y ${num(found)} de ellas ${found === 1 ? 'ha' : 'han'} encontrado algo. En cada una verás qué significa, por qué importa, cómo se arregla y en qué URL está.`
       : `Cada URL ha pasado por ${num(checks)} comprobaciones y ninguna ha encontrado nada.`),
+    rulesOff: (n) => `${n === 1 ? 'Se desactivó' : 'Se desactivaron'} ${count(n, 'comprobación', 'comprobaciones')} para este rastreo: mira «El rastreo».`,
     findingsOn: (finds, n) => `${count(finds, 'hallazgo', 'hallazgos')}${n ? ` en ${urls(n)}` : ''}.`,
     allClean: { error: (n) => `Ninguno. Las ${num(n)} comprobaciones de errores no han encontrado nada.`, warning: (n) => `Ninguno. Las ${num(n)} comprobaciones de avisos no han encontrado nada.`, notice: (n) => `Ninguna. Las ${num(n)} comprobaciones de notas no han encontrado nada.` },
+    allOff: 'Sin comprobar: todas las reglas de este tipo estaban desactivadas.',
     quietChecks: (n) => `${count(n, 'comprobación', 'comprobaciones')} sin hallazgos`,
     meaning: 'Qué significa',
     whyItMatters: 'Por qué importa',
@@ -248,6 +250,8 @@ const TEXT = (() => {
       userAgent: 'Se identificó como',
       access: 'Acceso',
       credentials: 'Con usuario y contraseña, que no se guardan aquí',
+      limits: 'Límites cambiados',
+      rulesOff: 'Comprobaciones desactivadas',
       files: 'robots.txt y sitemaps',
       noAnswer: 'sin respuesta',
       crawlDelay: (s) => `pide ${s} s entre peticiones`,
@@ -263,6 +267,7 @@ const TEXT = (() => {
       ],
       again: 'Repetir el rastreo',
       command: 'Este comando repite el rastreo:',
+      needsFileHtml: (file) => `El comando solo no basta. Necesita un archivo llamado <code>${file}</code> en la carpeta donde lo ejecutes, con estos ajustes:`,
       madeWithHtml: (tool, version) => `Hecho con ${tool} ${version}. Junto a este archivo, <code>pages.csv</code>, <code>links.csv</code>, <code>issues.csv</code> y <code>crawl.json</code> tienen los mismos datos al completo, con los textos en inglés.`,
     },
 

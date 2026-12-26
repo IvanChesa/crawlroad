@@ -174,8 +174,10 @@ const TEXT = (() => {
     fixLede: (checks, found) => (found
       ? `${num(checks)} checks ran on every URL and ${num(found)} of them found something. Each one says what it means, why it matters, how to fix it and where it is.`
       : `${num(checks)} checks ran on every URL and none of them found anything.`),
+    rulesOff: (n) => `${count(n, 'check')} ${n === 1 ? 'was' : 'were'} turned off for this crawl: see “About this crawl”.`,
     findingsOn: (finds, n) => `${count(finds, 'finding')}${n ? ` on ${urls(n)}` : ''}.`,
     allClean: { error: (n) => `None. All ${num(n)} error checks came back clean.`, warning: (n) => `None. All ${num(n)} warning checks came back clean.`, notice: (n) => `None. All ${num(n)} notice checks came back clean.` },
+    allOff: 'Not checked: every rule of this kind was turned off.',
     quietChecks: (n) => `${count(n, 'check')} found nothing`,
     meaning: 'What it means',
     whyItMatters: 'Why it matters',
@@ -246,6 +248,8 @@ const TEXT = (() => {
       userAgent: 'Identified as',
       access: 'Access',
       credentials: 'With a user name and a password, which are not saved here',
+      limits: 'Limits changed',
+      rulesOff: 'Checks turned off',
       files: 'robots.txt and sitemaps',
       noAnswer: 'no answer',
       crawlDelay: (s) => `asks for ${s} s between requests`,
@@ -261,6 +265,7 @@ const TEXT = (() => {
       ],
       again: 'Run it again',
       command: 'The command that repeats this crawl:',
+      needsFileHtml: (file) => `The command is not enough on its own. It needs a file called <code>${file}</code> in the folder where you run it, with these settings:`,
       madeWithHtml: (tool, version) => `Made with ${tool} ${version}. Next to this file, <code>pages.csv</code>, <code>links.csv</code>, <code>issues.csv</code> and <code>crawl.json</code> hold the same data in full.`,
     },
 

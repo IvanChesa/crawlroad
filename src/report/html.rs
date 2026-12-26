@@ -19,10 +19,12 @@ use base64::prelude::BASE64_STANDARD;
 use serde::{Serialize, Serializer};
 
 use super::Summary;
-use crate::checks::{
-    DEEP_CLICKS, DESCRIPTION_MAX, DESCRIPTION_MIN, Issue, RULES, SLOW_MS, TITLE_MAX, TITLE_MIN,
-};
+use crate::checks::links::DEEP_CLICKS;
+use crate::checks::metadata::{DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN};
+use crate::checks::responses::SLOW_MS;
+use crate::checks::{Issue, RULES, Rule};
 use crate::config::Settings;
+use crate::config_file::CONFIG_FILE;
 use crate::detail::{Part, failure};
 use crate::explanations::{Lang, explanation_for, title_for};
 use crate::model::{CrawlResult, HtmlData, LinkKind, Page, RobotsInfo, SitemapFile};
@@ -195,6 +197,9 @@ struct Data<'a> {
     seed: &'a str,
     started: &'a str,
     command: String,
+    /// The name of the settings file that `command` needs, and what it says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    config: Option<[&'a str; 2]>,
     settings: &'a Settings,
     /// Seconds.
     duration: f64,
@@ -205,19 +210,21 @@ struct Data<'a> {
     sitemap_urls: usize,
     summary: Summary,
     limits: Limits,
-    /// Code, severity, title, what it means, why it matters, how to fix it.
-    rules: Vec<[&'static str; 6]>,
+    /// Code, severity, title, what it means, why it matters, how to fix it. Only
+    /// the rules that were on.
+    rules: Vec<[Cow<'static, str>; 6]>,
     pages: Vec<PageRow<'a>>,
     issues: Vec<IssueRow<'a>>,
 }
 
-/// The thresholds of the checks, which the report explains.
+/// The limits of the oldest checks, which the report explains apart. Any other
+/// is said in the texts of its rule.
 #[derive(Serialize)]
 struct Limits {
-    title: [usize; 2],
-    description: [usize; 2],
+    title: [u64; 2],
+    description: [u64; 2],
     slow_ms: u64,
-    deep_clicks: u32,
+    deep_clicks: u64,
 }
 
 /// A URL: its position in `pages`, or itself when it is not one of them.
@@ -416,14 +423,14 @@ impl<'a> Data<'a> {
             .enumerate()
             .map(|(i, page)| (page.url.as_str(), i))
             .collect();
-        let rules = RULES
-            .iter()
+        let limits = &crawl.settings.limits;
+        let rules = rules_on(crawl)
             .map(|rule| {
-                let texts = explanation_for(rule.code, lang).expect("every rule is explained");
+                let texts = explanation_for(rule, lang, limits);
                 [
-                    rule.code,
-                    rule.severity.as_str(),
-                    title_for(rule, lang),
+                    rule.code.into(),
+                    rule.severity.as_str().into(),
+                    title_for(rule, lang, limits),
                     texts.meaning,
                     texts.why,
                     texts.fix,
@@ -437,6 +444,7 @@ impl<'a> Data<'a> {
             seed: &crawl.seed,
             started: &crawl.started,
             command: command(crawl, lang),
+            config: crawl.config.as_deref().map(|text| [CONFIG_FILE, text]),
             settings: &crawl.settings,
             duration: crawl.duration.as_secs_f64(),
             truncated: crawl.truncated,
@@ -446,16 +454,22 @@ impl<'a> Data<'a> {
             sitemap_urls: crawl.sitemap_urls,
             summary: Summary::new(crawl, issues),
             limits: Limits {
-                title: [TITLE_MIN, TITLE_MAX],
-                description: [DESCRIPTION_MIN, DESCRIPTION_MAX],
-                slow_ms: SLOW_MS,
-                deep_clicks: DEEP_CLICKS,
+                title: [&TITLE_MIN, &TITLE_MAX].map(|limit| limits.get(limit)),
+                description: [&DESCRIPTION_MIN, &DESCRIPTION_MAX].map(|limit| limits.get(limit)),
+                slow_ms: limits.get(&SLOW_MS),
+                deep_clicks: limits.get(&DEEP_CLICKS),
             },
             rules,
             pages: page_rows(crawl, &index, lang),
-            issues: issue_rows(issues, &index, lang),
+            issues: issue_rows(crawl, issues, &index, lang),
         }
     }
+}
+
+/// The rules that `crawl` was judged with.
+fn rules_on(crawl: &CrawlResult) -> impl Iterator<Item = &'static Rule> {
+    let off = &crawl.settings.disabled_rules;
+    RULES.iter().filter(|rule| !off.contains(&rule.code))
 }
 
 /// The command that repeats the crawl and writes this same report. The one in
@@ -620,12 +634,12 @@ fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
 }
 
 fn issue_rows<'a>(
+    crawl: &CrawlResult,
     issues: &'a [Issue],
     index: &HashMap<&str, usize>,
     lang: Lang,
 ) -> Vec<IssueRow<'a>> {
-    let rules: HashMap<&str, usize> = RULES
-        .iter()
+    let rules: HashMap<&str, usize> = rules_on(crawl)
         .enumerate()
         .map(|(i, rule)| (rule.code, i))
         .collect();
