@@ -20,11 +20,11 @@ not on crates.io.
 
 - Command line: it crawls, obeys robots.txt, reads sitemaps and records
   redirects hop by hop.
-- 38 checks in three levels (errors, warnings, notices).
+- 49 checks in three levels (errors, warnings, notices).
 - Summary on screen and, with `--output`, an HTML report, CSV and JSON.
 - `--fail-on` for continuous integration.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 112 tests; CI on Linux, Windows and macOS.
+- 146 tests; CI on Linux, Windows and macOS.
 
 What it does not do is in the table in section 6.
 
@@ -58,8 +58,14 @@ Status on 2026-12-26:
   exclusions. Without that file, the results are the same as in 0.1.0. How to
   add a rule is in `docs/ADDING-RULES.md`. It is not in any published version
   yet.
-- **Next:** blocks 3.1 to 3.7, which can go in parallel. First 3.1 (hreflang)
-  and 3.4 (internal linking), which share little code.
+- **Block 3.1, merged** (pull request 11) on 2026-12-26: hreflang in the HTML,
+  the `Link` header and the sitemaps, with six rules. Not tested on a real
+  site that has hreflang.
+- **Block 3.4, merged** (pull request 12) on 2026-12-26: five rules about
+  internal links and a link score for each page. Neither is in any published
+  version yet.
+- **Next:** 3.2 (structured data) and 3.3 (resources and headers), in parallel;
+  then 3.5, 3.6 and 3.7.
 
 ## 3. The field
 
@@ -251,15 +257,17 @@ Goal: cover what a technical SEO expects to find.
   link score, pagination.
 - **3.5 Content.** Near duplicates, thin content, 404 errors that answer 200.
   `missing-h1` should take into account the `alt` of an image inside the
-  `<h1>`.
+  `<h1>`. `duplicate-title` and `duplicate-description` should not fire
+  between the pages of one list: Google says that they can share them.
+  `urls::split_page_number` tells which ones they are.
 - **3.6 URLs and redirects.** Upper case, parameters, inconsistent trailing
   slashes, `meta refresh`. `internal-redirect-link` should not fire on the URLs
   of a loop: its explanation says that the links work.
 - **3.7 Crawl modes.** List of URLs, sitemap only, custom extraction (CSS
   selectors and regular expressions), own headers and cookies, generating a
   `sitemap.xml`. With any `--exclude`, the crawl does not look for pages that
-  are only in the sitemap, so `orphan-page` never fires: with `crawlroad.toml`
-  that can become permanent for a site.
+  are only in the sitemap or in hreflang, so `orphan-page` never fires: with
+  `crawlroad.toml` that can become permanent for a site.
 
 3.1 to 3.7 can go in parallel once 3.0 is done.
 
@@ -321,7 +329,8 @@ From general knowledge, not checked today on its site.
 |---|---|
 | Broken links, redirects, titles, descriptions, canonicals, robots, sitemaps | done (0.1) |
 | Reports and exports | done (CSV, JSON and HTML) |
-| hreflang, structured data, near duplicates | phase 3 |
+| hreflang, internal link score | done (0.3, not published yet) |
+| Structured data, near duplicates | phase 3 |
 | Custom extraction and search, list mode, generating a sitemap | phase 3 |
 | Comparing crawls | phase 4 |
 | Graphical interface and visualisations | phases 1 and 5 |
