@@ -1,24 +1,26 @@
-# Crawlroad: reglas para las sesiones
+# Crawlroad: rules for the sessions
 
-Rastreador SEO de línea de comandos en Rust, de código abierto (MIT).
-El plan por fases está en `docs/PLAN.md`. Léelo antes de empezar.
+Command line SEO crawler in Rust, open source (MIT).
+The phased plan is in `docs/PLAN.md`. Read it before you start.
 
-## Tu encargo
+## Your brief
 
-- Haces **un bloque** del plan, el que nombre el encargo. Su alcance y su
-  «hecho cuando» están en `docs/PLAN.md`.
-- Lo que veas fuera del bloque no lo arreglas: lo anotas en la
-  descripción del pull request.
-- `docs/PLAN.md` y este archivo los cambia la sesión de control, no tú.
+- You do **one block** of the plan, the one the brief names. Its scope and its
+  "done when" are in `docs/PLAN.md`.
+- What you notice outside the block you do not fix: you note it in the
+  description of the pull request.
+- The control session changes `docs/PLAN.md` and this file, not you.
 
-## Idioma
+## Language
 
-- Código, comentarios, mensajes del programa, commits, pull requests y
-  `README.md`: en inglés.
-- `README.es.md` se actualiza a la vez que `README.md`.
-- Con Iván, en español.
+- Everything in the repository is in English: code, comments, documentation,
+  commits and pull requests.
+- The program's messages are in English. The summary, the report and the
+  explanations of the rules also have a Spanish version (`--lang es`): a new
+  text goes in both languages.
+- With Iván, speak Spanish.
 
-## Antes de dar algo por terminado
+## Before calling something finished
 
 ```sh
 cargo fmt --check
@@ -26,61 +28,61 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Y una prueba real: `cargo run --release -- https://ivanchesa.com`.
-Es la única web real contra la que se prueba; para todo lo demás está la
-web local de `tests/crawl.rs`. Di en el informe qué has comprobado y qué
-no.
+And a real run: `cargo run --release -- https://ivanchesa.com`.
+It is the only real site to test against; for everything else there is the
+local site in `tests/crawl.rs`. Say in your report what you have checked and
+what you have not.
 
 ## Git
 
-- Una rama por bloque (`fase-3-hreflang`) y un pull request. Nunca
-  directamente en `main`.
-- No fusionas, no etiquetas versiones y no publicas en crates.io: eso
-  pide el «sí» de Iván y lo coordina la sesión de control.
+- One branch per block (`phase-3-hreflang`) and one pull request. Never
+  directly on `main`.
+- You do not merge, tag versions or publish on crates.io: that needs Iván's
+  approval, and the control session coordinates it.
 
-## Arquitectura
+## Architecture
 
-Tres etapas, cada una en su módulo:
+Three stages, each in its own module:
 
-- `crawler` anota lo que hay (`model::Page`, `model::Edge`). No juzga.
-- `checks` decide qué está mal. Una regla nueva es una fila en `RULES`,
-  su lógica, su prueba y su explicación en `src/explanations/`.
-- `report` lo muestra y lo guarda.
+- `crawler` records what is there (`model::Page`, `model::Edge`). It does not
+  judge.
+- `checks` decides what is wrong. A new rule is a row in `RULES`, its logic,
+  its test and its explanation in `src/explanations/`.
+- `report` shows it and saves it.
 
-Son interfaz pública y no se cambian sin anotarlo: los códigos de regla
-(`broken-page`…), las columnas de los CSV, la estructura de `crawl.json`
-y los códigos de salida (0, 1 con `--fail-on`, 2 si el programa falla).
+These are a public interface and do not change without noting it: the rule
+codes (`broken-page`…), the CSV columns, the structure of `crawl.json` and the
+exit codes (0, 1 with `--fail-on`, 2 if the program fails).
 
-## Dependencias
+## Dependencies
 
-- El equipo de Iván no tiene compilador de C. No añadas nada que compile
-  C: `ring`, `aws-lc-rs`, `openssl`, `zstd`, SQLite incluido en la
-  dependencia, etc. Si no hay alternativa en Rust puro, para y pregunta.
-- TLS: `native-tls` en Windows y `rustls` en el resto. Está así en
-  `Cargo.toml` a propósito.
-- Licencias compatibles con MIT.
-- Si `cargo` no aparece en la terminal:
+- Iván's computer has no C compiler. Do not add anything that compiles C:
+  `ring`, `aws-lc-rs`, `openssl`, `zstd`, SQLite bundled in the dependency,
+  etc. If there is no pure Rust alternative, stop and ask.
+- TLS: `native-tls` on Windows and `rustls` elsewhere. `Cargo.toml` is like
+  that on purpose.
+- Licences compatible with MIT.
+- If `cargo` is not found in the terminal:
   `export PATH="$USERPROFILE/.cargo/bin:$PATH"`.
 
-## Lo que este proyecto no hace
+## What this project does not do
 
-- No sale del PC de quien lo usa: ni servidor propio, ni cuentas, ni
-  telemetría, ni enviar resultados a ningún sitio. Solo se conecta a la
-  web que se rastrea y a servicios que el usuario active con su clave.
-- No copia código, interfaz ni textos de Screaming Frog ni de ninguna
-  otra herramienta. Mismas necesidades, solución propia.
-- No se salta bloqueos: nada de resolver CAPTCHA, falsear huellas del
-  navegador ni rotar direcciones IP.
-- Obedece el robots.txt por defecto y se identifica en el User-Agent.
+- It does not leave the user's computer: no server of ours, no accounts, no
+  telemetry, no sending results anywhere. It only connects to the site being
+  crawled and to services the user turns on with their own key.
+- It does not copy code, interface or texts from Screaming Frog or any other
+  tool. Same needs, own solution.
+- It does not get around blocks: no solving CAPTCHAs, faking browser
+  fingerprints or rotating IP addresses.
+- It obeys robots.txt by default and identifies itself in the User-Agent.
 
-## Diseño
+## Design
 
-- Usa las skills de diseño, accesibilidad y visualización de datos, y di
-  en tu informe cuáles has usado.
-- Parte de una idea concreta ligada al contenido. Nada de plantilla
-  genérica (fondo blanco, azul, Inter, tarjetas iguales).
-- Primero maqueta; Iván elige; después se programa.
-- El informe HTML es un solo archivo sin recursos externos: tiene que
-  abrirse sin conexión.
-- Teclado, móvil, modo oscuro y movimiento reducido son parte de
-  «terminado».
+- Use the design, accessibility and data visualisation skills, and say in your
+  report which ones you used.
+- Start from a concrete idea tied to the content. No generic template (white
+  background, blue, Inter, identical cards).
+- Mockup first; Iván chooses; then it is coded.
+- The HTML report is a single file with no external resources: it has to open
+  offline.
+- Keyboard, phone, dark mode and reduced motion are part of "finished".

@@ -7,8 +7,6 @@ engine would, and tells you what is broken: dead links, redirect chains,
 missing or duplicated titles, pages that are in the sitemap but should not
 be, pages that should be and are not.
 
-[Léelo en español](README.es.md).
-
 ```
 $ crawlroad https://example.com
 

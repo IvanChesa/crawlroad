@@ -11,7 +11,7 @@ problem.
 ## Changing the code
 
 For anything bigger than a small fix, open an issue first: the
-[plan](docs/PLAN.md) (in Spanish) may already cover it, or rule it out.
+[plan](docs/PLAN.md) may already cover it, or rule it out.
 
 1. Install [Rust](https://rustup.rs) 1.88 or newer.
 2. Make the change, with a test. `tests/crawl.rs` crawls a small site served
@@ -39,9 +39,10 @@ A few things to know before you start:
   change one.
 - **No new dependencies that compile C**, and only licences compatible with
   MIT.
-- **`README.md` and `README.es.md` change together**, and so do the texts of the
-  report, `en.js` and `es.js` in `src/report/assets/`. If you do not write
-  Spanish, say so in the pull request and it will be translated.
+- **Everything in the repository is in English**, except what the program shows
+  with `--lang es`. The texts of the report, `en.js` and `es.js` in
+  `src/report/assets/`, change together. If you do not write Spanish, say so in
+  the pull request and it will be translated.
 - **Do not test against other people's sites.** Use the local test site or
   your own.
 
