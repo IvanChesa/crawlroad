@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::checks::{Issue, RULES, Rule, Severity};
 use crate::explanations::{Lang, explanation_for, title_for};
 use crate::limits::Limits;
+use crate::link_graph::LinkGraph;
 use crate::model::CrawlResult;
 use crate::{BRAND, NAME};
 
@@ -413,6 +414,7 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
         "hreflang_count",
         "json_ld_count",
         "content_hash",
+        "link_score",
     ])?;
     for page in &crawl.pages {
         let (indexable, reason) = page.indexability();
@@ -474,6 +476,7 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             num(html.hreflang.len()),
             num(html.json_ld_count),
             html.content_hash.clone(),
+            opt(&page.link_score),
         ])?;
     }
     csv.flush()?;
@@ -489,7 +492,10 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
         "nofollow",
         "internal",
         "target_status",
+        "other_texts",
+        "counts_for_score",
     ])?;
+    let graph = LinkGraph::new(&crawl.pages, &crawl.edges);
     for edge in &crawl.edges {
         csv.write_record([
             edge.from.as_str(),
@@ -499,6 +505,8 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             &flag(edge.nofollow),
             &flag(edge.internal),
             status.get(edge.to.as_str()).map_or("", String::as_str),
+            &edge.other_texts.join(" | "),
+            &flag(graph.counts(edge)),
         ])?;
     }
     csv.flush()?;

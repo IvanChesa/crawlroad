@@ -277,6 +277,9 @@ struct PageRow<'a> {
     /// How many pages link to it, and the first ones.
     #[serde(skip_serializing_if = "is_zero")]
     n: usize,
+    /// Link score. Only for pages that were read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ls: Option<f64>,
     #[serde(rename = "in", skip_serializing_if = "Vec::is_empty")]
     inlinks: Vec<Inlink<'a>>,
     /// A page one click closer to the start that links here, or the URL that
@@ -526,7 +529,7 @@ fn page_rows<'a>(
         if links.first.len() < INLINKS_MAX {
             links.first.push(Inlink(
                 from,
-                clip(&edge.text).0,
+                clip(edge.name()).0,
                 (edge.kind == LinkKind::Image).into(),
                 edge.nofollow.into(),
             ));
@@ -583,6 +586,7 @@ fn page_rows<'a>(
                 ix: page.internal && indexable,
                 why: if page.internal { why } else { "" },
                 n: links.from.len(),
+                ls: page.link_score,
                 inlinks: links.first,
                 via,
                 h: page.html.as_ref().map(|html| html_row(page, html)),

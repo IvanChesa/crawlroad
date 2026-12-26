@@ -31,10 +31,14 @@ pub struct Link {
     pub kind: LinkKind,
     /// Anchor text, or the `alt` text for images.
     pub text: String,
+    /// What else the page calls it: see [`Edge::other_texts`].
+    pub other_texts: Vec<String>,
     pub nofollow: bool,
 }
 
-/// A link between two URLs of the crawl.
+/// A link between two URLs of the crawl. When a page links several times to
+/// the same URL, it is the first of those links, and the last two fields have
+/// what the others add.
 #[derive(Debug, Clone, Serialize)]
 pub struct Edge {
     pub from: String,
@@ -44,6 +48,48 @@ pub struct Edge {
     pub nofollow: bool,
     /// Whether `to` is inside the crawled site.
     pub internal: bool,
+    /// What else the page calls this URL: the `alt`, `aria-label` or `title`
+    /// of the link, and the texts of its other links to the same URL. Only
+    /// the ones that say something, once each, up to [`OTHER_TEXTS_MAX`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_texts: Vec<String>,
+    /// This link is `nofollow`, but the page has another one to the same URL
+    /// that is not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub also_followed: bool,
+}
+
+/// More names than this for one URL on one page say nothing new.
+pub const OTHER_TEXTS_MAX: usize = 10;
+
+impl Edge {
+    /// Add another link of the same page to the same URL.
+    pub fn merge(&mut self, link: Link) {
+        self.also_followed |= self.nofollow && !link.nofollow;
+        for text in std::iter::once(link.text).chain(link.other_texts) {
+            add_name(&mut self.other_texts, &self.text, text);
+        }
+    }
+
+    /// What the page calls the URL. Empty when it says nothing at all.
+    pub fn name(&self) -> &str {
+        self.names().next().unwrap_or_default()
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(&self.text)
+            .chain(&self.other_texts)
+            .map(String::as_str)
+            .filter(|text| !text.is_empty())
+    }
+}
+
+/// Add `name` to the other names of a link whose text is `text`, if it is new.
+pub(crate) fn add_name(others: &mut Vec<String>, text: &str, name: String) {
+    if !name.is_empty() && name != text && others.len() < OTHER_TEXTS_MAX && !others.contains(&name)
+    {
+        others.push(name);
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -104,6 +150,9 @@ pub struct Page {
     pub blocked_by_robots: bool,
     pub in_sitemap: bool,
     pub x_robots_tag: Option<String>,
+    /// How much the links of the site point to this page; the average is 1.
+    /// Only for the pages that were read. See [`crate::link_graph`].
+    pub link_score: Option<f64>,
     pub html: Option<HtmlData>,
 }
 
@@ -118,11 +167,20 @@ impl Page {
 
     /// `noindex` (or `none`) in the meta robots tag or the X-Robots-Tag header.
     pub fn noindex(&self) -> bool {
+        self.told("noindex")
+    }
+
+    /// `nofollow` (or `none`) in the same places: no link of the page counts.
+    pub fn nofollow(&self) -> bool {
+        self.told("nofollow")
+    }
+
+    fn told(&self, directive: &str) -> bool {
         let meta = self.html.as_ref().and_then(|h| h.meta_robots.as_deref());
         [meta, self.x_robots_tag.as_deref()]
             .into_iter()
             .flatten()
-            .any(has_noindex)
+            .any(|directives| has_directive(directives, directive))
     }
 
     /// Whether a search engine could index this URL, and if not, why.
@@ -151,11 +209,11 @@ impl Page {
     }
 }
 
-fn has_noindex(directives: &str) -> bool {
+fn has_directive(directives: &str, wanted: &str) -> bool {
     directives
         .split([',', ':'])
-        .map(|d| d.trim().to_ascii_lowercase())
-        .any(|d| d == "noindex" || d == "none")
+        .map(str::trim)
+        .any(|d| d.eq_ignore_ascii_case(wanted) || d.eq_ignore_ascii_case("none"))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -241,6 +299,52 @@ mod tests {
         let mut p = ok_page();
         p.html.as_mut().unwrap().meta_robots = Some("index, nofollow".into());
         assert!(p.indexability().0);
+    }
+
+    #[test]
+    fn nofollow_from_meta_or_header() {
+        let mut p = ok_page();
+        assert!(!p.nofollow());
+        p.html.as_mut().unwrap().meta_robots = Some("index, NoFollow".into());
+        assert!(p.nofollow() && !p.noindex());
+
+        let mut p = ok_page();
+        p.x_robots_tag = Some("googlebot: none".into());
+        assert!(p.nofollow());
+    }
+
+    #[test]
+    fn links_to_the_same_url_are_told_together() {
+        let link = |text: &str, others: &[&str], nofollow| Link {
+            url: "https://a.com/shoes".into(),
+            kind: LinkKind::Anchor,
+            text: text.into(),
+            other_texts: others.iter().map(ToString::to_string).collect(),
+            nofollow,
+        };
+        let mut edge = Edge {
+            from: "https://a.com/".into(),
+            to: "https://a.com/shoes".into(),
+            kind: LinkKind::Anchor,
+            text: String::new(),
+            nofollow: true,
+            internal: true,
+            other_texts: Vec::new(),
+            also_followed: false,
+        };
+        assert_eq!(edge.name(), "");
+        edge.merge(link("", &[], true));
+        assert!(!edge.also_followed && edge.name().is_empty());
+        edge.merge(link("Shoes", &["All the shoes"], false));
+        edge.merge(link("Shoes", &[], true));
+        // The first link stays as it was; the rest is what the others add.
+        assert!(edge.nofollow && edge.also_followed && edge.text.is_empty());
+        assert_eq!(edge.other_texts, ["Shoes", "All the shoes"]);
+        assert_eq!(edge.name(), "Shoes");
+        for i in 0..50 {
+            edge.merge(link(&format!("Name {i}"), &[], false));
+        }
+        assert_eq!(edge.other_texts.len(), OTHER_TEXTS_MAX);
     }
 
     #[test]

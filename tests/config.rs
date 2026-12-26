@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::process::{Command, Output};
 
 use common::{Reply, Site, html, serve};
+use crawlroad::checks::RULES;
 use serde_json::{Value, json};
 
 /// A folder of its own for each test, to run the program in.
@@ -121,7 +122,7 @@ async fn without_a_file_nothing_is_said_about_it() {
     for key in ["config_file", "limits", "disabled_rules"] {
         assert_eq!(json["crawl"]["settings"].get(key), None, "{key}");
     }
-    assert_eq!(data["rules"].as_array().unwrap().len(), 38);
+    assert_eq!(data["rules"].as_array().unwrap().len(), RULES.len());
     assert!(!stdout(&output).contains("Settings file"));
 }
 
@@ -161,7 +162,7 @@ async fn the_file_of_the_current_folder_is_used_and_told() {
     assert_eq!(data["config"], json!(["crawlroad.toml", config]));
     assert_eq!(data["limits"]["title"], json!([20, 65]));
     let rules = data["rules"].as_array().unwrap();
-    assert_eq!(rules.len(), 36);
+    assert_eq!(rules.len(), RULES.len() - 2);
     assert!(rules.iter().all(|rule| rule[0] != "missing-h1"));
     let long = rules.iter().find(|r| r[0] == "title-too-long").unwrap();
     assert_eq!(long[2], "Title longer than 65 characters");

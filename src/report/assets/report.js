@@ -679,6 +679,7 @@ function sheetBody(p) {
   out.push(`<h2>${W.links}</h2>`, facts([
     !p.x && [W.clicks, p.d ?? W.notLinked],
     [W.linkedFrom, redirecting.length ? W.onlyRedirected : W.pages(p.n ?? 0)],
+    p.ls != null && [W.linkScore, W.linkScoreValue(p.ls)],
     h && [W.linksOut, W.linksOutValue(h.li ?? 0, h.le ?? 0)],
   ]));
   const way = [];

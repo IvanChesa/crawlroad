@@ -1,6 +1,7 @@
 //! The crawl itself: a breadth-first walk of the site with a fixed number
 //! of requests in flight.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,7 +17,7 @@ use crate::config::{Config, Settings};
 use crate::model::{CrawlResult, Edge, LinkKind, Page, RobotsInfo};
 use crate::robots::Robots;
 use crate::urls::{self, Scope};
-use crate::{parse, sitemap};
+use crate::{link_graph, parse, sitemap};
 
 /// robots.txt is cut at this size, like Google does.
 const MAX_ROBOTS_BYTES: usize = 500 * 1024;
@@ -491,13 +492,20 @@ where
         }
 
         if let Some(html) = page.html.as_mut() {
-            let mut on_page = HashSet::new();
+            // Where the first link to each URL is, in `edges`.
+            let mut on_page: HashMap<(String, LinkKind), usize> = HashMap::new();
             for link in std::mem::take(&mut html.links) {
-                if !on_page.insert((link.url.clone(), link.kind)) {
-                    continue;
-                }
                 let Ok(target) = Url::parse(&link.url) else {
                     continue;
+                };
+                match on_page.entry((link.url.clone(), link.kind)) {
+                    Entry::Occupied(first) => {
+                        if link.kind == LinkKind::Anchor {
+                            edges[*first.get()].merge(link);
+                        }
+                        continue;
+                    }
+                    Entry::Vacant(first) => first.insert(edges.len()),
                 };
                 let internal = scope.contains(&target);
                 if link.kind == LinkKind::Anchor {
@@ -514,6 +522,8 @@ where
                     text: link.text,
                     nofollow: link.nofollow,
                     internal,
+                    other_texts: link.other_texts,
+                    also_followed: false,
                 });
                 frontier.discover(target, &task, false, &cfg, &scope);
             }
@@ -528,6 +538,7 @@ where
     }
 
     recompute_depths(seed.as_str(), &mut pages, &edges);
+    link_graph::set_scores(&mut pages, &edges);
 
     let settings = Settings::new(&cfg);
     Ok(CrawlResult {
@@ -569,6 +580,8 @@ mod tests {
             text: String::new(),
             nofollow: false,
             internal: true,
+            other_texts: Vec::new(),
+            also_followed: false,
         }
     }
 

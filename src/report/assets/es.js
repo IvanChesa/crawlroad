@@ -11,6 +11,7 @@ const TEXT = (() => {
   'use strict';
   const whole = new Intl.NumberFormat('es-ES');
   const oneDecimal = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const twoDecimals = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = (x) => whole.format(x);
   const count = (x, one, many) => `${num(x)} ${x === 1 ? one : many}`;
   const urls = (n) => `${num(n)} URL`;
@@ -263,6 +264,7 @@ const TEXT = (() => {
         'La profundidad de una URL es el menor número de clics desde la URL de inicio. Seguir una redirección no cuenta como clic.',
         'Las imágenes y los demás archivos se piden para ver si responden. Solo se lee el contenido de las páginas HTML.',
         `Límites: un title debería tener entre ${limits.title[0]} y ${limits.title[1]} caracteres, y una meta description, entre ${limits.description[0]} y ${limits.description[1]}. Una respuesta es lenta a partir de ${count(limits.slow_ms / 1000, 'segundo', 'segundos')}, y una página está muy alejada a más de ${count(limits.deep_clicks, 'clic', 'clics')}.`,
+        'La puntuación de enlace de una página dice cuánto apuntan a ella los enlaces de esta web. Sale solo de los enlaces de links.csv que cuentan para ella, con el método de PageRank: 1 es la página media de esta web y 2, el doble. No dice nada de los enlaces de otras webs ni de la posición en un buscador.',
         'No hay una puntuación global. Los errores son cosas rotas, los avisos es probable que perjudiquen y las notas a menudo son intencionadas: lo que cuenta es cuáles importan en esta web.',
       ],
       again: 'Repetir el rastreo',
@@ -334,6 +336,8 @@ const TEXT = (() => {
       linkedFrom: 'Enlazada desde',
       pages: (n) => count(n, 'página', 'páginas'),
       onlyRedirected: 'Ninguna página: se llega por una redirección',
+      linkScore: 'Puntuación de enlace',
+      linkScoreValue: (score) => `${twoDecimals.format(score)} (la página media tiene 1)`,
       linksOut: 'Enlaces salientes',
       linksOutValue: (inside, outside) => `${num(inside)} a esta web, ${num(outside)} a otras webs`,
       way: 'Uno de los caminos más cortos desde la página de inicio:',

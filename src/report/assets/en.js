@@ -9,6 +9,7 @@ const TEXT = (() => {
   'use strict';
   const whole = new Intl.NumberFormat('en-GB');
   const oneDecimal = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const twoDecimals = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = (x) => whole.format(x);
   const count = (x, one, many) => `${num(x)} ${x === 1 ? one : many ?? one + 's'}`;
   const urls = (n) => count(n, 'URL');
@@ -261,6 +262,7 @@ const TEXT = (() => {
         'The depth of a URL is the smallest number of clicks from the start URL. Following a redirect does not count as a click.',
         'Images and other files are requested to see that they answer. Only HTML pages are read for content.',
         `Thresholds: a title should have ${limits.title[0]} to ${limits.title[1]} characters and a description ${limits.description[0]} to ${limits.description[1]}. An answer is slow above ${count(limits.slow_ms / 1000, 'second')}, and a page is deep beyond ${count(limits.deep_clicks, 'click')}.`,
+        'The link score of a page says how much the links of this site point to it. It is worked out only from the links in links.csv that count for it, the way PageRank does: 1 is the average page of this site, 2 is twice that. It says nothing about links from other sites or about positions in a search engine.',
         'There is no overall score. Errors are broken, warnings probably hurt, notices are often intentional: what counts is which ones matter for this site.',
       ],
       again: 'Run it again',
@@ -332,6 +334,8 @@ const TEXT = (() => {
       linkedFrom: 'Linked from',
       pages: (n) => count(n, 'page'),
       onlyRedirected: 'No page: it is reached through a redirect',
+      linkScore: 'Link score',
+      linkScoreValue: (score) => `${twoDecimals.format(score)} (the average page has 1)`,
       linksOut: 'Links out',
       linksOutValue: (inside, outside) => `${num(inside)} to this site, ${num(outside)} to other sites`,
       way: 'A shortest way here from the start page:',

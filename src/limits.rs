@@ -20,6 +20,8 @@ pub enum Unit {
     Milliseconds,
     /// "4 clicks".
     Clicks,
+    /// "2 pages".
+    Pages,
 }
 
 /// A number that a rule compares with, and that people can change.
@@ -49,6 +51,8 @@ impl Limit {
             (Unit::Milliseconds, Lang::Es) => ("segundo", "segundos"),
             (Unit::Clicks, Lang::En) => ("click", "clicks"),
             (Unit::Clicks, Lang::Es) => ("clic", "clics"),
+            (Unit::Pages, Lang::En) => ("page", "pages"),
+            (Unit::Pages, Lang::Es) => ("página", "páginas"),
         };
         let (number, single) = match self.unit {
             Unit::Milliseconds => (
@@ -119,6 +123,8 @@ mod tests {
             (Unit::Milliseconds, 1500, "1.5 seconds", "1,5 segundos"),
             (Unit::Clicks, 4, "4 clicks", "4 clics"),
             (Unit::Clicks, 1, "1 click", "1 clic"),
+            (Unit::Pages, 1, "1 page", "1 página"),
+            (Unit::Pages, 20, "20 pages", "20 páginas"),
         ] {
             assert_eq!(say(unit, value, Lang::En), en);
             assert_eq!(say(unit, value, Lang::Es), es);

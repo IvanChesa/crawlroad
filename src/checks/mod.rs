@@ -160,9 +160,13 @@ struct Issues<'a> {
 }
 
 impl Issues<'_> {
+    fn is_on(&self, code: &str) -> bool {
+        !self.off.contains(&code)
+    }
+
     fn add(&mut self, code: &'static str, url: &str, data: Detail) {
         let rule = rule_for(code).unwrap_or_else(|| panic!("unknown rule {code}"));
-        if self.off.contains(&rule.code) {
+        if !self.is_on(rule.code) {
             return;
         }
         self.found.push(Issue {
@@ -371,6 +375,8 @@ pub(crate) mod testing {
             text: "x".into(),
             nofollow: false,
             internal: true,
+            other_texts: Vec::new(),
+            also_followed: false,
         }
     }
 

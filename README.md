@@ -174,6 +174,8 @@ it is, without doubling its backslashes.
 | `description_min`, `description_max` | 70, 160 | `description-too-short`, `description-too-long` (characters) |
 | `slow_ms` | 2000 | `slow-response` (milliseconds) |
 | `deep_clicks` | 4 | `deep-page` (clicks from the start page) |
+| `inlinks_min` | 2 | `few-inlinks` (pages that link to one) |
+| `inlinks_site_min` | 20 | `few-inlinks` (with fewer indexable pages than this, the site is not checked) |
 
 - **Where it is looked for.** `crawlroad.toml` in the folder where you run the
   command, and nowhere else. `--config FILE` reads another one instead. When a
@@ -199,8 +201,8 @@ that are only in the sitemap, so it does not report orphans.
 | File         | One row per | Contents |
 |--------------|-------------|----------|
 | `report.html`| (crawl)     | the report: a page to read and to hand over |
-| `pages.csv`  | URL         | status, redirect target, click depth, response time, indexability and why, title, description, h1, canonical, robots directives, word count, links in and out… |
-| `links.csv`  | link        | source, target, anchor text, nofollow, status of the target |
+| `pages.csv`  | URL         | status, redirect target, click depth, response time, indexability and why, title, description, h1, canonical, robots directives, word count, links in and out, [link score](#the-link-score)… |
+| `links.csv`  | link        | source, target, anchor text, nofollow, status of the target, what else the page calls the target, whether it counts for the link score |
 | `issues.csv` | issue       | severity, rule, URL, detail |
 | `crawl.json` | (crawl)     | the data of the three CSV files in one, with the settings of the crawl |
 
@@ -227,6 +229,38 @@ The report has the addresses and texts of the site, so treat it like the site
 itself if that is private. It does not have the user name and password of a
 start URL such as `https://user:password@example.com`, nor any path of your
 computer. It is in English, or in Spanish with `--lang es`.
+
+### The link score
+
+It says how much the links of the site point to each page. It is
+[PageRank](https://en.wikipedia.org/wiki/PageRank) worked out only with the
+links of the crawl, and 1 is the average page of the site: a page with 3 gets
+three times as much as the average one.
+
+```
+score = 0.15 + 0.85 × (what its links bring + what pages without links share out)
+```
+
+- Each page that links to it brings its own score divided by the number of pages
+  it links to.
+- The pages that link to no other share out their score among all: the sum of
+  their scores divided by the number of pages.
+
+For example, a start page that links to a shop and a blog, which only link back
+to it. The start page has 1.46 and the other two 0.77 each: 0.15 + 0.85 × (0.77 +
+0.77) = 1.46, and 0.15 + 0.85 × (1.46 / 2) = 0.77.
+
+To check a page of yours, take the rows of `links.csv` with `yes` in
+`counts_for_score`: they are the links between two different HTML pages of the
+site that answered 200, without `nofollow`. Several from one page to another count
+once, and a link to a redirect counts for the page at its end. The scores are in
+the `link_score` column of `pages.csv`, with two decimals, and in the sheet of
+each page in the report. Two crawls that find the same pages and links give the
+same scores.
+
+It compares pages of one site and one crawl. It knows nothing of links from other
+sites, and it is not a figure that Google gives or uses. If the crawl is cut
+short, so is the score.
 
 ### What a rule means
 
@@ -282,6 +316,8 @@ not exist it suggests the closest ones and exits with status 2.
 | `multiple-titles`, `multiple-descriptions`, `multiple-canonicals` | The tag appears more than once |
 | `missing-description`, `missing-h1` | The page has none |
 | `orphan-page` | In the sitemap, but no page links to it |
+| `link-without-text` | Internal links with no text, `alt`, `aria-label` or `title` |
+| `paginated-canonical` | Second page of a list, or a later one, whose canonical is the first |
 | `http-page` | Page served over plain HTTP (sites on your own computer are left out) |
 | `image-missing-alt` | Images without an `alt` attribute |
 | `missing-lang`, `missing-viewport` | No `lang` on `<html>`; no viewport meta tag |
@@ -293,7 +329,8 @@ not exist it suggests the closest ones and exits with status 2.
 `multiple-h1`, `missing-canonical`, `canonicalised`, `noindex`,
 `blocked-by-robots`, `not-in-sitemap`, `slow-response` (over 2 s),
 `deep-page` (more than 4 clicks from the start), `no-sitemap`,
-`no-robots-txt`.
+`no-robots-txt`, `generic-link-text` ("click here", "leer más"…),
+`few-inlinks` (only one page links to it), `only-nofollow-links`.
 
 ## How it behaves
 

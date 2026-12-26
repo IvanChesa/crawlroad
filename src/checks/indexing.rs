@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+use super::links::{PAGINATED_CANONICAL, canonical_to_first_page};
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part, Tag};
 use crate::explanations::{Lang, indexing as texts};
@@ -91,7 +92,12 @@ fn check(site: &Site, issues: &mut Issues) {
                 let elsewhere = Finding::Canonical {
                     canonical: canonical.clone(),
                 };
-                issues.add("canonicalised", url, Detail::Indexing(elsewhere));
+                // Said once, by the rule that knows more about it.
+                if !issues.is_on(PAGINATED_CANONICAL)
+                    || canonical_to_first_page(site, page, html).is_none()
+                {
+                    issues.add("canonicalised", url, Detail::Indexing(elsewhere));
+                }
                 if let Some(target) = site.by_url.get(canonical.as_str())
                     && target.status != Some(200)
                 {

@@ -7,6 +7,8 @@
 //! 2. [`checks`] turns that record into a list of [`checks::Issue`]s.
 //! 3. [`report`] prints the summary and writes the HTML, CSV and JSON files.
 //!
+//! [`link_graph`] joins the pages by their links, and has the link score.
+//!
 //! [`config`] has the settings of a crawl, which can come from a file
 //! ([`config_file`]). [`explanations`] says what each rule means and how to fix
 //! it, and [`limits`] holds the numbers they compare with.
@@ -18,6 +20,7 @@ pub mod crawler;
 pub mod detail;
 pub mod explanations;
 pub mod limits;
+pub mod link_graph;
 pub mod model;
 pub mod parse;
 pub mod report;
