@@ -15,9 +15,9 @@ despliegue.
 
 ## 2. Dónde estamos
 
-Versión 0.1.0 en desarrollo, con el código en
-https://github.com/IvanChesa/crawlroad. Todavía no hay ninguna versión
-publicada para descargar.
+Versión 0.1.0 publicada el 26-12-2026, con ejecutables para Windows, macOS y
+Linux: https://github.com/IvanChesa/crawlroad/releases/tag/v0.1.0. No está en
+crates.io.
 
 - Línea de comandos: rastrea, obedece el robots.txt, lee sitemaps, anota
   redirecciones salto a salto.
@@ -32,10 +32,13 @@ Lo que no hace está en la tabla de la sección 6.
 Estado a 26-12-2026:
 
 - **Fase 2, fusionada** (pull request 1). La CI compila los cinco
-  ejecutables y los prueba ya empaquetados. Falta lo que pide el «sí» de
-  Iván: la primera etiqueta (`v0.1.0`), que estrena el paso que crea la
-  versión en GitHub, y publicar en crates.io. Los pasos están en
-  `docs/RELEASING.md`.
+  ejecutables, los prueba ya empaquetados y crea la versión en GitHub.
+  Faltan publicar en crates.io (cuenta y token de Iván; los pasos están en
+  `docs/RELEASING.md`) y el informe de ejemplo en línea.
+- **0.1.0, publicada** con el «sí» de Iván (pull request 8, etiqueta
+  `v0.1.0`). El ejecutable de Windows, descargado de la página pública,
+  coincide con su suma y rastrea ivanchesa.com. Los de macOS y Linux solo
+  los ha probado la CI.
 - **Bloque 1.1, fusionado** (pull request 2): la maqueta aceptada por
   Iván, con la tipografía Barlow incrustada (90,7 KB por informe).
 - **Bloque 1.2, fusionado** (pull request 3): las 38 explicaciones en
@@ -51,8 +54,7 @@ Estado a 26-12-2026:
 - **Bloque 1.4, fusionado** (pull request 7) el 26-12-2026: el informe, el
   resumen y las explicaciones en español. Con él termina la fase 1. Sin
   probar todavía: lector de pantalla real, Firefox y Safari.
-- **Siguiente:** publicar la 0.1.0, que espera el «sí» de Iván. Después, el
-  bloque 3.0, que va solo.
+- **Siguiente:** el bloque 3.0, que va solo.
 
 ## 3. El terreno
 
@@ -121,7 +123,7 @@ Lo que **no** va a ser:
 |---|---|---|---|---|
 | 0. Núcleo | 0.1 | Rastreo, 38 comprobaciones, CSV y JSON | hecha | — |
 | 1. Informe | 0.2 | Informe HTML entregable, explicaciones, español | 1 de diseño, 3 de programación | 0 |
-| 2. Instalable | 0.2.x | Ejecutables descargables, crates.io, informe de ejemplo en línea | hecha, salvo etiquetar, crates.io y el informe de ejemplo | 0 (en paralelo con la 1) |
+| 2. Instalable | 0.2.x | Ejecutables descargables, crates.io, informe de ejemplo en línea | hecha, salvo crates.io y el informe de ejemplo | 0 (en paralelo con la 1) |
 | 3. Profundidad SEO | 0.3 | hreflang, datos estructurados, recursos, enlazado, duplicados, modos de rastreo | 8 de programación | 1 |
 | 4. Comparar | 0.4 | Guardar rastreos y ver qué ha cambiado | 2 de programación, 1 de diseño | 3.0 |
 | 5. Interfaz | 0.5 | Aplicación local en el navegador, dentro del ejecutable | 2 de diseño, 4 de programación | 4 |
