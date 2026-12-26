@@ -78,7 +78,7 @@ fn an_unknown_rule_is_an_error_with_a_suggestion() {
     );
     assert!(message.contains("Did you mean 'broken-page'?"), "{message}");
 
-    let output = crawlroad(&["explain", "hreflang"]);
+    let output = crawlroad(&["explain", "backlinks"]);
     assert_eq!(output.status.code(), Some(2));
     let message = stderr(&output);
     assert!(!message.contains("Did you mean"), "{message}");

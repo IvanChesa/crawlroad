@@ -151,7 +151,10 @@ function prepare(m) {
     kind: 'depth', depth: d, cells: linked.get(d).sort(byUrl),
     name: d === 0 ? TEXT.startPage : TEXT.clicksFromStart(d),
   }));
-  if (unlinked.length) R.bands.push({ kind: 'unlinked', cells: unlinked.sort(byUrl), name: TEXT.unlinked.name });
+  if (unlinked.length) {
+    const kind = unlinked.some((i) => !pages[i].sm && pages[i].hb) ? 'unlinkedVersions' : 'unlinked';
+    R.bands.push({ kind, cells: unlinked.sort(byUrl), name: TEXT[kind].name });
+  }
   if (external.length) R.bands.push({ kind: 'external', cells: external.sort(byUrl), name: TEXT.external.name });
   R.htmlPages = pages.filter((p) => p.h).length;
   return R;
@@ -623,7 +626,7 @@ const redirectingTo = (p) => (p.n ? [] : R.pages.filter((q) => q.r === p.i && q 
 
 function sheetBody(p) {
   const h = p.h, W = TEXT.sheet;
-  const facts = (rows) => `<dl class="facts">${rows.filter((r) => r && r[1] !== '' && r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  const facts = (rows, kind = '') => `<dl class="facts${kind}">${rows.filter((r) => r && r[1] !== '' && r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const aside = (text) => ` <span class="detail">${text}</span>`;
   // Very long texts come cut, with their real length next to them.
   const quoted = (text, length, tags) => `${said(p, text)}${aside(W.characters(length ?? [...text].length))}${tags ? aside(tags) : ''}`;
@@ -658,6 +661,21 @@ function sheetBody(p) {
       p.s && [W.robotsHeader, esc(p.xr ?? TEXT.none)],
     ]));
   }
+  if (p.hl || p.hb) {
+    out.push(`<h2>${W.versions}</h2>`);
+    if (p.hl) {
+      const version = ([code, to, places]) => {
+        const known = R.pages[to], url = known === p ? W.thisUrl : known ? urlButton(to) : `<span class="u">${brk(short(to))}</span>`;
+        const answer = !known ? W.notInCrawl : known === p ? '' : esc(statusText(known));
+        return [`<code>${code ? esc(code) : W.noCode}</code>`, `${url}<span class="detail">${[answer, W.namedIn(places)].filter(Boolean).join('; ')}</span>`];
+      };
+      out.push(p.hln ? `<p>${W.firstVersions(p.hl.length, p.hln)}</p>` : '', facts(p.hl.map(version), ' versions'));
+    }
+    if (p.hb) {
+      out.push(`<p>${W.namedBy(p.hb.length, p.hbn ?? p.hb.length)}</p>`,
+        `<ul class="sheet-list">${p.hb.map((i) => `<li>${urlButton(i)}</li>`).join('')}</ul>`);
+    }
+  }
   if (h) {
     out.push(`<h2>${W.content}</h2>`, facts([
       [W.title, h.t ? quoted(h.t, h.tl, h.tn > 1 && W.titleTags(h.tn)) : TEXT.none],
@@ -670,7 +688,6 @@ function sheetBody(p) {
       [W.images, h.img ? W.imagesValue(h.img, h.alt) : TEXT.none],
       [W.structuredData, h.ld ? W.jsonLd(h.ld) : TEXT.none],
       [W.openGraph, h.og ? W.present : W.missing],
-      h.hl && [W.hreflang, W.alternates(h.hl)],
       h.mx && [W.insecure, num(h.mx)],
     ]));
   }

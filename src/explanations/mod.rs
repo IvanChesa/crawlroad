@@ -21,6 +21,7 @@ use crate::checks::Rule;
 use crate::limits::Limits;
 
 pub(crate) mod content;
+pub(crate) mod hreflang;
 pub(crate) mod indexing;
 pub(crate) mod links;
 pub(crate) mod metadata;

@@ -46,10 +46,23 @@ pub struct Edge {
     pub internal: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// An address of the same page for another language or region.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct Hreflang {
+    /// The code as it was written.
     pub lang: String,
     pub href: String,
+}
+
+/// The three places where hreflang annotations can be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HreflangSource {
+    /// `<link rel="alternate" hreflang>`
+    Html,
+    /// The `Link` header of the answer.
+    Header,
+    /// `<xhtml:link>` in the sitemap entry of the page.
+    Sitemap,
 }
 
 /// Everything read from the HTML of one page.
@@ -66,6 +79,7 @@ pub struct HtmlData {
     pub h2_count: usize,
     pub lang: Option<String>,
     pub has_viewport: bool,
+    /// The ones in the HTML. See [`Page::hreflang`] for all of them.
     pub hreflang: Vec<Hreflang>,
     pub word_count: usize,
     pub image_count: usize,
@@ -90,7 +104,7 @@ pub struct Page {
     pub url: String,
     pub internal: bool,
     /// Clicks from the start URL. `None` when the URL was only found in a
-    /// sitemap (nothing links to it).
+    /// sitemap or in an hreflang annotation (nothing links to it).
     pub depth: Option<u32>,
     pub status: Option<u16>,
     /// Why the request failed, when it did.
@@ -104,6 +118,12 @@ pub struct Page {
     pub blocked_by_robots: bool,
     pub in_sitemap: bool,
     pub x_robots_tag: Option<String>,
+    /// hreflang annotations in the `Link` header.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hreflang_header: Vec<Hreflang>,
+    /// hreflang annotations in the entry of this URL in the sitemaps.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hreflang_sitemap: Vec<Hreflang>,
     pub html: Option<HtmlData>,
 }
 
@@ -114,6 +134,23 @@ impl Page {
 
     pub fn is_broken(&self) -> bool {
         matches!(self.status, Some(400..=599)) || (self.status.is_none() && self.error.is_some())
+    }
+
+    /// The hreflang annotations of the page, wherever they are. The same one
+    /// can be in more than one place.
+    pub fn hreflang(&self) -> impl Iterator<Item = (HreflangSource, &Hreflang)> {
+        let html = self.html.iter().flat_map(|html| &html.hreflang);
+        html.map(|found| (HreflangSource::Html, found))
+            .chain(
+                self.hreflang_header
+                    .iter()
+                    .map(|found| (HreflangSource::Header, found)),
+            )
+            .chain(
+                self.hreflang_sitemap
+                    .iter()
+                    .map(|found| (HreflangSource::Sitemap, found)),
+            )
     }
 
     /// `noindex` (or `none`) in the meta robots tag or the X-Robots-Tag header.

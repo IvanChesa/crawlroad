@@ -191,7 +191,7 @@ it is, without doubling its backslashes.
   file is saved.
 
 As with `--exclude`, a crawl that leaves URLs out does not look for the pages
-that are only in the sitemap, so it does not report orphans.
+that are only in the sitemap or in hreflang, so it does not report orphans.
 `crawlroad explain` always gives the default limits.
 
 ### What you get with `--output`
@@ -270,6 +270,10 @@ not exist it suggests the closest ones and exits with status 2.
 | `noindex-in-sitemap` | Sitemap lists a noindex page |
 | `sitemap-non-200` | Sitemap lists a URL that redirects or fails |
 | `mixed-content` | HTTPS page loads resources over HTTP |
+| `hreflang-invalid-code` | hreflang with a language or region that does not exist, such as `en-UK` |
+| `hreflang-broken-target` | hreflang points to a URL that redirects, fails or cannot be indexed |
+| `hreflang-missing-return` | Pages name this one in their hreflang and it does not name them |
+| `hreflang-canonicalised` | hreflang names this page for a language, but its canonical is another URL |
 
 **Warnings**: probably hurting.
 
@@ -285,6 +289,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `http-page` | Page served over plain HTTP (sites on your own computer are left out) |
 | `image-missing-alt` | Images without an `alt` attribute |
 | `missing-lang`, `missing-viewport` | No `lang` on `<html>`; no viewport meta tag |
+| `hreflang-missing-self` | The page names its versions in other languages, but not itself |
 
 **Notices**: good to know, often intentional.
 
@@ -293,7 +298,13 @@ not exist it suggests the closest ones and exits with status 2.
 `multiple-h1`, `missing-canonical`, `canonicalised`, `noindex`,
 `blocked-by-robots`, `not-in-sitemap`, `slow-response` (over 2 s),
 `deep-page` (more than 4 clicks from the start), `no-sitemap`,
-`no-robots-txt`.
+`no-robots-txt`, `hreflang-missing-x-default`.
+
+**hreflang** is read from the HTML, the `Link` header and the sitemaps, and the
+three are taken together. A site that does not use it gets none of these rules.
+A version that the crawl did not visit (another site, the URL limit, an
+exclusion) is not judged. A problem between two pages is reported once, on the
+page that is named, with how many pages name it.
 
 ## How it behaves
 
@@ -309,6 +320,8 @@ not exist it suggests the closest ones and exits with status 2.
 - **Sitemaps** are found through robots.txt, or at `/sitemap.xml`. Sitemap
   indexes and gzipped files are read. URLs listed there that no page links
   to are fetched at the end and reported as orphans.
+- **Versions in other languages** that only hreflang names are fetched at the
+  end too, if they are on the same site. Their links are not followed.
 - **Click depth** is the shortest path from the start URL; following a
   redirect costs no click.
 - **It does not run JavaScript.** It sees the HTML the server sends, which
@@ -318,7 +331,6 @@ not exist it suggests the closest ones and exits with status 2.
 ## Not there yet
 
 - JavaScript rendering
-- hreflang validation (return links, language codes)
 - Checking CSS, scripts and fonts for broken URLs
 - Structured data validation
 - Comparing two crawls
