@@ -24,7 +24,7 @@ not on crates.io.
 - Summary on screen and, with `--output`, an HTML report, CSV and JSON.
 - `--fail-on` for continuous integration.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 83 tests; CI on Linux, Windows and macOS.
+- 112 tests; CI on Linux, Windows and macOS.
 
 What it does not do is in the table in section 6.
 
@@ -53,7 +53,13 @@ Status on 2026-12-26:
   and the explanations in Spanish. This completes phase 1. Not tested yet: a
   real screen reader, Firefox and Safari.
 - **Documentation in English only**, decided by Iván on 2026-12-26.
-- **Next:** block 3.0, which goes alone.
+- **Block 3.0, merged** (pull request 10) on 2026-12-26: rules and texts split
+  by family, and `crawlroad.toml` with limits, rules to turn off and
+  exclusions. Without that file, the results are the same as in 0.1.0. How to
+  add a rule is in `docs/ADDING-RULES.md`. It is not in any published version
+  yet.
+- **Next:** blocks 3.1 to 3.7, which can go in parallel. First 3.1 (hreflang)
+  and 3.4 (internal linking), which share little code.
 
 ## 3. The field
 
@@ -251,7 +257,9 @@ Goal: cover what a technical SEO expects to find.
   of a loop: its explanation says that the links work.
 - **3.7 Crawl modes.** List of URLs, sitemap only, custom extraction (CSS
   selectors and regular expressions), own headers and cookies, generating a
-  `sitemap.xml`.
+  `sitemap.xml`. With any `--exclude`, the crawl does not look for pages that
+  are only in the sitemap, so `orphan-page` never fires: with `crawlroad.toml`
+  that can become permanent for a site.
 
 3.1 to 3.7 can go in parallel once 3.0 is done.
 

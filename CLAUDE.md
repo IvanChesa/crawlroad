@@ -46,8 +46,9 @@ Three stages, each in its own module:
 
 - `crawler` records what is there (`model::Page`, `model::Edge`). It does not
   judge.
-- `checks` decides what is wrong. A new rule is a row in `RULES`, its logic,
-  its test and its explanation in `src/explanations/`.
+- `checks` decides what is wrong. The rules are in families, one file each,
+  with their explanations in `src/explanations/`. How to add one is in
+  `docs/ADDING-RULES.md`.
 - `report` shows it and saves it.
 
 These are a public interface and do not change without noting it: the rule
