@@ -107,6 +107,65 @@ fn visible_text(body: ElementRef) -> String {
     clean(&out)
 }
 
+/// Cut `text` at every `separator` that is not inside `<…>` or quotes.
+fn split_outside(text: &str, separator: char) -> Vec<&str> {
+    let mut pieces = Vec::new();
+    let (mut start, mut in_url, mut in_quotes, mut escaped) = (0, false, false, false);
+    for (at, c) in text.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if in_quotes => escaped = true,
+            '"' if !in_url => in_quotes = !in_quotes,
+            '<' if !in_quotes => in_url = true,
+            '>' if !in_quotes => in_url = false,
+            _ if c == separator && !in_url && !in_quotes => {
+                pieces.push(&text[start..at]);
+                start = at + c.len_utf8();
+            }
+            _ => {}
+        }
+    }
+    pieces.push(&text[start..]);
+    pieces
+}
+
+/// The hreflang annotations of a `Link` header, sent with `page_url`:
+/// `<https://a.com/es>; rel="alternate"; hreflang="es", <…>; …`
+pub fn link_header(value: &str, page_url: &Url) -> Vec<Hreflang> {
+    let mut found = Vec::new();
+    for link in split_outside(value, ',') {
+        let mut pieces = split_outside(link, ';').into_iter();
+        let target = pieces.next().map(str::trim).and_then(|target| {
+            let target = target.strip_prefix('<')?.strip_suffix('>')?;
+            urls::resolve(page_url, target)
+        });
+        let Some(target) = target else {
+            continue;
+        };
+        let (mut alternate, mut langs) = (false, Vec::new());
+        for (name, value) in pieces.filter_map(|piece| piece.split_once('=')) {
+            let value = value.trim().trim_matches('"');
+            match name.trim().to_ascii_lowercase().as_str() {
+                "rel" => {
+                    alternate |= value
+                        .split_whitespace()
+                        .any(|rel| rel.eq_ignore_ascii_case("alternate"));
+                }
+                // The standard lets a link have several.
+                "hreflang" => langs.push(value.trim().to_string()),
+                _ => {}
+            }
+        }
+        if alternate {
+            found.extend(langs.into_iter().map(|lang| Hreflang {
+                lang,
+                href: target.to_string(),
+            }));
+        }
+    }
+    found
+}
+
 /// Parse `html`, fetched from `page_url`.
 pub fn parse(html: &str, page_url: &Url) -> HtmlData {
     let doc = Html::parse_document(html);
@@ -361,6 +420,51 @@ mod tests {
         assert_eq!(d.canonical, None);
         assert!(d.h1.is_empty());
         assert_eq!(d.word_count, 1);
+    }
+
+    #[test]
+    fn hreflang_in_the_link_header() {
+        let read = |value: &str| -> Vec<(String, String)> {
+            link_header(value, &Url::parse("https://shop.test/a/guide.pdf").unwrap())
+                .into_iter()
+                .map(|found| (found.lang, found.href))
+                .collect()
+        };
+        let pair = |lang: &str, href: &str| (lang.to_string(), href.to_string());
+        assert_eq!(
+            read(
+                "<https://shop.test/a,b;c.pdf>; rel=\"alternate\"; hreflang=\"es\", \
+                 </en.pdf>;REL=Alternate;HrefLang=en-GB, \
+                 <https://shop.test/x>; rel=\"nofollow alternate\"; title=\"a, \\\"b\\\"; c\"; \
+                 hreflang=x-default"
+            ),
+            vec![
+                pair("es", "https://shop.test/a,b;c.pdf"),
+                pair("en-GB", "https://shop.test/en.pdf"),
+                pair("x-default", "https://shop.test/x"),
+            ]
+        );
+        assert_eq!(
+            read("<https://shop.test/de>; rel=alternate; hreflang=de; hreflang=de-AT"),
+            vec![
+                pair("de", "https://shop.test/de"),
+                pair("de-AT", "https://shop.test/de"),
+            ]
+        );
+        // Other links, and things that are not a link.
+        for other in [
+            "",
+            ",;,<",
+            "</style.css>; rel=preload; as=style",
+            "</a.pdf>; rel=\"canonical\"",
+            "</feed>; rel=alternate; type=\"application/rss+xml\"",
+            "</es>; hreflang=es",
+            "https://shop.test/es; rel=alternate; hreflang=es",
+            "<javascript:alert(1)>; rel=alternate; hreflang=es",
+            "<https://shop.test/es>; rel=\"alternate; hreflang=es",
+        ] {
+            assert_eq!(read(other), vec![], "{other}");
+        }
     }
 
     #[test]

@@ -327,6 +327,8 @@ input[type="search"], select {
 .sheet-issues p { margin: 0; max-width: 52ch; }
 .sheet-list li { padding: .3rem 0; border-bottom: 1px solid var(--hair); }
 .sheet-list .detail { display: block; font-size: .875rem; }
+.versions .detail { display: block; font-size: .875rem; }
+.versions dt code { overflow-wrap: anywhere; }
 .trail { list-style: none; margin: 0; padding: 0; }
 .trail li { display: grid; grid-template-columns: 2.1rem minmax(0, 1fr); gap: 0 .5rem; align-items: baseline; padding: .2rem 0; }
 .trail li > span:first-child { color: var(--ink-2); text-align: right; } /* the number of the step */

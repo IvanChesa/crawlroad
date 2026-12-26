@@ -19,7 +19,7 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::checks::{
-    content, indexing, links, metadata, redirects, resources, responses, sitemaps,
+    content, hreflang, indexing, links, metadata, redirects, resources, responses, sitemaps,
 };
 use crate::explanations::Lang;
 use crate::model::Page;
@@ -117,6 +117,7 @@ pub enum Detail {
 
     // The findings of a single family.
     Content(content::Finding),
+    Hreflang(hreflang::Finding),
     Indexing(indexing::Finding),
     Links(links::Finding),
     Metadata(metadata::Finding),
@@ -141,6 +142,7 @@ impl Detail {
     pub fn parts(&self, lang: Lang) -> Vec<Part<'_>> {
         match self {
             Detail::Content(finding) => finding.parts(lang),
+            Detail::Hreflang(finding) => finding.parts(lang),
             Detail::Indexing(finding) => finding.parts(lang),
             Detail::Links(finding) => finding.parts(lang),
             Detail::Metadata(finding) => finding.parts(lang),

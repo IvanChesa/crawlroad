@@ -225,13 +225,16 @@ async fn a_hostile_page_cannot_get_out_of_the_data() {
                 "/",
                 Reply::Raw(
                     "200 OK\r\nContent-Type: text/html; charset=utf-8\r\n\
-                     X-Robots-Tag: noindex, </script><img src=x onerror=alert(1)>"
+                     X-Robots-Tag: noindex, </script><img src=x onerror=alert(1)>\r\n\
+                     Link: </v?</script><script>alert(6)//>; rel=alternate; hreflang=\"<img src=x>\""
                         .into(),
                     format!(
                         r#"<!doctype html><html lang='"><img src=x onerror=alert(2)>'><head><title>{title}</title>
                         <meta name="description" content="{title}">
                         <meta name="robots" content="index</script><script>alert(3)">
                         <link rel="canonical" href="javascript:alert('canonical')">
+                        <link rel="alternate" hreflang="</script><script>alert(7)</script>" href="/x">
+                        <link rel="alternate" hreflang="es" href="javascript:alert(8)">
                         </head><body><h1>{title}</h1>
                         <a href="javascript:alert(document.domain)">run</a>
                         <a href="data:text/html,<script>alert(4)</script>">data</a>
@@ -270,6 +273,9 @@ async fn a_hostile_page_cannot_get_out_of_the_data() {
     assert_eq!(read.split_whitespace().collect::<Vec<_>>().join(" "), said);
     assert!(home["xr"].as_str().unwrap().contains("</script><img"));
     assert_eq!(data["settings"]["user_agent"], "x</script><!--");
+    let versions = home["hl"].as_array().unwrap();
+    assert_eq!(versions.len(), 2, "{versions:?}");
+    assert_eq!(versions[0][0], "</script><script>alert(7)</script>");
 
     // Scripts are not addresses: none is a URL of the crawl.
     for page in data["pages"].as_array().unwrap() {
@@ -400,4 +406,61 @@ async fn a_report_in_spanish() {
         assert!(printed.contains(words), "'{words}' not in: {printed}");
     }
     assert!(!printed.contains("ERRORS") && !printed.contains("linked from"));
+}
+
+/// The sheet of a URL has its versions in other languages and the pages that
+/// name it as one of theirs.
+#[tokio::test]
+async fn the_report_has_the_versions_of_each_page() {
+    let site = serve(|_| {
+        let versions = r#"<link rel="alternate" hreflang="en" href="/">
+            <link rel="alternate" hreflang="es" href="/es">
+            <link rel="alternate" hreflang="fr" href="https://example.com/fr">"#;
+        HashMap::from([
+            ("/", html("The page in English", versions, "")),
+            (
+                "/es",
+                Reply::Raw(
+                    "200 OK\r\nContent-Type: text/html\r\n\
+                     Link: </>; rel=alternate; hreflang=en, </es>; rel=alternate; hreflang=es"
+                        .into(),
+                    format!("<html><head>{versions}</head><body>Hola</body></html>"),
+                ),
+            ),
+        ])
+    })
+    .await;
+    let (_, files) = crawl_to("versions", &[&site.url("/")]).await;
+    let data = data(&files["report.html"]);
+    let pages = data["pages"].as_array().unwrap();
+    let position = |path: &str| {
+        let url = site.url(path);
+        pages.iter().position(|page| page["u"] == url).unwrap()
+    };
+    let (en, es) = (position("/"), position("/es"));
+    let french = "https://example.com/fr";
+    assert_eq!(
+        pages[en]["hl"],
+        serde_json::json!([["en", en, 1], ["es", es, 1], ["fr", french, 1]])
+    );
+    assert_eq!(
+        pages[es]["hl"],
+        serde_json::json!([["en", en, 3], ["es", es, 3], ["fr", french, 1]])
+    );
+    assert_eq!(pages[en]["hb"], serde_json::json!([es]));
+    assert_eq!(pages[es]["hb"], serde_json::json!([en]));
+
+    // In crawl.json, each source is on its own, and only when it has something.
+    let json: Value = serde_json::from_str(&files["crawl.json"]).unwrap();
+    let pages = json["crawl"]["pages"].as_array().unwrap();
+    assert_eq!(pages[en]["html"]["hreflang"].as_array().unwrap().len(), 3);
+    assert_eq!(pages[en].get("hreflang_header"), None);
+    assert_eq!(pages[en].get("hreflang_sitemap"), None);
+    assert_eq!(
+        pages[es]["hreflang_header"],
+        serde_json::json!([
+            {"lang": "en", "href": site.url("/")},
+            {"lang": "es", "href": site.url("/es")},
+        ])
+    );
 }

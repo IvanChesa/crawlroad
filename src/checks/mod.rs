@@ -15,6 +15,7 @@ use crate::limits::{Limit, Limits};
 use crate::model::{CrawlResult, Edge, HtmlData, Page};
 
 pub(crate) mod content;
+pub(crate) mod hreflang;
 pub(crate) mod indexing;
 pub(crate) mod links;
 pub(crate) mod metadata;
@@ -34,6 +35,7 @@ const FAMILIES: &[Family] = &[
     sitemaps::FAMILY,
     links::FAMILY,
     resources::FAMILY,
+    hreflang::FAMILY,
 ];
 
 /// Rules about the same thing, which live in the same file.

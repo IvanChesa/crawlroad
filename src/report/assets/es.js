@@ -162,6 +162,7 @@ const TEXT = (() => {
     clicksFromStart: (n) => `A ${count(n, 'clic', 'clics')} de la página de inicio`,
     clicksUnit: (n) => (n === 1 ? 'clic' : 'clics'),
     unlinked: { name: 'En el sitemap, pero ninguna página las enlaza', short: 'Sin enlaces', unit: 'solo en el sitemap' },
+    unlinkedVersions: { name: 'En el sitemap o en hreflang, pero ninguna página las enlaza', short: 'Sin enlaces', unit: 'sitemap o hreflang' },
     external: { name: 'Enlaces a otras webs', short: 'Fuera', unit: 'otras webs' },
     rowLabel: (name, n) => `${name}: ${urls(n)}`,
     deeper: (clicks) => `A más de ${count(clicks, 'clic', 'clics')}. Los buscadores visitan menos las páginas tan alejadas.`,
@@ -302,6 +303,15 @@ const TEXT = (() => {
       canonicalTags: (n) => `(${num(n)} etiquetas canonical)`,
       metaRobots: 'Meta robots',
       robotsHeader: 'X-Robots-Tag',
+      versions: 'Versiones por idioma (hreflang)',
+      firstVersions: (shown, total) => `Las ${num(shown)} primeras de ${num(total)} (están todas en crawl.json):`,
+      noCode: 'sin código',
+      notInCrawl: 'no está en este rastreo',
+      /** 1 es el HTML, 2 la cabecera HTTP y 4 el sitemap: esto es su suma. */
+      namedIn: (places) => `indicada en ${list(['el HTML', 'la cabecera HTTP', 'el sitemap'].filter((_, i) => places & (1 << i)))}`,
+      namedBy: (shown, total) => (total > shown
+        ? `Las ${num(shown)} primeras de las ${num(total)} páginas que la indican como versión (están todas en crawl.json):`
+        : shown === 1 ? 'La página que la indica como versión:' : 'Las páginas que la indican como versión:'),
       content: 'Contenido',
       title: 'Title',
       titleTags: (n) => `(${num(n)} etiquetas title)`,
@@ -325,8 +335,6 @@ const TEXT = (() => {
       openGraph: 'Open Graph',
       present: 'Sí',
       missing: 'Falta',
-      hreflang: 'Hreflang',
-      alternates: (n) => count(n, 'versión alternativa', 'versiones alternativas'),
       insecure: 'Recursos por HTTP',
       links: 'Enlaces',
       clicks: 'Clics desde el inicio',

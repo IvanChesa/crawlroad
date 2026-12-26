@@ -27,7 +27,9 @@ use crate::config::Settings;
 use crate::config_file::CONFIG_FILE;
 use crate::detail::{Part, failure};
 use crate::explanations::{Lang, explanation_for, title_for};
-use crate::model::{CrawlResult, HtmlData, LinkKind, Page, RobotsInfo, SitemapFile};
+use crate::model::{
+    CrawlResult, HreflangSource, HtmlData, LinkKind, Page, RobotsInfo, SitemapFile,
+};
 use crate::{BRAND, REPOSITORY};
 
 const PAGE: &str = include_str!("assets/report.html");
@@ -38,6 +40,10 @@ const SCRIPT: &str = include_str!("assets/report.js");
 const DATA_VERSION: u32 = 1;
 /// Linking pages listed for each URL (the count is always exact).
 const INLINKS_MAX: usize = 12;
+/// hreflang entries listed for each page.
+const HREFLANG_MAX: usize = 100;
+/// Pages listed of the ones that name a URL in their hreflang.
+const NAMED_BY_MAX: usize = 12;
 /// Main headings listed for each page.
 const H1_MAX: usize = 10;
 /// Texts taken from a page are cut at this length, so that one page with a
@@ -283,6 +289,18 @@ struct PageRow<'a> {
     /// redirects here.
     #[serde(skip_serializing_if = "Option::is_none")]
     via: Option<usize>,
+    /// Its versions in other languages, and how many there are when some are
+    /// left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hl: Vec<Alternate<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hln: Option<usize>,
+    /// The other pages that name this URL as one of theirs, and how many there
+    /// are when some are left out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hb: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hbn: Option<usize>,
     /// Only for pages that were read.
     #[serde(skip_serializing_if = "Option::is_none")]
     h: Option<HtmlRow<'a>>,
@@ -291,6 +309,11 @@ struct PageRow<'a> {
 /// Page, link text, 1 when it is an image, 1 when it is nofollow.
 #[derive(Serialize, Clone)]
 struct Inlink<'a>(usize, Cow<'a, str>, u8, u8);
+
+/// hreflang code, URL and where it is said: 1 for the HTML, 2 for the HTTP
+/// header, 4 for the sitemap, or their sum.
+#[derive(Serialize)]
+struct Alternate<'a>(Cow<'a, str>, Target<'a>, u8);
 
 #[derive(Serialize)]
 struct HtmlRow<'a> {
@@ -349,9 +372,6 @@ struct HtmlRow<'a> {
     li: usize,
     #[serde(skip_serializing_if = "is_zero")]
     le: usize,
-    /// hreflang entries.
-    #[serde(skip_serializing_if = "is_zero")]
-    hl: usize,
 }
 
 /// 1 when the canonical is the page itself.
@@ -541,6 +561,24 @@ fn page_rows<'a>(
         }
     }
 
+    let alternates: Vec<Vec<Alternate>> = crawl
+        .pages
+        .iter()
+        .map(|page| alternates(page, index))
+        .collect();
+    let mut named_by: Vec<Vec<usize>> = vec![Vec::new(); crawl.pages.len()];
+    for (from, alternates) in alternates.iter().enumerate() {
+        for Alternate(_, target, _) in alternates {
+            // One page can give several codes to the same URL.
+            if let Target::Page(to) = *target
+                && to != from
+                && named_by[to].last() != Some(&from)
+            {
+                named_by[to].push(from);
+            }
+        }
+    }
+
     // A redirect costs no click: it is at the same depth as its target.
     let mut redirected: HashMap<(&str, Option<u32>), usize> = HashMap::new();
     for (i, page) in crawl.pages.iter().enumerate() {
@@ -553,7 +591,11 @@ fn page_rows<'a>(
         .pages
         .iter()
         .zip(inlinks)
-        .map(|(page, links)| {
+        .zip(alternates.into_iter().zip(named_by))
+        .map(|((page, links), (mut alternates, mut named_by))| {
+            let (versions, names) = (alternates.len(), named_by.len());
+            alternates.truncate(HREFLANG_MAX);
+            named_by.truncate(NAMED_BY_MAX);
             let (indexable, why) = page.indexability();
             let via = match page.depth {
                 None | Some(0) => None,
@@ -570,10 +612,7 @@ fn page_rows<'a>(
                     .content_type
                     .as_deref()
                     .map(|value| clip(value.split(';').next().unwrap_or_default().trim()).0),
-                r: page.redirect_to.as_deref().map(|url| match index.get(url) {
-                    Some(&page) => Target::Page(page),
-                    None => Target::Url(url),
-                }),
+                r: page.redirect_to.as_deref().map(|url| target(url, index)),
                 d: page.depth,
                 ms: page.response_ms,
                 b: page.size_bytes,
@@ -585,10 +624,44 @@ fn page_rows<'a>(
                 n: links.from.len(),
                 inlinks: links.first,
                 via,
+                hl: alternates,
+                hln: (versions > HREFLANG_MAX).then_some(versions),
+                hb: named_by,
+                hbn: (names > NAMED_BY_MAX).then_some(names),
                 h: page.html.as_ref().map(|html| html_row(page, html)),
             }
         })
         .collect()
+}
+
+/// What the hreflang of `page` says, each version once.
+fn alternates<'a>(page: &'a Page, index: &HashMap<&str, usize>) -> Vec<Alternate<'a>> {
+    let mut found: Vec<Alternate> = Vec::new();
+    let mut place: HashMap<(&str, &str), usize> = HashMap::new();
+    for (source, entry) in page.hreflang() {
+        let source = match source {
+            HreflangSource::Html => 1,
+            HreflangSource::Header => 2,
+            HreflangSource::Sitemap => 4,
+        };
+        let at = *place.entry((&entry.lang, &entry.href)).or_insert_with(|| {
+            found.push(Alternate(
+                clip(&entry.lang).0,
+                target(&entry.href, index),
+                0,
+            ));
+            found.len() - 1
+        });
+        found[at].2 |= source;
+    }
+    found
+}
+
+fn target<'a>(url: &'a str, index: &HashMap<&str, usize>) -> Target<'a> {
+    match index.get(url) {
+        Some(&page) => Target::Page(page),
+        None => Target::Url(url),
+    }
 }
 
 fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
@@ -629,7 +702,6 @@ fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
         mx: html.mixed_content,
         li: html.internal_links,
         le: html.external_links,
-        hl: html.hreflang.len(),
     }
 }
 
