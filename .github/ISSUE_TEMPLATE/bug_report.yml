@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: You can write in English or Spanish. / Puedes escribir en inglés o en español.
+      value: You can write in English or Spanish.
   - type: textarea
     id: what
     attributes:
