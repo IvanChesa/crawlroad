@@ -163,8 +163,9 @@ The mockup simulates three things, and two of them say so on screen:
 Chrome without a window, from the scripts in [`tools/`](tools/):
 
 - `check.mjs`: 28 scenes in seven set-ups (1440, 1024 and 375 px, light and dark, both languages, and 320×256, which is 1280×1024 at 400 %), 236 screens.
-  Text contrast below AA, controls without a name, things that do not fit, targets under 24 px (44 with fingers), focus that is not seen, console errors, requests to the network: none left.
-- `flows.mjs`: with the keyboard only, from the address to a problem and its sheet, stopping, the map, the table, deleting, the program closed. Reduced motion.
+  Text contrast below AA, controls without a name, things that do not fit, targets under 24 px (44 with fingers), console errors, requests to the network: none left.
+  Whether the focus is seen, on the first 14 stops of the Tab key of each scene, in two of the set-ups.
+- `flows.mjs`: with the keyboard only, from the address to a problem and its sheet, stopping, the map and the table. With clicks, deleting and the program closed. Reduced motion.
 - The table with 10,000 rows, on Iván's computer, three times: 15 ms or less in the middle and 29 at most for each key of the search, 30 at most to sort.
   From end to end in 180 frames, none, one and two were late (over 34 ms). With `cargo test` compiling at the same time, six.
 - The colours of the marks, with the validator of the data visualisation skill, in both modes. Amber on white does not reach 3:1 alone, so it has a dark edge; every mark also has its own shape.
