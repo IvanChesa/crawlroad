@@ -10,6 +10,7 @@ use crawlroad::checks::{self, Issue};
 use crawlroad::config::Config;
 use crawlroad::crawler::crawl;
 use crawlroad::model::{CrawlResult, Page};
+use crawlroad::report::Summary;
 use url::Url;
 
 const MISSING: &str = "/crawlroad-asks-for-a-page-that-does-not-exist";
@@ -81,6 +82,9 @@ async fn an_answer_that_cannot_be_read_is_told_as_that() {
     for path in ["/gzip", "/zstd"] {
         assert!(page(&result, &site.url(path)).html.is_none(), "{path}");
     }
+    // They are pages, not images or other files.
+    let summary = Summary::new(&result, &issues);
+    assert_eq!((summary.html_pages, summary.indexable_pages), (5, 2));
     // The links that could be read are followed.
     assert_eq!(page(&result, &site.url("/after")).depth, Some(2));
 }
