@@ -98,7 +98,10 @@ Status on 2026-12-27:
   told. Not tried on two crawls a week apart of a site that did change, nor with
   Ctrl-C on Windows.
 - **Phase 4 is complete, and it is not in a published version yet.**
-- **In progress:** the mockup of phase 5 (5.1), since 2026-12-27.
+- **Block 5.1, merged** (pull request 21) on 2026-12-27: the mockup of the
+  application, in `design/app/`. Iván chose the same day the strip with one box per
+  problem and the rest of what it recommends: see phase 5.
+- **In progress:** 5.2, the local server.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -368,6 +371,12 @@ Left for after phase 4, noticed on the way:
   on the cautious side.
 - After moving a site to `https` or to `www.`, every URL counts as gone and new:
   the change report of that week says "worse".
+- When a crawl stops at its limit, the report still says that it followed every
+  link.
+- With `--lang en`, a connection that fails has the message of the operating
+  system in the language of the system.
+- A crawl is written only when it ends: closing the program loses it. Phase 8 has
+  going on from there.
 
 ### Phase 5. Interface (0.5)
 
@@ -381,15 +390,26 @@ browser; everything is still a single executable.
     sent to a client. The application is where one works, and it opens them.
   - It has to be clear without knowing the command line, and to say what only an
     application can: what is happening now, and what to do next.
-  - It proposes, for Iván to decide: where crawls are kept on the computer, how
-    they are named and deleted, and which options of a crawl are in sight.
-  - What the local server has to give to each screen is written down, for 5.2.
-- **5.2 Local server.** API and live progress. It only listens on the computer
-  itself.
+  - **Chosen by Iván on 2026-12-27:** the strip of problems, with the map in its
+    first box. Crawls are kept in `Crawlroad` in the user's folder, by site and
+    date; nothing is deleted on its own, and what is deleted goes to the Recycle
+    Bin. In sight, only the address and a sentence with what will be done. What has
+    been looked at is remembered, in a small file beside the crawl.
+  - To correct when it is programmed: the strip counts problems (16 errors) and the
+    verdict counts URLs (13 with errors). Together they look like a mistake.
+- **5.2 Local server.** What `design/app/README.md` says that each screen needs:
+  the kept crawls, starting and stopping one, the live stream, the data of a crawl
+  and of a comparison, the reports and the CSV files, and what has been looked at.
+  - It only listens on the computer itself, and that is not enough: another page
+    open in the same browser must not be able to read it nor to order anything.
+  - The API is written down, because 5.3 is programmed against it.
+  - `crawlroad ui` is not announced until there is an application to open.
 - **5.3 Application.** Recommendation: Angular, because Iván knows it well and
   will be able to maintain it. The CI builds it and it is embedded in the
   executable.
 - **5.4 Packaging and end-to-end tests.**
+- **5.5 The name of the agency on the reports.** Name and logo of whoever sends
+  them. It changes the two reports and not the application. A mockup first.
 
 Done when: someone who does not use the terminal starts a crawl, watches it
 progress, finds the problems and exports the report.
