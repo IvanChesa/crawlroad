@@ -23,8 +23,11 @@ pub enum Reply {
     Cut(String, String),
 }
 
+type Routes = HashMap<&'static str, Reply>;
+
 pub struct Site {
     pub addr: SocketAddr,
+    routes: Arc<Mutex<Arc<Routes>>>,
     /// Paths requested, in order.
     hits: Arc<Mutex<Vec<String>>>,
     /// The Authorization header of each request, in the same order.
@@ -36,6 +39,11 @@ pub struct Site {
 impl Site {
     pub fn url(&self, path: &str) -> String {
         format!("http://{}{path}", self.addr)
+    }
+
+    /// From now on it is another version of the site, at the same address.
+    pub fn becomes(&self, routes: Routes) {
+        *self.routes.lock().unwrap() = Arc::new(routes);
     }
 
     pub fn hits(&self, path: &str) -> usize {
@@ -60,16 +68,13 @@ impl Site {
 
 /// Serve `routes` (built from the listening address) on a free local port.
 /// Unknown paths answer 404.
-pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Reply>) -> Site {
+pub async fn serve(routes: impl FnOnce(SocketAddr) -> Routes) -> Site {
     serve_after(|| Duration::ZERO, routes).await
 }
 
 /// The same, but each answer takes a while, up to `most` milliseconds, that is
 /// different every time: they arrive in any order.
-pub async fn serve_unevenly(
-    most: u64,
-    routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Reply>,
-) -> Site {
+pub async fn serve_unevenly(most: u64, routes: impl FnOnce(SocketAddr) -> Routes) -> Site {
     // Each one of these has its own random keys.
     let any = move || Duration::from_millis(RandomState::new().hash_one(0) % (most + 1));
     serve_after(any, routes).await
@@ -77,21 +82,22 @@ pub async fn serve_unevenly(
 
 async fn serve_after(
     wait: impl Fn() -> Duration + Send + 'static,
-    routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Reply>,
+    routes: impl FnOnce(SocketAddr) -> Routes,
 ) -> Site {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let routes = Arc::new(routes(addr));
+    let routes = Arc::new(Mutex::new(Arc::new(routes(addr))));
     let hits = Arc::new(Mutex::new(Vec::new()));
     let auth = Arc::new(Mutex::new(Vec::new()));
     let heads = Arc::new(Mutex::new(Vec::new()));
 
+    let served = routes.clone();
     let log = hits.clone();
     let auth_log = auth.clone();
     let heads_log = heads.clone();
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
-            let routes = routes.clone();
+            let routes = served.lock().unwrap().clone();
             let log = log.clone();
             let auth_log = auth_log.clone();
             let heads_log = heads_log.clone();
@@ -160,6 +166,7 @@ async fn serve_after(
 
     Site {
         addr,
+        routes,
         hits,
         auth,
         heads,

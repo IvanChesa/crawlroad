@@ -1,5 +1,6 @@
+use std::fs;
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -14,10 +15,12 @@ use crawlroad::checks::{self, RULES, Severity};
 use crawlroad::config::{Config, Mode};
 use crawlroad::config_file::ConfigFile;
 use crawlroad::crawler::{self, Progress};
+use crawlroad::diff::{self, Diff, Side};
 use crawlroad::explanations::Lang;
 use crawlroad::list;
 use crawlroad::own_headers::OwnHeaders;
-use crawlroad::report;
+use crawlroad::report::{self, changes};
+use crawlroad::saved::{self, Saved};
 use crawlroad::suggest::did_you_mean;
 
 // The parts of `--help`.
@@ -119,6 +122,12 @@ struct Cli {
     #[arg(short, long, value_name = "DIR", help_heading = RESULTS)]
     output: Option<PathBuf>,
 
+    /// Say what has changed since an earlier crawl: its crawl.json, or the
+    /// folder that has it, which can be the one of --output. Adds changes.html
+    /// and changes.csv to the files
+    #[arg(long, value_name = "FILE_OR_DIR", help_heading = RESULTS)]
+    baseline: Option<PathBuf>,
+
     /// Write a sitemap with the pages found that can be indexed
     #[arg(long, value_name = "FILE", conflicts_with = "max_depth", help_heading = RESULTS)]
     save_sitemap: Option<PathBuf>,
@@ -133,7 +142,8 @@ struct Cli {
     #[arg(long, default_value_t = 5, value_name = "N", help_heading = RESULTS)]
     examples: usize,
 
-    /// Exit with status 1 when issues of this level (or worse) are found
+    /// Exit with status 1 when issues of this level (or worse) are found. With
+    /// --baseline, only the new ones count
     #[arg(long, value_enum, value_name = "LEVEL", help_heading = RESULTS)]
     fail_on: Option<FailOn>,
 
@@ -157,6 +167,28 @@ enum Command {
         /// Language of the explanation
         #[arg(long, value_parser = lang_parser(), default_value = "en", value_name = "LANG")]
         lang: Lang,
+    },
+
+    /// Compare two crawls of the same site and say what has changed
+    Diff {
+        /// The first crawl: its crawl.json, or the folder of --output that has it
+        previous: PathBuf,
+
+        /// The second crawl, in the same way
+        current: PathBuf,
+
+        /// Write changes.html and changes.csv to this folder
+        #[arg(short, long, value_name = "DIR")]
+        output: Option<PathBuf>,
+
+        /// Language of changes.html and of the summary. changes.csv does not
+        /// change
+        #[arg(long, value_parser = lang_parser(), default_value = "en", value_name = "LANG")]
+        lang: Lang,
+
+        /// Exit with status 1 when there are new issues of this level (or worse)
+        #[arg(long, value_enum, value_name = "LEVEL")]
+        fail_on: Option<FailOn>,
     },
 }
 
@@ -229,9 +261,71 @@ fn explain(rule: Option<&str>, lang: Lang) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// URLs shown of each thing by `crawlroad diff`.
+const DIFF_EXAMPLES: usize = 5;
+
+fn compare(
+    previous: &Path,
+    current: &Path,
+    output: Option<&Path>,
+    lang: Lang,
+    fail_on: Option<FailOn>,
+) -> Result<ExitCode> {
+    // One after the other: the links of the first are let go before the second.
+    let previous = Side::new(saved::read(previous)?);
+    let current = Side::new(saved::read(current)?);
+    let diff = diff::compare(&previous, &current)?;
+    changes::print(&diff, DIFF_EXAMPLES, lang);
+    if let Some(dir) = output {
+        changes::write_files(dir, &diff, lang)?;
+    }
+    changes::print_output(output, lang);
+    Ok(exit_code(
+        fail_on.is_some_and(|level| is_worse(&diff, level)),
+    ))
+}
+
+/// Whether there are new problems of `level`, or worse. The ones that cannot be
+/// compared are not.
+fn is_worse(diff: &Diff, level: FailOn) -> bool {
+    diff.worst_new()
+        .is_some_and(|severity| severity <= level.threshold())
+}
+
+fn exit_code(failed: bool) -> ExitCode {
+    ExitCode::from(u8::from(failed))
+}
+
+/// The crawl of `--baseline`, if it can be compared with one of `seed`.
+fn read_baseline(path: &Path, seed: &Url) -> Result<Side<'static>> {
+    let baseline = Side::new(saved::read(path)?);
+    diff::check_same_site(&baseline.crawl().seed, seed.as_str())
+        .with_context(|| format!("--baseline {} cannot be used", path.display()))?;
+    Ok(baseline)
+}
+
+/// Whether the crawl at `path` is the one that `--output` replaces.
+fn is_in(path: &Path, output: &Path) -> bool {
+    let file = if path.is_dir() {
+        path.join(saved::FILE)
+    } else {
+        path.to_path_buf()
+    };
+    let place = |path: &Path| fs::canonicalize(path).ok();
+    place(&file).is_some_and(|file| place(&output.join(saved::FILE)) == Some(file))
+}
+
 async fn run(cli: Cli) -> Result<ExitCode> {
-    if let Some(Command::Explain { rule, lang }) = &cli.command {
-        return explain(rule.as_deref(), *lang);
+    match &cli.command {
+        Some(Command::Explain { rule, lang }) => return explain(rule.as_deref(), *lang),
+        Some(Command::Diff {
+            previous,
+            current,
+            output,
+            lang,
+            fail_on,
+        }) => return compare(previous, current, output.as_deref(), *lang, *fail_on),
+        None => {}
     }
     let url = cli.url.as_deref().context("the URL is missing")?;
     let mut cfg = Config::new(parse_seed(url)?);
@@ -274,6 +368,12 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     if let Some(path) = &cli.save_sitemap {
         report::check_sitemap_path(path)?;
     }
+    // Now, and not at the end: it can be in the folder that is written to, and
+    // a crawl takes too long to find out then that there is nothing to compare.
+    let baseline = match &cli.baseline {
+        Some(path) => Some(read_baseline(path, &cfg.seed)?),
+        None => None,
+    };
 
     let show_progress = !cli.quiet && std::io::stderr().is_terminal();
     let stop = async {
@@ -296,24 +396,41 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 
     let issues = checks::analyze(&crawl);
     report::print_summary(&crawl, &issues, cli.examples, cli.lang);
-    if let Some(dir) = &cli.output {
-        report::write_files(dir, &crawl, &issues, cli.lang)?;
+    let current = Side::new(Saved::new(&crawl, &issues));
+    let diff = match &baseline {
+        Some(baseline) => Some(diff::compare(baseline, &current)?),
+        None => None,
+    };
+    if let Some(diff) = &diff {
+        changes::print(diff, cli.examples, cli.lang);
     }
-    report::print_output(cli.output.as_deref(), &crawl, cli.lang);
+    // Half a crawl does not take the place of the whole one it is compared with.
+    let kept = cli.output.as_deref().filter(|dir| {
+        let baseline = cli.baseline.as_deref();
+        crawl.interrupted && baseline.is_some_and(|path| is_in(path, dir))
+    });
+    if let Some(dir) = kept {
+        changes::print_kept(dir, cli.lang);
+    } else {
+        if let Some(dir) = &cli.output {
+            report::write_files(dir, &crawl, &issues, diff.as_ref(), cli.lang)?;
+        }
+        report::print_output(cli.output.as_deref(), &crawl, cli.lang);
+        if diff.is_some() {
+            changes::print_output(cli.output.as_deref(), cli.lang);
+        }
+    }
     if let Some(path) = &cli.save_sitemap {
         report::save_sitemap(path, &crawl, cli.lang)?;
     }
 
-    let failed = cli.fail_on.is_some_and(|level| {
-        issues
+    let failed = cli.fail_on.is_some_and(|level| match &diff {
+        Some(diff) => is_worse(diff, level),
+        None => issues
             .iter()
-            .any(|issue| issue.severity <= level.threshold())
+            .any(|issue| issue.severity <= level.threshold()),
     });
-    Ok(if failed {
-        ExitCode::from(1)
-    } else {
-        ExitCode::SUCCESS
-    })
+    Ok(exit_code(failed))
 }
 
 #[tokio::main]
@@ -412,7 +529,7 @@ mod tests {
         let lang = |args: &str| {
             let cli = Cli::try_parse_from(format!("{NAME} {args}").split(' ')).ok()?;
             Some(match cli.command {
-                Some(Command::Explain { lang, .. }) => lang,
+                Some(Command::Explain { lang, .. } | Command::Diff { lang, .. }) => lang,
                 None => cli.lang,
             })
         };

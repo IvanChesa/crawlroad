@@ -12,6 +12,7 @@ use url::Url;
 
 use crate::BRAND;
 use crate::checks::{Issue, RULES, Rule, Severity};
+use crate::diff::Diff;
 use crate::explanations::{Lang, explanation_for, title_for};
 use crate::limits::Limits;
 use crate::link_graph::LinkGraph;
@@ -19,7 +20,9 @@ use crate::model::CrawlResult;
 use crate::saved::{self, Saved};
 use crate::whole_file::Batch;
 
+pub mod changes;
 mod html;
+mod page;
 mod screen;
 mod sitemap_xml;
 
@@ -408,10 +411,16 @@ fn flag(value: bool) -> String {
 /// Write `report.html` (in `lang`), `pages.csv`, `links.csv`, `issues.csv`
 /// and `crawl.json` to `dir`, and `extracted.csv` when there are fields to
 /// extract. All but the first are data: they are the same whatever the
-/// language.
+/// language. With `diff`, also what changed since another crawl.
 ///
 /// The files of an earlier crawl stay as they were until all of these are ready.
-pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang) -> Result<()> {
+pub fn write_files(
+    dir: &Path,
+    crawl: &CrawlResult,
+    issues: &[Issue],
+    diff: Option<&Diff>,
+    lang: Lang,
+) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
 
     let mut files = Batch::default();
@@ -429,6 +438,9 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
     files.write(&dir.join(saved::FILE), |out| {
         Ok(Saved::new(crawl, issues).write(out)?)
     })?;
+    if let Some(diff) = diff {
+        changes::add_files(&mut files, dir, diff, lang)?;
+    }
     files.finish()
 }
 

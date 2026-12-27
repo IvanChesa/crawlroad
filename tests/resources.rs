@@ -432,7 +432,7 @@ async fn the_report_says_who_loads_each_file() {
     let site = site_with_files().await;
     let (result, issues) = run(&site, |_| {}).await;
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("loaded");
-    write_files(&dir, &result, &issues, Lang::Es).unwrap();
+    write_files(&dir, &result, &issues, None, Lang::Es).unwrap();
     let report = std::fs::read_to_string(dir.join("report.html")).unwrap();
     let start = report.find("id=\"report-data\">").unwrap() + "id=\"report-data\">".len();
     let data = &report[start..start + report[start..].find("</script").unwrap()];

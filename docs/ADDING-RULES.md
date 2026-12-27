@@ -13,7 +13,8 @@ texts are in the file with the same name in `src/explanations/`.
    it means, why it matters and how to fix it, in English and in Spanish. If a
    language is missing, it does not compile.
 2. **The rule.** In `src/checks/<family>.rs`, a row in `FAMILY.rules`:
-   `rule("my-rule", Severity::Warning, &texts::MY_RULE)`.
+   `rule("my-rule", Severity::Warning, &texts::MY_RULE, ONLY_THE_PAGE)`. The last
+   one is what the rule looks at besides the page: see "What a rule needs".
 3. **Its logic**, in `check`, which ends in
    `issues.add("my-rule", &page.url, detail)`. `Site` has the crawl and what
    most rules ask for: `html_pages()`, `indexable_pages()`, `inlinks()`,
@@ -31,6 +32,24 @@ texts are in the file with the same name in `src/explanations/`.
    because of its settings or because it was cut, say when in `could_look`, in
    the same file. Then that it found nothing is not taken for good news.
 8. **Documentation.** `README.md` ("What it checks") and `CHANGELOG.md`.
+
+### What a rule needs
+
+Two crawls can look at a site in different ways. What a rule finds in only one of
+them is new, or solved, only if the other would have found it too. For that, each
+rule says what it looks at besides the page, or the file, that it tells about:
+
+| `Need` | The rule… | If the crawls differ in it |
+|---|---|---|
+| `Limit(FEW_WORDS)` | compares with that number | what it finds in only one is not compared |
+| `WholeSite` | looks at other pages: who links here, who has the same title… | it is not compared when one of the crawls was cut or left out part of the site |
+| `Sitemaps` | looks at what the sitemaps list | it is not compared if one of them could not read them |
+| `Rule(OTHER)` | leaves some problems to another rule, when that one runs | what the other rule tells is not solved |
+
+`&[Need::Limit(FEW_WORDS), Need::WholeSite]`, for example. `ONLY_THE_PAGE` is for the
+ones that say the same whatever the rest of the crawl is. There is no value by default:
+without it, it does not compile. When in doubt, `WholeSite`: it is better not to compare
+than to say that something was solved when it was not.
 
 ### When it is told once
 
@@ -62,8 +81,10 @@ pub(crate) const FEW_WORDS: Limit = Limit::new("words_min", 200, Unit::Number);
 
 Add it to `FAMILY.limits`, read it with `site.limits.get(&FEW_WORDS)` and write
 `{words_min}` where the texts say it. That is all it takes to work in
-`crawlroad.toml`, in `crawl.json` and in the report. Add it to the table of
-limits of `README.md`.
+`crawlroad.toml`, in `crawl.json` and in the report. Add `Need::Limit(FEW_WORDS)` to
+what its rules need, its name to `limit` in `src/report/changes/words.rs`, for when two
+crawls have different ones (a test asks for it), and a row to the table of limits of
+`README.md`.
 
 ## A new family
 
