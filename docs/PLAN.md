@@ -84,7 +84,8 @@ Status on 2026-12-27:
   `--sitemap-only`, `--header`, `[extract]` and `--save-sitemap`. Not tried on a
   real private site.
 - **Phase 3 is complete, and none of it is in a published version yet.**
-- **Next:** publishing 0.3, if Iván says so, and phase 4.
+- **In progress:** 4.1 and the mockup of 4.3. 0.3 is not published: Iván said on
+  2026-12-27 to wait.
 
 ## 3. The field
 
@@ -317,12 +318,23 @@ appears in the report.
 
 Goal: answer "what has changed?".
 
-- **4.1 Save.** A stable, versioned format for saved crawls. Storage in pure
-  Rust.
+- **4.1 Save.** A crawl that can be read again by a later version. The starting
+  point is `crawl.json`, which people already have: a number for its format, a
+  stable order in it and in the CSV files, and what is needed to know whether
+  two crawls can be compared (settings, limits, which rules ran, whether it was
+  cut). Another format, or storage in pure Rust, only if a large crawl shows
+  that `crawl.json` is not enough. The files that 0.1.0 wrote are read, or
+  refused with a clear message.
 - **4.2 Compare.** `crawlroad diff previous current`: new and solved problems,
   changes of status, title, canonical and indexability. `--baseline` so that
   the CI fails only on new problems.
-- **4.3 Design of the change report.**
+- **4.3 Design of the change report.** Of the same family as the crawl report,
+  not a new identity. A mockup with real data first; Iván chooses. It has to
+  tell what changed in the site from what changed in the way of looking at it
+  (other settings, a newer version with more rules, a crawl that was cut), and
+  "nothing has changed" is a result too.
+
+4.1 and 4.3 go in parallel. 4.2 needs 4.1, and shows its results as 4.3 says.
 
 Done when: two crawls of the same site a week apart give a change report that
 can be sent.
