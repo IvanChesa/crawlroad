@@ -98,7 +98,7 @@ Status on 2026-12-27:
   told. Not tried on two crawls a week apart of a site that did change, nor with
   Ctrl-C on Windows.
 - **Phase 4 is complete, and it is not in a published version yet.**
-- **Nothing in progress.** Next, when Iván says so: the design of phase 5.
+- **In progress:** the mockup of phase 5 (5.1), since 2026-12-27.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -375,7 +375,15 @@ Goal: use it without a terminal. `crawlroad ui` opens the application in the
 browser; everything is still a single executable.
 
 - **5.1 Design.** Identity and screens: new crawl, live progress, problems, URL
-  table, sheet of a URL, comparison, history.
+  table, sheet of a URL, comparison, history. A mockup that can be used, with
+  data of real crawls; Iván chooses.
+  - Of the same family as the two reports. They stay as they are: they are what is
+    sent to a client. The application is where one works, and it opens them.
+  - It has to be clear without knowing the command line, and to say what only an
+    application can: what is happening now, and what to do next.
+  - It proposes, for Iván to decide: where crawls are kept on the computer, how
+    they are named and deleted, and which options of a crawl are in sight.
+  - What the local server has to give to each screen is written down, for 5.2.
 - **5.2 Local server.** API and live progress. It only listens on the computer
   itself.
 - **5.3 Application.** Recommendation: Angular, because Iván knows it well and
