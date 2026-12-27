@@ -257,7 +257,7 @@ async fn meta_refreshes_are_followed() {
     let found: Vec<(&str, String, String)> = issues
         .iter()
         .filter(|issue| issue.code.starts_with("meta-refresh"))
-        .map(|issue| (issue.code, issue.url.clone(), issue.detail.clone()))
+        .map(|issue| (&*issue.code, issue.url.clone(), issue.detail.clone()))
         .collect();
     let url = |path: &str| site.url(path);
     let (ping, pong, own) = (url("/ping"), url("/pong"), url("/self"));
@@ -334,7 +334,7 @@ async fn copies_of_a_page_are_told_once() {
     let found: Vec<(&str, String)> = issues
         .iter()
         .filter(|issue| issue.severity == checks::Severity::Warning)
-        .map(|issue| (issue.code, issue.url.replace(&site.url(""), "")))
+        .map(|issue| (&*issue.code, issue.url.replace(&site.url(""), "")))
         .collect();
     let told = |code: &'static str, path: &str| (code, path.to_string());
     assert_eq!(
@@ -555,7 +555,7 @@ async fn hreflang_is_read_from_its_three_places() {
     let found: Vec<(&str, String, &str)> = issues
         .iter()
         .filter(|issue| issue.code.starts_with("hreflang-"))
-        .map(|issue| (issue.code, issue.url.clone(), issue.detail.as_str()))
+        .map(|issue| (&*issue.code, issue.url.clone(), issue.detail.as_str()))
         .collect();
     let (home, es) = (site.url("/"), site.url("/es"));
     let blog = format!("noindex; alternate of 1 page, e.g. {}", site.url("/blog"));
@@ -596,7 +596,7 @@ async fn versions_out_of_reach_are_not_judged() {
         let codes = ["hreflang-broken-target", "hreflang-missing-return"];
         issues
             .iter()
-            .filter(|issue| codes.contains(&issue.code))
+            .filter(|issue| codes.contains(&&*issue.code))
             .map(|issue| issue.url.clone())
             .collect()
     };
@@ -685,7 +685,7 @@ async fn structured_data_is_read_and_checked() {
     let found: Vec<(&str, &str, &str)> = issues
         .iter()
         .filter(|issue| issue.code.starts_with("structured-data-"))
-        .map(|issue| (issue.code, issue.url.as_str(), issue.detail.as_str()))
+        .map(|issue| (&*issue.code, issue.url.as_str(), issue.detail.as_str()))
         .collect();
     let trail = |other: &str| {
         format!("BreadcrumbList without itemListElement.item (also on 1 other page, e.g. {other})")

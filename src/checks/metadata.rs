@@ -1,11 +1,12 @@
 //! What a page says about itself: title, description, language, viewport.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Family, Issues, Severity, Site, duplicates, rule};
 use crate::detail::{Detail, Part, Tag, cantidad};
 use crate::explanations::{Lang, metadata as texts};
 use crate::limits::{Limit, Unit};
+use crate::saved::present;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
@@ -63,12 +64,13 @@ pub(crate) const TITLE_MAX: Limit = Limit::new("title_max", 60, Unit::Number);
 pub(crate) const DESCRIPTION_MIN: Limit = Limit::new("description_min", 70, Unit::Number);
 pub(crate) const DESCRIPTION_MAX: Limit = Limit::new("description_max", 160, Unit::Number);
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     /// A text that is too long or too short.
     Length {
         characters: usize,
+        #[serde(deserialize_with = "present")]
         text: Option<String>,
     },
 }

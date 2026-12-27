@@ -14,6 +14,7 @@
 //! selector. So each field has [`TIME_MAX`] for each page, and the first time it
 //! is not enough it is not looked for any more.
 
+use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -22,6 +23,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use regex::{Regex, RegexBuilder};
 use scraper::error::SelectorErrorKind;
 use scraper::{Html, Selector};
+use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 use serde::ser::{Serialize, Serializer};
 
 /// For one field on one page. The usual is a few milliseconds.
@@ -38,7 +40,7 @@ pub const VALUE_CHARS_MAX: usize = 5000;
 const REGEX_BYTES_MAX: usize = 2 * 1024 * 1024;
 
 /// A field, as it is written in the settings file.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Spec {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -284,6 +286,31 @@ impl Extracted {
 impl Serialize for Extracted {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.collect_map(self.0.iter().map(|(name, values)| (name, values)))
+    }
+}
+
+/// The fields keep the order in which they are written.
+impl<'de> Deserialize<'de> for Extracted {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Fields;
+
+        impl<'de> Visitor<'de> for Fields {
+            type Value = Extracted;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("the fields that were extracted")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Extracted, A::Error> {
+                let mut fields = Vec::new();
+                while let Some(field) = map.next_entry()? {
+                    fields.push(field);
+                }
+                Ok(Extracted(fields))
+            }
+        }
+
+        d.deserialize_map(Fields)
     }
 }
 

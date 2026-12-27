@@ -4,8 +4,10 @@
 #![allow(dead_code)]
 
 use std::collections::HashMap;
+use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -59,6 +61,24 @@ impl Site {
 /// Serve `routes` (built from the listening address) on a free local port.
 /// Unknown paths answer 404.
 pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Reply>) -> Site {
+    serve_after(|| Duration::ZERO, routes).await
+}
+
+/// The same, but each answer takes a while, up to `most` milliseconds, that is
+/// different every time: they arrive in any order.
+pub async fn serve_unevenly(
+    most: u64,
+    routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Reply>,
+) -> Site {
+    // Each one of these has its own random keys.
+    let any = move || Duration::from_millis(RandomState::new().hash_one(0) % (most + 1));
+    serve_after(any, routes).await
+}
+
+async fn serve_after(
+    wait: impl Fn() -> Duration + Send + 'static,
+    routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Reply>,
+) -> Site {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let routes = Arc::new(routes(addr));
@@ -75,6 +95,7 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
             let log = log.clone();
             let auth_log = auth_log.clone();
             let heads_log = heads_log.clone();
+            let wait = wait();
             tokio::spawn(async move {
                 let mut request = Vec::new();
                 let mut chunk = [0u8; 2048];
@@ -103,6 +124,7 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
                             .then(|| value.trim().to_string())
                     }));
 
+                tokio::time::sleep(wait).await;
                 let response = match routes.get(path.as_str()) {
                     Some(Reply::Body(content_type, body)) => format!(
                         "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",

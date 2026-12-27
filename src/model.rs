@@ -3,14 +3,16 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::config::Settings;
 use crate::extract::Extracted;
 use crate::json_ld::{InvalidBlock, Items};
 use crate::main_text::MainText;
+use crate::saved::present;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LinkKind {
     /// `<a href>`
@@ -43,7 +45,7 @@ pub struct Link {
 /// A link between two URLs of the crawl. When a page links several times to
 /// the same URL, it is the first of those links, and the last two fields have
 /// what the others add.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Edge {
     pub from: String,
     pub to: String,
@@ -55,11 +57,11 @@ pub struct Edge {
     /// What else the page calls this URL: the `alt`, `aria-label` or `title`
     /// of the link, and the texts of its other links to the same URL. Only
     /// the ones that say something, once each, up to [`OTHER_TEXTS_MAX`].
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_texts: Vec<String>,
     /// This link is `nofollow`, but the page has another one to the same URL
     /// that is not.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub also_followed: bool,
 }
 
@@ -97,7 +99,7 @@ pub(crate) fn add_name(others: &mut Vec<String>, text: &str, name: String) {
 }
 
 /// An address of the same page for another language or region.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Hreflang {
     /// The code as it was written.
     pub lang: String,
@@ -105,7 +107,7 @@ pub struct Hreflang {
 }
 
 /// A file that a page needs to be seen, other than its images.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LoadKind {
     Stylesheet,
@@ -132,7 +134,7 @@ pub struct Load {
 }
 
 /// Who loads a style sheet, a script or a font.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loaded {
     pub kind: LoadKind,
     /// The pages that load it, by themselves or through a style sheet.
@@ -156,7 +158,7 @@ pub enum HreflangSource {
 }
 
 /// `<meta http-equiv="refresh">`: what a page does by itself after a while.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MetaRefresh {
     /// How long it waits.
     pub seconds: u32,
@@ -165,19 +167,24 @@ pub struct MetaRefresh {
 }
 
 /// Everything read from the HTML of one page.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HtmlData {
+    #[serde(deserialize_with = "present")]
     pub title: Option<String>,
     pub title_count: usize,
+    #[serde(deserialize_with = "present")]
     pub description: Option<String>,
     pub description_count: usize,
+    #[serde(deserialize_with = "present")]
     pub meta_robots: Option<String>,
+    #[serde(deserialize_with = "present")]
     pub canonical: Option<String>,
     pub canonical_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta_refresh: Option<MetaRefresh>,
     pub h1: Vec<String>,
     pub h2_count: usize,
+    #[serde(deserialize_with = "present")]
     pub lang: Option<String>,
     pub has_viewport: bool,
     /// The ones in the HTML. See [`Page::hreflang`] for all of them.
@@ -187,13 +194,13 @@ pub struct HtmlData {
     pub images_missing_alt: usize,
     pub json_ld_count: usize,
     /// The types in the JSON-LD, without repeating them.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub json_ld_types: Vec<String>,
     /// The JSON-LD blocks that cannot be read, up to 20.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub json_ld_invalid: Vec<InvalidBlock>,
     /// The ones that are too large or too deep to be checked.
-    #[serde(skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub json_ld_unchecked: usize,
     /// What the rules look at.
     #[serde(skip)]
@@ -226,38 +233,46 @@ fn is_zero(value: &usize) -> bool {
 }
 
 /// One URL the crawler knows about.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Page {
     pub url: String,
     pub internal: bool,
     /// Clicks from the start URL. `None` when the URL was only found in a
     /// sitemap or in an hreflang annotation (nothing links to it), and always
     /// when the crawl does not follow links.
+    #[serde(deserialize_with = "present")]
     pub depth: Option<u32>,
+    #[serde(deserialize_with = "present")]
     pub status: Option<u16>,
     /// Why the request failed, when it did.
+    #[serde(deserialize_with = "present")]
     pub error: Option<String>,
+    #[serde(deserialize_with = "present")]
     pub content_type: Option<String>,
+    #[serde(deserialize_with = "present")]
     pub redirect_to: Option<String>,
     /// Time until the response headers arrived.
+    #[serde(deserialize_with = "present")]
     pub response_ms: Option<u64>,
+    #[serde(deserialize_with = "present")]
     pub size_bytes: Option<u64>,
     /// Not requested because robots.txt forbids it.
     pub blocked_by_robots: bool,
     pub in_sitemap: bool,
+    #[serde(deserialize_with = "present")]
     pub x_robots_tag: Option<String>,
     /// How much the links of the site point to this page; the average is 1.
     /// Only for the pages that were read, and when links are followed. See
     /// [`crate::link_graph`].
     pub link_score: Option<f64>,
     /// hreflang annotations in the `Link` header.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hreflang_header: Vec<Hreflang>,
     /// hreflang annotations in the entry of this URL in the sitemaps.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hreflang_sitemap: Vec<Hreflang>,
     /// Canonicals in the `Link` header. See [`Page::canonical`].
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub canonical_header: Vec<String>,
     /// `Content-Encoding`: how the answer was compressed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -276,8 +291,9 @@ pub struct Page {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loaded: Option<Loaded>,
     /// The fields of the settings file, for a page that was read.
-    #[serde(skip_serializing_if = "Extracted::is_empty")]
+    #[serde(default, skip_serializing_if = "Extracted::is_empty")]
     pub extracted: Extracted,
+    #[serde(deserialize_with = "present")]
     pub html: Option<HtmlData>,
 }
 
@@ -409,27 +425,31 @@ fn has_directive(directives: &str, wanted: &str) -> bool {
         .any(|d| d.eq_ignore_ascii_case(wanted) || d.eq_ignore_ascii_case("none"))
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SitemapFile {
     pub url: String,
+    #[serde(deserialize_with = "present")]
     pub status: Option<u16>,
     pub is_index: bool,
     /// Entries listed in this file.
     pub entries: usize,
+    #[serde(deserialize_with = "present")]
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RobotsInfo {
     pub url: String,
     /// HTTP status of robots.txt; `None` when it was not requested or the
     /// request failed.
+    #[serde(deserialize_with = "present")]
     pub status: Option<u16>,
+    #[serde(deserialize_with = "present")]
     pub crawl_delay_secs: Option<f32>,
 }
 
 /// The full record of a crawl.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CrawlResult {
     pub seed: String,
     /// When the crawl started, in the time zone of the computer that ran it:
@@ -444,6 +464,7 @@ pub struct CrawlResult {
     pub config: Option<String>,
     pub pages: Vec<Page>,
     pub edges: Vec<Edge>,
+    #[serde(deserialize_with = "present")]
     pub robots: Option<RobotsInfo>,
     pub sitemaps: Vec<SitemapFile>,
     /// Distinct in-scope URLs listed across all sitemaps.
@@ -454,9 +475,9 @@ pub struct CrawlResult {
     pub missing_page: Option<Page>,
     /// The `Strict-Transport-Security` header of each host that sends it over
     /// HTTPS.
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub hsts: BTreeMap<String, String>,
-    #[serde(serialize_with = "as_secs")]
+    #[serde(serialize_with = "as_secs", deserialize_with = "from_secs")]
     pub duration: Duration,
     /// `max_pages` was reached before the site was fully crawled.
     pub truncated: bool,
@@ -466,6 +487,11 @@ pub struct CrawlResult {
 
 fn as_secs<S: serde::Serializer>(d: &Duration, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_f64((d.as_secs_f64() * 100.0).round() / 100.0)
+}
+
+fn from_secs<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
+    // It can be a number that is not a time, such as -1.
+    Duration::try_from_secs_f64(f64::deserialize(d)?).map_err(D::Error::custom)
 }
 
 #[cfg(test)]

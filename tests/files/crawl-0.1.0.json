@@ -1,0 +1,2153 @@
+{
+  "tool": "crawlroad",
+  "version": "0.1.0",
+  "summary": {
+    "urls": 35,
+    "internal_urls": 35,
+    "html_pages": 17,
+    "indexable_pages": 16,
+    "redirects": 12,
+    "client_errors": 5,
+    "server_errors": 0,
+    "failed_requests": 0,
+    "blocked_by_robots": 0,
+    "external_urls_checked": 0,
+    "errors": 10,
+    "warnings": 57,
+    "notices": 34
+  },
+  "issues": [
+    {
+      "severity": "error",
+      "code": "broken-page",
+      "url": "http://localhost:4313/deep/9",
+      "detail": "404",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": null
+      }
+    },
+    {
+      "severity": "error",
+      "code": "broken-page",
+      "url": "http://localhost:4313/gone/0",
+      "detail": "404; linked from 1 page, e.g. http://localhost:4313/p/0",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/p/0"
+        }
+      }
+    },
+    {
+      "severity": "error",
+      "code": "broken-page",
+      "url": "http://localhost:4313/gone/1",
+      "detail": "404; linked from 1 page, e.g. http://localhost:4313/p/1",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/p/1"
+        }
+      }
+    },
+    {
+      "severity": "error",
+      "code": "broken-page",
+      "url": "http://localhost:4313/gone/2",
+      "detail": "404; linked from 1 page, e.g. http://localhost:4313/p/2",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/p/2"
+        }
+      }
+    },
+    {
+      "severity": "error",
+      "code": "broken-page",
+      "url": "http://localhost:4313/p/3",
+      "detail": "404",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": null
+      }
+    },
+    {
+      "severity": "error",
+      "code": "redirect-loop",
+      "url": "http://localhost:4313/loop/in",
+      "detail": "http://localhost:4313/loop/in -> http://localhost:4313/loop/1 -> http://localhost:4313/loop/2 -> http://localhost:4313/loop/3 -> http://localhost:4313/loop/1",
+      "data": {
+        "redirect_path": [
+          "http://localhost:4313/loop/in",
+          "http://localhost:4313/loop/1",
+          "http://localhost:4313/loop/2",
+          "http://localhost:4313/loop/3",
+          "http://localhost:4313/loop/1"
+        ]
+      }
+    },
+    {
+      "severity": "error",
+      "code": "redirect-loop",
+      "url": "http://localhost:4313/loop/in2",
+      "detail": "http://localhost:4313/loop/in2 -> http://localhost:4313/loop/2 -> http://localhost:4313/loop/3 -> http://localhost:4313/loop/1 -> http://localhost:4313/loop/2",
+      "data": {
+        "redirect_path": [
+          "http://localhost:4313/loop/in2",
+          "http://localhost:4313/loop/2",
+          "http://localhost:4313/loop/3",
+          "http://localhost:4313/loop/1",
+          "http://localhost:4313/loop/2"
+        ]
+      }
+    },
+    {
+      "severity": "error",
+      "code": "sitemap-non-200",
+      "url": "http://localhost:4313/deep/9",
+      "detail": "404",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": null
+      }
+    },
+    {
+      "severity": "error",
+      "code": "sitemap-non-200",
+      "url": "http://localhost:4313/gone/1",
+      "detail": "404",
+      "data": {
+        "status": 404,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": null,
+        "linked_from": null
+      }
+    },
+    {
+      "severity": "error",
+      "code": "sitemap-non-200",
+      "url": "http://localhost:4313/old",
+      "detail": "301 to http://localhost:4313/p/3",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/p/3",
+        "linked_from": null
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "redirect-chain",
+      "url": "http://localhost:4313/r/a0",
+      "detail": "2 hops: http://localhost:4313/r/a0 -> http://localhost:4313/r/b0 -> http://localhost:4313/p/2",
+      "data": {
+        "hops": 2,
+        "redirect_path": [
+          "http://localhost:4313/r/a0",
+          "http://localhost:4313/r/b0",
+          "http://localhost:4313/p/2"
+        ]
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "redirect-chain",
+      "url": "http://localhost:4313/r/a1",
+      "detail": "2 hops: http://localhost:4313/r/a1 -> http://localhost:4313/r/b1 -> http://localhost:4313/p/2",
+      "data": {
+        "hops": 2,
+        "redirect_path": [
+          "http://localhost:4313/r/a1",
+          "http://localhost:4313/r/b1",
+          "http://localhost:4313/p/2"
+        ]
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "redirect-chain",
+      "url": "http://localhost:4313/r/a2",
+      "detail": "2 hops: http://localhost:4313/r/a2 -> http://localhost:4313/r/b2 -> http://localhost:4313/p/2",
+      "data": {
+        "hops": 2,
+        "redirect_path": [
+          "http://localhost:4313/r/a2",
+          "http://localhost:4313/r/b2",
+          "http://localhost:4313/p/2"
+        ]
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "internal-redirect-link",
+      "url": "http://localhost:4313/loop/in",
+      "detail": "301 to http://localhost:4313/loop/1; linked from 1 page, e.g. http://localhost:4313/deep2/2",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/loop/1",
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/deep2/2"
+        }
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "internal-redirect-link",
+      "url": "http://localhost:4313/loop/in2",
+      "detail": "301 to http://localhost:4313/loop/2; linked from 1 page, e.g. http://localhost:4313/deep2/2",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/loop/2",
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/deep2/2"
+        }
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "internal-redirect-link",
+      "url": "http://localhost:4313/old",
+      "detail": "301 to http://localhost:4313/p/3; linked from 3 pages, e.g. http://localhost:4313/deep2/0",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/p/3",
+        "linked_from": {
+          "pages": 3,
+          "example": "http://localhost:4313/deep2/0"
+        }
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "internal-redirect-link",
+      "url": "http://localhost:4313/r/a0",
+      "detail": "301 to http://localhost:4313/r/b0; linked from 1 page, e.g. http://localhost:4313/deep/0?utm_source=x0",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/r/b0",
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/deep/0?utm_source=x0"
+        }
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "internal-redirect-link",
+      "url": "http://localhost:4313/r/a1",
+      "detail": "301 to http://localhost:4313/r/b1; linked from 1 page, e.g. http://localhost:4313/deep/1?utm_source=x1",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/r/b1",
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/deep/1?utm_source=x1"
+        }
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "internal-redirect-link",
+      "url": "http://localhost:4313/r/a2",
+      "detail": "301 to http://localhost:4313/r/b2; linked from 1 page, e.g. http://localhost:4313/deep/2?utm_source=x2",
+      "data": {
+        "status": 301,
+        "error": null,
+        "blocked_by_robots": false,
+        "redirect_to": "http://localhost:4313/r/b2",
+        "linked_from": {
+          "pages": 1,
+          "example": "http://localhost:4313/deep/2?utm_source=x2"
+        }
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-title",
+      "url": "http://localhost:4313/shop/0",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/0/",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/0/"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-title",
+      "url": "http://localhost:4313/shop/0/",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/0",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/0"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-title",
+      "url": "http://localhost:4313/shop/1",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/1/",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/1/"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-title",
+      "url": "http://localhost:4313/shop/1/",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/1",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/1"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-title",
+      "url": "http://localhost:4313/shop/2",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/2/",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/2/"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-title",
+      "url": "http://localhost:4313/shop/2/",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/2",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/2"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-content",
+      "url": "http://localhost:4313/shop/0",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/0/",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/0/"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-content",
+      "url": "http://localhost:4313/shop/0/",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/0",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/0"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-content",
+      "url": "http://localhost:4313/shop/1",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/1/",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/1/"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-content",
+      "url": "http://localhost:4313/shop/1/",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/1",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/1"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-content",
+      "url": "http://localhost:4313/shop/2",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/2/",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/2/"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "duplicate-content",
+      "url": "http://localhost:4313/shop/2/",
+      "detail": "shared with 1 other page, e.g. http://localhost:4313/shop/2",
+      "data": {
+        "other_pages": 1,
+        "example": "http://localhost:4313/shop/2"
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/deep/0?utm_source=x0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/deep/1?utm_source=x1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/deep/2?utm_source=x2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/deep2/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/deep2/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/deep2/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/orphan",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/p/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/p/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/p/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/shop/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/shop/0/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/shop/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/shop/1/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/shop/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-description",
+      "url": "http://localhost:4313/shop/2/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "orphan-page",
+      "url": "http://localhost:4313/orphan",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "image-missing-alt",
+      "url": "http://localhost:4313/",
+      "detail": "1 of 1 image",
+      "data": {
+        "images_missing_alt": 1,
+        "image_count": 1
+      }
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/deep/0?utm_source=x0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/deep/1?utm_source=x1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/deep/2?utm_source=x2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/deep2/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/deep2/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/deep2/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/orphan",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/p/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/p/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/p/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/shop/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/shop/0/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/shop/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/shop/1/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/shop/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "warning",
+      "code": "missing-viewport",
+      "url": "http://localhost:4313/shop/2/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "title-too-short",
+      "url": "http://localhost:4313/deep/0?utm_source=x0",
+      "detail": "11 characters: Deep page 0",
+      "data": {
+        "characters": 11,
+        "text": "Deep page 0"
+      }
+    },
+    {
+      "severity": "notice",
+      "code": "title-too-short",
+      "url": "http://localhost:4313/deep/1?utm_source=x1",
+      "detail": "11 characters: Deep page 1",
+      "data": {
+        "characters": 11,
+        "text": "Deep page 1"
+      }
+    },
+    {
+      "severity": "notice",
+      "code": "title-too-short",
+      "url": "http://localhost:4313/deep/2?utm_source=x2",
+      "detail": "11 characters: Deep page 2",
+      "data": {
+        "characters": 11,
+        "text": "Deep page 2"
+      }
+    },
+    {
+      "severity": "notice",
+      "code": "title-too-short",
+      "url": "http://localhost:4313/deep2/0",
+      "detail": "13 characters: Deeper page 0",
+      "data": {
+        "characters": 13,
+        "text": "Deeper page 0"
+      }
+    },
+    {
+      "severity": "notice",
+      "code": "title-too-short",
+      "url": "http://localhost:4313/deep2/1",
+      "detail": "13 characters: Deeper page 1",
+      "data": {
+        "characters": 13,
+        "text": "Deeper page 1"
+      }
+    },
+    {
+      "severity": "notice",
+      "code": "title-too-short",
+      "url": "http://localhost:4313/deep2/2",
+      "detail": "13 characters: Deeper page 2",
+      "data": {
+        "characters": 13,
+        "text": "Deeper page 2"
+      }
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/deep/0?utm_source=x0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/deep/1?utm_source=x1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/deep/2?utm_source=x2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/deep2/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/deep2/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/deep2/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/orphan",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/p/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/shop/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/shop/0/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/shop/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/shop/1/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/shop/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "missing-canonical",
+      "url": "http://localhost:4313/shop/2/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "noindex",
+      "url": "http://localhost:4313/deep/0?utm_source=x0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/deep/1?utm_source=x1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/deep/2?utm_source=x2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/deep2/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/deep2/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/deep2/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/p/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/shop/0",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/shop/0/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/shop/1",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/shop/1/",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/shop/2",
+      "detail": "",
+      "data": null
+    },
+    {
+      "severity": "notice",
+      "code": "not-in-sitemap",
+      "url": "http://localhost:4313/shop/2/",
+      "detail": "",
+      "data": null
+    }
+  ],
+  "crawl": {
+    "seed": "http://localhost:4313/",
+    "started": "2026-12-27T17:28:52+01:00",
+    "settings": {
+      "concurrency": 8,
+      "delay_ms": 0,
+      "max_pages": 10000,
+      "max_depth": null,
+      "timeout_secs": 20,
+      "user_agent": "crawlroad/0.1.0 (+https://github.com/IvanChesa/crawlroad)",
+      "respect_robots": true,
+      "use_sitemaps": true,
+      "check_external": false,
+      "include_subdomains": false,
+      "include": [],
+      "exclude": [],
+      "credentials": false
+    },
+    "command": "crawlroad http://localhost:4313/ --concurrency 8 --output report",
+    "pages": [
+      {
+        "url": "http://localhost:4313/",
+        "internal": true,
+        "depth": 0,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 325,
+        "size_bytes": 441,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Home of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Home of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [
+            {
+              "lang": "es",
+              "href": "http://localhost:4313/p/1"
+            }
+          ],
+          "word_count": 11,
+          "image_count": 1,
+          "images_missing_alt": 1,
+          "json_ld_count": 1,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "ef9683cc17ad4f65",
+          "internal_links": 3,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/p/0",
+        "internal": true,
+        "depth": 1,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 14,
+        "size_bytes": 1512,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "The same title on several pages",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "The same title on several pages"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 191,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "844350b8fb177167",
+          "internal_links": 5,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/p/1",
+        "internal": true,
+        "depth": 1,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 30,
+        "size_bytes": 1571,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Page number 1 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": "http://localhost:4313/p/1",
+          "canonical_count": 1,
+          "h1": [
+            "Page number 1 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 192,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "6ac3c2815201fcf4",
+          "internal_links": 5,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/p/2",
+        "internal": true,
+        "depth": 1,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 45,
+        "size_bytes": 1571,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Page number 2 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": "http://localhost:4313/p/2",
+          "canonical_count": 1,
+          "h1": [
+            "Page number 2 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 192,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "354c2221709a4698",
+          "internal_links": 5,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/i.png",
+        "internal": true,
+        "depth": 1,
+        "status": 200,
+        "error": null,
+        "content_type": "image/png",
+        "redirect_to": null,
+        "response_ms": 61,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/deep/0?utm_source=x0",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 61,
+        "size_bytes": 1238,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Deep page 0",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": "noindex",
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Deep page 0"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 185,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "bfd186ec76cd2e22",
+          "internal_links": 2,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/gone/0",
+        "internal": true,
+        "depth": 2,
+        "status": 404,
+        "error": null,
+        "content_type": "text/html",
+        "redirect_to": null,
+        "response_ms": 76,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/shop/0/",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 91,
+        "size_bytes": 1175,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Shop 0 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Shop 0 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "15a2d2b15191a14f",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/shop/0",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 107,
+        "size_bytes": 1175,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Shop 0 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Shop 0 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "15a2d2b15191a14f",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/deep/1?utm_source=x1",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 107,
+        "size_bytes": 1200,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Deep page 1",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Deep page 1"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 185,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "a032486d5ed5c4fa",
+          "internal_links": 2,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/gone/1",
+        "internal": true,
+        "depth": 2,
+        "status": 404,
+        "error": null,
+        "content_type": "text/html",
+        "redirect_to": null,
+        "response_ms": 123,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/shop/1/",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 123,
+        "size_bytes": 1175,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Shop 1 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Shop 1 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "e04625a7ad1699e2",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/shop/1",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 124,
+        "size_bytes": 1175,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Shop 1 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Shop 1 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "e04625a7ad1699e2",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/deep/2?utm_source=x2",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 125,
+        "size_bytes": 1200,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Deep page 2",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Deep page 2"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 185,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "4688871e5a264cf3",
+          "internal_links": 2,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/gone/2",
+        "internal": true,
+        "depth": 2,
+        "status": 404,
+        "error": null,
+        "content_type": "text/html",
+        "redirect_to": null,
+        "response_ms": 126,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/shop/2/",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 125,
+        "size_bytes": 1175,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Shop 2 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Shop 2 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "1f1b447ab5713fb8",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/shop/2",
+        "internal": true,
+        "depth": 2,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 124,
+        "size_bytes": 1175,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Shop 2 of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Shop 2 of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "1f1b447ab5713fb8",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/deep2/0",
+        "internal": true,
+        "depth": 3,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 127,
+        "size_bytes": 1225,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Deeper page 0",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Deeper page 0"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 184,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "924e8b089467ab82",
+          "internal_links": 1,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/r/a0",
+        "internal": true,
+        "depth": 3,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/r/b0",
+        "response_ms": 114,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/deep2/1",
+        "internal": true,
+        "depth": 3,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 111,
+        "size_bytes": 1225,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Deeper page 1",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Deeper page 1"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 184,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "82ab25662b3fbc89",
+          "internal_links": 1,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/r/a1",
+        "internal": true,
+        "depth": 3,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/r/b1",
+        "response_ms": 110,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/deep2/2",
+        "internal": true,
+        "depth": 3,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 111,
+        "size_bytes": 1274,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Deeper page 2",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Deeper page 2"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "101596953d5b3637",
+          "internal_links": 3,
+          "external_links": 0
+        }
+      },
+      {
+        "url": "http://localhost:4313/r/b1",
+        "internal": true,
+        "depth": 3,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/p/2",
+        "response_ms": 30,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/old",
+        "internal": true,
+        "depth": 4,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/p/3",
+        "response_ms": 59,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/r/b0",
+        "internal": true,
+        "depth": 3,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/p/2",
+        "response_ms": 59,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/r/a2",
+        "internal": true,
+        "depth": 3,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/r/b2",
+        "response_ms": 110,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/loop/in",
+        "internal": true,
+        "depth": 4,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/loop/1",
+        "response_ms": 15,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/p/3",
+        "internal": true,
+        "depth": 4,
+        "status": 404,
+        "error": null,
+        "content_type": "text/html",
+        "redirect_to": null,
+        "response_ms": 2,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/r/b2",
+        "internal": true,
+        "depth": 3,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/p/2",
+        "response_ms": 3,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/loop/in2",
+        "internal": true,
+        "depth": 4,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/loop/2",
+        "response_ms": 16,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/loop/1",
+        "internal": true,
+        "depth": 4,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/loop/2",
+        "response_ms": 10,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/loop/2",
+        "internal": true,
+        "depth": 4,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/loop/3",
+        "response_ms": 10,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/loop/3",
+        "internal": true,
+        "depth": 4,
+        "status": 301,
+        "error": null,
+        "content_type": null,
+        "redirect_to": "http://localhost:4313/loop/1",
+        "response_ms": 15,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": false,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/deep/9",
+        "internal": true,
+        "depth": null,
+        "status": 404,
+        "error": null,
+        "content_type": "text/html",
+        "redirect_to": null,
+        "response_ms": 15,
+        "size_bytes": null,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": null
+      },
+      {
+        "url": "http://localhost:4313/orphan",
+        "internal": true,
+        "depth": null,
+        "status": 200,
+        "error": null,
+        "content_type": "text/html; charset=utf-8",
+        "redirect_to": null,
+        "response_ms": 15,
+        "size_bytes": 1005,
+        "blocked_by_robots": false,
+        "in_sitemap": true,
+        "x_robots_tag": null,
+        "html": {
+          "title": "Orphan page of the planted site",
+          "title_count": 1,
+          "description": null,
+          "description_count": 0,
+          "meta_robots": null,
+          "canonical": null,
+          "canonical_count": 0,
+          "h1": [
+            "Orphan page of the planted site"
+          ],
+          "h2_count": 0,
+          "lang": "en",
+          "has_viewport": false,
+          "hreflang": [],
+          "word_count": 186,
+          "image_count": 0,
+          "images_missing_alt": 0,
+          "json_ld_count": 0,
+          "has_open_graph": false,
+          "mixed_content": 0,
+          "content_hash": "a29490cf64583f34",
+          "internal_links": 0,
+          "external_links": 0
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "http://localhost:4313/",
+        "to": "http://localhost:4313/p/0",
+        "kind": "anchor",
+        "text": "Page 0",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/",
+        "to": "http://localhost:4313/p/1",
+        "kind": "anchor",
+        "text": "Page 1",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/",
+        "to": "http://localhost:4313/p/2",
+        "kind": "anchor",
+        "text": "Page 2",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/",
+        "to": "http://localhost:4313/i.png",
+        "kind": "image",
+        "text": "",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/0",
+        "to": "http://localhost:4313/p/1",
+        "kind": "anchor",
+        "text": "next",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/0",
+        "to": "http://localhost:4313/deep/0?utm_source=x0",
+        "kind": "anchor",
+        "text": "deep",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/0",
+        "to": "http://localhost:4313/gone/0",
+        "kind": "anchor",
+        "text": "gone",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/0",
+        "to": "http://localhost:4313/shop/0/",
+        "kind": "anchor",
+        "text": "s",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/0",
+        "to": "http://localhost:4313/shop/0",
+        "kind": "anchor",
+        "text": "t",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/1",
+        "to": "http://localhost:4313/p/2",
+        "kind": "anchor",
+        "text": "next",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/1",
+        "to": "http://localhost:4313/deep/1?utm_source=x1",
+        "kind": "anchor",
+        "text": "deep",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/1",
+        "to": "http://localhost:4313/gone/1",
+        "kind": "anchor",
+        "text": "gone",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/1",
+        "to": "http://localhost:4313/shop/1/",
+        "kind": "anchor",
+        "text": "s",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/1",
+        "to": "http://localhost:4313/shop/1",
+        "kind": "anchor",
+        "text": "t",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/2",
+        "to": "http://localhost:4313/p/0",
+        "kind": "anchor",
+        "text": "next",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/2",
+        "to": "http://localhost:4313/deep/2?utm_source=x2",
+        "kind": "anchor",
+        "text": "deep",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/2",
+        "to": "http://localhost:4313/gone/2",
+        "kind": "anchor",
+        "text": "gone",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/2",
+        "to": "http://localhost:4313/shop/2/",
+        "kind": "anchor",
+        "text": "s",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/p/2",
+        "to": "http://localhost:4313/shop/2",
+        "kind": "anchor",
+        "text": "t",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep/0?utm_source=x0",
+        "to": "http://localhost:4313/deep2/0",
+        "kind": "anchor",
+        "text": "more",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep/0?utm_source=x0",
+        "to": "http://localhost:4313/r/a0",
+        "kind": "anchor",
+        "text": "r",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep/1?utm_source=x1",
+        "to": "http://localhost:4313/deep2/1",
+        "kind": "anchor",
+        "text": "more",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep/1?utm_source=x1",
+        "to": "http://localhost:4313/r/a1",
+        "kind": "anchor",
+        "text": "r",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep/2?utm_source=x2",
+        "to": "http://localhost:4313/deep2/2",
+        "kind": "anchor",
+        "text": "more",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep/2?utm_source=x2",
+        "to": "http://localhost:4313/r/a2",
+        "kind": "anchor",
+        "text": "r",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep2/0",
+        "to": "http://localhost:4313/old",
+        "kind": "anchor",
+        "text": "o",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep2/1",
+        "to": "http://localhost:4313/old",
+        "kind": "anchor",
+        "text": "o",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep2/2",
+        "to": "http://localhost:4313/loop/in",
+        "kind": "anchor",
+        "text": "l",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep2/2",
+        "to": "http://localhost:4313/loop/in2",
+        "kind": "anchor",
+        "text": "l",
+        "nofollow": false,
+        "internal": true
+      },
+      {
+        "from": "http://localhost:4313/deep2/2",
+        "to": "http://localhost:4313/old",
+        "kind": "anchor",
+        "text": "o",
+        "nofollow": false,
+        "internal": true
+      }
+    ],
+    "robots": {
+      "url": "http://localhost:4313/robots.txt",
+      "status": 200,
+      "crawl_delay_secs": null
+    },
+    "sitemaps": [
+      {
+        "url": "http://localhost:4313/sitemap.xml",
+        "status": 200,
+        "is_index": false,
+        "entries": 7,
+        "error": null
+      }
+    ],
+    "sitemap_urls": 7,
+    "duration": 1.05,
+    "truncated": false,
+    "interrupted": false
+  }
+}

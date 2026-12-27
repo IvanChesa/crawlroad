@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Detail, LinkedFrom, Part, cantidad, plural};
@@ -16,6 +16,7 @@ use crate::limits::{Limit, Unit};
 use crate::link_graph::LinkGraph;
 use crate::main_text::plain;
 use crate::model::{HtmlData, LinkKind, Page};
+use crate::saved::present;
 use crate::urls::split_page_number;
 
 pub(super) const FAMILY: Family = Family {
@@ -81,7 +82,7 @@ const GENERIC: &[&str] = &[
     "ver mas detalles", "ver mas informacion", "ver pagina", "visitar pagina", "visitar web", "web",
 ];
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     Deep {
@@ -91,6 +92,7 @@ pub enum Finding {
     BadText {
         /// The text of those links; the most frequent one, if there are
         /// several. `None` when they have none.
+        #[serde(deserialize_with = "present")]
         text: Option<String>,
         linked_from: LinkedFrom,
     },
@@ -718,7 +720,7 @@ mod tests {
         );
         // It is said once, by the rule that knows more.
         assert_eq!(codes(&issues, second), ["paginated-canonical"]);
-        crawl.settings.disabled_rules = vec!["paginated-canonical"];
+        crawl.settings.disabled_rules = vec!["paginated-canonical".into()];
         assert_eq!(codes(&analyze(&crawl), second), ["canonicalised"]);
     }
 }

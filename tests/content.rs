@@ -32,7 +32,7 @@ fn page<'a>(result: &'a CrawlResult, url: &str) -> &'a Page {
 
 fn codes<'a>(issues: &'a [Issue], url: &str) -> Vec<&'a str> {
     let of_url = issues.iter().filter(|issue| issue.url == url);
-    of_url.map(|issue| issue.code).collect()
+    of_url.map(|issue| &*issue.code).collect()
 }
 
 /// `n` words that no other text has.
@@ -208,7 +208,7 @@ async fn pages_are_compared_by_their_own_text() {
     let (_, issues) = run(&site, |_| {}).await;
     let found: Vec<_> = issues
         .iter()
-        .filter(|issue| ["near-duplicate-content", "thin-content"].contains(&issue.code))
+        .filter(|issue| ["near-duplicate-content", "thin-content"].contains(&&*issue.code))
         .map(|issue| (issue.url.clone(), issue.detail.clone()))
         .collect();
     let (vic, reus) = (site.url("/vic"), site.url("/reus"));

@@ -38,8 +38,8 @@ const MAX_ROUNDS: usize = 200;
 const MAX_HOPS: usize = 20;
 
 pub struct LinkGraph<'a> {
-    /// The pages, by address: the order they were crawled in changes from one
-    /// crawl to the next, and nothing here can depend on it.
+    /// The pages, by address: the order they were crawled in changes when the site
+    /// does, and nothing here can depend on it.
     pages: Vec<&'a Page>,
     /// The position in `pages` of the page each URL leads to, itself or through
     /// redirects.

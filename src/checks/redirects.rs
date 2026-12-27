@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::resources::OTHERS_MAX;
 use super::{Family, Issues, Severity, Site, linked_from, rule};
@@ -31,14 +31,16 @@ pub(super) const FAMILY: Family = Family {
     check,
 };
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
-    Loop {
-        redirect_path: Vec<String>,
-    },
+    // Before the next one, which has only a part of its fields: that is how
+    // they are told apart when they are read back.
     Chain {
         hops: usize,
+        redirect_path: Vec<String>,
+    },
+    Loop {
         redirect_path: Vec<String>,
     },
     /// Pages that send people to the same address after the same time. It is
@@ -119,8 +121,7 @@ fn check(site: &Site, issues: &mut Issues) {
             let hops = chain.len() - 1;
             let redirect_path = owned(&chain);
             if looped {
-                let found = Finding::Loop { redirect_path };
-                issues.add("redirect-loop", url, Detail::Redirects(found));
+                add_loop(issues, "redirect-loop", url, redirect_path);
             } else if hops >= 2 {
                 let found = Finding::Chain {
                     hops,
@@ -132,6 +133,20 @@ fn check(site: &Site, issues: &mut Issues) {
     }
     closed_loops(&site.crawl.pages, &site.by_url, settled, issues);
     check_refreshes(site, issues);
+}
+
+/// Which loop it is, whatever leads into it: the first of its URLs, in
+/// alphabetical order. `path` ends in the one that appears twice.
+pub(crate) fn loop_of(path: &[String]) -> Option<&str> {
+    let (repeated, path) = path.split_last()?;
+    let urls = path.iter().skip_while(|url| *url != repeated);
+    urls.min().map(String::as_str)
+}
+
+fn add_loop(issues: &mut Issues, code: &'static str, url: &str, redirect_path: Vec<String>) {
+    let about = loop_of(&redirect_path).map(String::from);
+    let found = Detail::Redirects(Finding::Loop { redirect_path });
+    issues.add_about(code, about.as_deref(), url, found);
 }
 
 fn redirect_of(page: &Page) -> Option<&str> {
@@ -201,9 +216,7 @@ fn check_refreshes(site: &Site, issues: &mut Issues) {
             urls.pop();
             in_loop.extend(&urls);
             if let Some(urls) = from_the_first(urls, &site.by_url) {
-                let redirect_path = owned(&urls);
-                let found = Detail::Redirects(Finding::Loop { redirect_path });
-                issues.add("meta-refresh-loop", urls[0], found);
+                add_loop(issues, "meta-refresh-loop", urls[0], owned(&urls));
             }
         } else if refresh.url != url {
             let to = (refresh.url.as_str(), refresh.seconds);
@@ -211,14 +224,17 @@ fn check_refreshes(site: &Site, issues: &mut Issues) {
         }
     }
     for ((url, seconds), pages) in sent {
-        let url = url.to_string();
         let others = &pages[1..];
         let found = Finding::Refresh {
-            meta_refresh: MetaRefresh { seconds, url },
+            meta_refresh: MetaRefresh {
+                seconds,
+                url: url.into(),
+            },
             affected: pages.len(),
             others: owned(&others[..others.len().min(OTHERS_MAX)]),
         };
-        issues.add("meta-refresh", pages[0], Detail::Redirects(found));
+        let found = Detail::Redirects(found);
+        issues.add_about("meta-refresh", Some(url), pages[0], found);
     }
 }
 
@@ -230,8 +246,8 @@ fn owned(urls: &[&str]) -> Vec<String> {
 /// the target of another one, or of itself. `settled` holds the URLs of the
 /// chains already followed.
 ///
-/// Each loop is reported once, on its first URL in alphabetical order: the
-/// order of the pages changes from one crawl to the next.
+/// Each loop is reported once, on its first URL in alphabetical order:
+/// the order of the pages changes when the site does.
 fn closed_loops<'a>(
     pages: &'a [Page],
     by_url: &HashMap<&'a str, &'a Page>,
@@ -253,9 +269,7 @@ fn closed_loops<'a>(
         let urls = path.iter().copied().skip_while(|url| url != repeated);
         // A loop entirely on other sites is not this site's to fix.
         if let Some(urls) = from_the_first(urls.collect(), by_url) {
-            let redirect_path = owned(&urls);
-            let found = Finding::Loop { redirect_path };
-            issues.add("redirect-loop", urls[0], Detail::Redirects(found));
+            add_loop(issues, "redirect-loop", urls[0], owned(&urls));
         }
     }
 }
@@ -347,7 +361,7 @@ mod tests {
         let short = |text: &str| text.replace("https://a.com", "");
         analyze(&crawl(pages, edges))
             .iter()
-            .map(|i| (i.code.into(), short(&i.url), short(&i.detail)))
+            .map(|i| (i.code.to_string(), short(&i.url), short(&i.detail)))
             .collect()
     }
 
@@ -376,7 +390,7 @@ mod tests {
         slow.html.as_mut().unwrap().title = None;
         assert!(
             codes(&analyze(&crawl(vec![slow], vec![])), "https://a.com/old")
-                .contains(&"missing-title")
+                .contains(&"missing-title".to_string())
         );
         // A page of results that updates itself.
         let mut live = good("https://a.com/live");

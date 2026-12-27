@@ -18,7 +18,9 @@ use url::Url;
 
 use crate::config::{Config, Mode, Settings};
 use crate::loads::{Loads, Parent};
-use crate::model::{CrawlResult, Edge, LinkKind, Load, LoadKind, Page, RobotsInfo, SitemapFile};
+use crate::model::{
+    CrawlResult, Edge, Hreflang, LinkKind, Load, LoadKind, Page, RobotsInfo, SitemapFile,
+};
 use crate::robots::Robots;
 use crate::urls::{self, Scope};
 use crate::{
@@ -58,7 +60,29 @@ struct Fetched {
     hsts: Option<String>,
 }
 
-/// Reported after every URL is processed.
+impl Fetched {
+    fn new(task: &Task) -> Self {
+        Self {
+            page: Page {
+                url: task.url.to_string(),
+                internal: task.internal,
+                depth: task.depth,
+                ..Page::default()
+            },
+            loads: Vec::new(),
+            hsts: None,
+        }
+    }
+
+    /// Nothing: robots.txt does not let us ask.
+    fn blocked(task: &Task) -> Self {
+        let mut fetched = Self::new(task);
+        fetched.page.blocked_by_robots = true;
+        fetched
+    }
+}
+
+/// Reported as every answer arrives.
 pub struct Progress<'a> {
     pub done: usize,
     pub queued: usize,
@@ -320,18 +344,8 @@ fn is_html(content_type: &str) -> bool {
 }
 
 async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
-    let mut fetched = Fetched {
-        page: Page::default(),
-        loads: Vec::new(),
-        hsts: None,
-    };
+    let mut fetched = Fetched::new(task);
     let page = &mut fetched.page;
-    *page = Page {
-        url: task.url.to_string(),
-        internal: task.internal,
-        depth: task.depth,
-        ..Page::default()
-    };
 
     let started = Instant::now();
     let accept = if task.load.is_some() { ANYTHING } else { PAGE };
@@ -516,9 +530,115 @@ async fn fetch_missing_page(
     Some(page)
 }
 
-/// Click depth is only exact once the whole link graph is known: with
-/// several requests in flight, a page can be reached through a long path
-/// before the short one has been seen.
+/// What the crawl has gathered.
+struct Record<'a> {
+    cfg: &'a Config,
+    scope: &'a Scope,
+    in_sitemap: HashSet<&'a str>,
+    /// The hreflang annotations of the sitemaps that no page has taken yet.
+    sitemap_hreflang: HashMap<String, Vec<Hreflang>>,
+    frontier: Frontier,
+    pages: Vec<Page>,
+    edges: Vec<Edge>,
+    /// The other language versions that the pages name.
+    alternates: Vec<String>,
+    /// The style sheets, scripts and fonts.
+    loads: Loads,
+    hsts: BTreeMap<String, String>,
+}
+
+impl Record<'_> {
+    /// Write down what came back for `task`, and queue what it leads to.
+    fn add(&mut self, task: &Task, fetched: Fetched) {
+        let (cfg, scope) = (self.cfg, self.scope);
+        let mut page = fetched.page;
+        if let (true, Some(value), Some(host)) = (page.internal, fetched.hsts, task.url.host_str())
+        {
+            self.hsts.entry(host.into()).or_insert(value);
+        }
+        page.in_sitemap = self.in_sitemap.contains(page.url.as_str());
+        page.hreflang_sitemap = self.sitemap_hreflang.remove(&page.url).unwrap_or_default();
+        if page.internal && !page.blocked_by_robots {
+            let named = page.hreflang().map(|(_, found)| &found.href);
+            self.alternates.extend(
+                named
+                    .filter(|url| !self.frontier.seen.contains(*url))
+                    .filter(|url| Url::parse(url).is_ok_and(|url| scope.contains(&url)))
+                    .cloned(),
+            );
+        }
+
+        if let Some(target) = page.redirect_to.as_deref().and_then(|t| Url::parse(t).ok()) {
+            if let Some(kind) = task.load {
+                let url = target.to_string();
+                let redirect = Parent::Redirect(&page.url);
+                self.loads.add(Load { url, kind }, redirect, task.depth);
+            }
+            self.frontier.discover(target, task, true, cfg, scope);
+        }
+        for load in fetched.loads {
+            self.loads
+                .add(load, Parent::Stylesheet(&page.url), task.depth);
+        }
+
+        if let Some(html) = page.html.as_mut() {
+            let depth = task.depth.filter(|_| task.follow).map(|d| d + 1);
+            for load in std::mem::take(&mut html.loads) {
+                if cfg.mode.follows_links() {
+                    self.loads.add(load, Parent::Page(self.pages.len()), depth);
+                }
+            }
+            // One that does not wait is a redirect. One that waits is like a
+            // link: people can read the page, and go or not.
+            if let Some(refresh) = &html.meta_refresh
+                && let Ok(target) = Url::parse(&refresh.url)
+            {
+                let at_once = refresh.seconds == 0;
+                self.frontier.discover(target, task, at_once, cfg, scope);
+            }
+            // Where the first link to each URL is, in `edges`.
+            let mut on_page: HashMap<(String, LinkKind), usize> = HashMap::new();
+            for link in std::mem::take(&mut html.links) {
+                let Ok(target) = Url::parse(&link.url) else {
+                    continue;
+                };
+                match on_page.entry((link.url.clone(), link.kind)) {
+                    Entry::Occupied(first) => {
+                        if link.kind == LinkKind::Anchor {
+                            self.edges[*first.get()].merge(link);
+                        }
+                        continue;
+                    }
+                    Entry::Vacant(first) => first.insert(self.edges.len()),
+                };
+                let internal = scope.contains(&target);
+                if link.kind == LinkKind::Anchor {
+                    if internal {
+                        html.internal_links += 1;
+                    } else {
+                        html.external_links += 1;
+                    }
+                }
+                self.edges.push(Edge {
+                    from: page.url.clone(),
+                    to: link.url,
+                    kind: link.kind,
+                    text: link.text,
+                    nofollow: link.nofollow,
+                    internal,
+                    other_texts: link.other_texts,
+                    also_followed: false,
+                });
+                self.frontier.discover(target, task, false, cfg, scope);
+            }
+        }
+        self.pages.push(page);
+    }
+}
+
+/// Click depth is only exact once the whole link graph is known: a redirect costs
+/// no click, so a page can be reached through a long path before the short one has
+/// been seen.
 fn recompute_depths(seed: &str, pages: &mut [Page], edges: &[Edge]) {
     let mut out: HashMap<&str, Vec<(&str, u32)>> = HashMap::new();
     for edge in edges.iter().filter(|e| e.internal) {
@@ -680,30 +800,41 @@ where
     let Sitemaps {
         files: sitemap_files,
         pages: sitemap_pages,
-        hreflang: mut sitemap_hreflang,
+        hreflang: sitemap_hreflang,
     } = sitemaps;
-    let in_sitemap: HashSet<&str> = sitemap_pages.iter().map(String::as_str).collect();
+    let mut record = Record {
+        cfg: &cfg,
+        scope: &scope,
+        in_sitemap: sitemap_pages.iter().map(String::as_str).collect(),
+        sitemap_hreflang,
+        frontier,
+        pages: Vec::new(),
+        edges: Vec::new(),
+        alternates: Vec::new(),
+        loads: Loads::default(),
+        hsts: BTreeMap::new(),
+    };
 
     let mut running: JoinSet<(Task, Fetched)> = JoinSet::new();
-    let mut pages: Vec<Page> = Vec::new();
-    let mut edges: Vec<Edge> = Vec::new();
+    // The answers arrive in any order, and what is found in each one decides
+    // what is asked for next. So that the same site always gives the same
+    // crawl, they are written down in the order they were asked for: `waiting`
+    // has the ones that came before their turn. `None` is one that was lost.
+    let mut turns: HashMap<tokio::task::Id, usize> = HashMap::new();
+    let mut waiting: BTreeMap<usize, Option<(Task, Fetched)>> = BTreeMap::new();
+    let (mut asked, mut written) = (0usize, 0usize);
     let mut internal_requested = 0usize;
     let mut truncated = false;
     let mut interrupted = false;
     let mut sitemap_pass_done = false;
-    // The other language versions that the pages name.
-    let mut alternates: Vec<String> = Vec::new();
-    // The style sheets, scripts and fonts, and the first URL in `pages` that is
-    // there only because of them.
-    let mut loads = Loads::default();
+    // The first URL in `pages` that is there only because a page loads it.
     let mut first_load = None;
-    let mut hsts: BTreeMap<String, String> = BTreeMap::new();
     tokio::pin!(stop);
 
     loop {
         // Fill the free slots.
         while running.len() < cfg.concurrency.max(1) {
-            let Some(task) = frontier.queue.pop_front() else {
+            let Some(task) = record.frontier.queue.pop_front() else {
                 break;
             };
             let mut delay = cfg.delay;
@@ -723,23 +854,14 @@ where
                         }
                     };
                     if !robots.allowed(task.url.as_str()) {
-                        let page = Page {
-                            url: task.url.to_string(),
-                            internal: true,
-                            depth: task.depth,
-                            blocked_by_robots: true,
-                            in_sitemap: in_sitemap.contains(task.url.as_str()),
-                            hreflang_sitemap: sitemap_hreflang
-                                .remove(task.url.as_str())
-                                .unwrap_or_default(),
-                            ..Page::default()
-                        };
+                        let fetched = Fetched::blocked(&task);
                         on_progress(Progress {
-                            done: pages.len() + 1,
-                            queued: frontier.queue.len() + running.len(),
-                            page: &page,
+                            done: record.pages.len() + waiting.len() + 1,
+                            queued: record.frontier.queue.len() + running.len(),
+                            page: &fetched.page,
                         });
-                        pages.push(page);
+                        waiting.insert(asked, Some((task, fetched)));
+                        asked += 1;
                         continue;
                     }
                     if let Some(crawl_delay) = robots.crawl_delay {
@@ -751,19 +873,30 @@ where
             let client = client.clone();
             let cfg = cfg.clone();
             let throttle = throttle.clone();
-            running.spawn(async move {
+            let request = running.spawn(async move {
                 throttle
                     .wait(task.url.host_str().unwrap_or_default(), delay)
                     .await;
                 let fetched = fetch(&client, &task, &cfg).await;
                 (task, fetched)
             });
+            turns.insert(request.id(), asked);
+            asked += 1;
+        }
+
+        if let Some(done) = waiting.remove(&written) {
+            written += 1;
+            if let Some((task, fetched)) = done {
+                record.add(&task, fetched);
+            }
+            continue;
         }
 
         if running.is_empty() {
             // Nothing left to follow. Last passes: URLs that no page links to,
             // but that are listed in the sitemap and then, as long as there are
             // new ones, that a page names as its version in another language.
+            let frontier = &mut record.frontier;
             if !truncated && cfg.looks_for_unlinked() {
                 if !sitemap_pass_done {
                     sitemap_pass_done = true;
@@ -772,7 +905,7 @@ where
                         .for_each(|url| frontier.push_unlinked(url, &cfg));
                 }
                 if frontier.queue.is_empty() {
-                    std::mem::take(&mut alternates)
+                    std::mem::take(&mut record.alternates)
                         .iter()
                         .for_each(|url| frontier.push_unlinked(url, &cfg));
                 }
@@ -784,8 +917,8 @@ where
             // name, and then what the style sheets do. They go last so that they
             // never take the place of a page when there is a limit.
             if !truncated && cfg.check_resources && follows_links {
-                first_load.get_or_insert(pages.len());
-                for (url, kind, depth) in loads.take_new() {
+                first_load.get_or_insert(record.pages.len());
+                for (url, kind, depth) in record.loads.take_new() {
                     frontier.push_load(&url, kind, depth, &cfg, &scope);
                 }
                 if !frontier.queue.is_empty() {
@@ -795,105 +928,41 @@ where
             break;
         }
 
-        let (task, fetched) = tokio::select! {
+        let joined = tokio::select! {
             _ = &mut stop => {
                 interrupted = true;
                 running.abort_all();
                 break;
             }
-            joined = running.join_next() => match joined {
-                Some(Ok(done)) => done,
-                _ => continue,
-            },
+            joined = running.join_next_with_id() => joined,
         };
-
-        let mut page = fetched.page;
-        if let (true, Some(value), Some(host)) = (page.internal, fetched.hsts, task.url.host_str())
-        {
-            hsts.entry(host.into()).or_insert(value);
+        let (id, done) = match joined {
+            Some(Ok((id, done))) => (id, Some(done)),
+            Some(Err(error)) => (error.id(), None),
+            None => continue,
+        };
+        let turn = turns.remove(&id).expect("every request has its turn");
+        if let Some((_, fetched)) = &done {
+            on_progress(Progress {
+                done: record.pages.len() + waiting.len() + 1,
+                queued: record.frontier.queue.len() + running.len(),
+                page: &fetched.page,
+            });
         }
-        page.in_sitemap = in_sitemap.contains(page.url.as_str());
-        page.hreflang_sitemap = sitemap_hreflang.remove(&page.url).unwrap_or_default();
-        if page.internal {
-            let named = page.hreflang().map(|(_, found)| &found.href);
-            alternates.extend(
-                named
-                    .filter(|url| !frontier.seen.contains(*url))
-                    .filter(|url| Url::parse(url).is_ok_and(|url| scope.contains(&url)))
-                    .cloned(),
-            );
-        }
-
-        if let Some(target) = page.redirect_to.as_deref().and_then(|t| Url::parse(t).ok()) {
-            if let Some(kind) = task.load {
-                let url = target.to_string();
-                let redirect = Parent::Redirect(&page.url);
-                loads.add(Load { url, kind }, redirect, task.depth);
-            }
-            frontier.discover(target, &task, true, &cfg, &scope);
-        }
-        for load in fetched.loads {
-            loads.add(load, Parent::Stylesheet(&page.url), task.depth);
-        }
-
-        if let Some(html) = page.html.as_mut() {
-            let depth = task.depth.filter(|_| task.follow).map(|d| d + 1);
-            for load in std::mem::take(&mut html.loads) {
-                if follows_links {
-                    loads.add(load, Parent::Page(pages.len()), depth);
-                }
-            }
-            // One that does not wait is a redirect. One that waits is like a
-            // link: people can read the page, and go or not.
-            if let Some(refresh) = &html.meta_refresh
-                && let Ok(target) = Url::parse(&refresh.url)
-            {
-                frontier.discover(target, &task, refresh.seconds == 0, &cfg, &scope);
-            }
-            // Where the first link to each URL is, in `edges`.
-            let mut on_page: HashMap<(String, LinkKind), usize> = HashMap::new();
-            for link in std::mem::take(&mut html.links) {
-                let Ok(target) = Url::parse(&link.url) else {
-                    continue;
-                };
-                match on_page.entry((link.url.clone(), link.kind)) {
-                    Entry::Occupied(first) => {
-                        if link.kind == LinkKind::Anchor {
-                            edges[*first.get()].merge(link);
-                        }
-                        continue;
-                    }
-                    Entry::Vacant(first) => first.insert(edges.len()),
-                };
-                let internal = scope.contains(&target);
-                if link.kind == LinkKind::Anchor {
-                    if internal {
-                        html.internal_links += 1;
-                    } else {
-                        html.external_links += 1;
-                    }
-                }
-                edges.push(Edge {
-                    from: page.url.clone(),
-                    to: link.url,
-                    kind: link.kind,
-                    text: link.text,
-                    nofollow: link.nofollow,
-                    internal,
-                    other_texts: link.other_texts,
-                    also_followed: false,
-                });
-                frontier.discover(target, &task, false, &cfg, &scope);
-            }
-        }
-
-        on_progress(Progress {
-            done: pages.len() + 1,
-            queued: frontier.queue.len() + running.len(),
-            page: &page,
-        });
-        pages.push(page);
+        waiting.insert(turn, done);
     }
+    // What came before the crawl was stopped, although something is missing in
+    // between.
+    for (task, fetched) in waiting.into_values().flatten() {
+        record.add(&task, fetched);
+    }
+    let Record {
+        mut pages,
+        edges,
+        loads,
+        hsts,
+        ..
+    } = record;
 
     let mut missing_page = None;
     if !interrupted {

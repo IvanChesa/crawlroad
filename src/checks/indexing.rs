@@ -1,12 +1,13 @@
 //! What search engines are told to index: canonicals, noindex, robots.txt.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::links::{PAGINATED_CANONICAL, canonical_to_first_page};
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part, Tag, joined};
 use crate::explanations::{Lang, indexing as texts};
 use crate::model::Page;
+use crate::saved::present;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
@@ -38,18 +39,21 @@ pub(super) const FAMILY: Family = Family {
     check,
 };
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
-    Canonical {
-        canonical: String,
-    },
+    // Before the next one, which has only a part of its fields: that is how
+    // they are told apart when they are read back.
     BrokenCanonical {
         canonical: String,
         canonical_answer: Answer,
     },
+    Canonical {
+        canonical: String,
+    },
     /// The HTML and the `Link` header do not agree, or the header has several.
     CanonicalsInHeader {
+        #[serde(deserialize_with = "present")]
         canonical_html: Option<String>,
         canonical_header: Vec<String>,
     },

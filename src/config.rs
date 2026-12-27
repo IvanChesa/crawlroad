@@ -1,15 +1,17 @@
+use std::borrow::Cow;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use regex::Regex;
 use reqwest::{Client, RequestBuilder};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::config_file::CONFIG_FILE;
 use crate::extract::{Extraction, Spec};
 use crate::limits::Limits;
 use crate::own_headers::{HEADERS_FILE, OwnHeaders};
+use crate::saved::present;
 use crate::{NAME, REPOSITORY};
 
 /// Token matched against `User-agent:` lines in robots.txt.
@@ -23,7 +25,7 @@ pub fn default_user_agent() -> String {
 pub(crate) const LIST_FILE: &str = "urls.txt";
 
 /// Which pages are asked for.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// The ones that the links lead to, from the start URL.
@@ -168,17 +170,20 @@ impl Config {
 /// How a crawl was run: what is saved with its results and shown in the
 /// report. It holds nothing private: no credentials and no paths of this
 /// computer.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub concurrency: usize,
     pub delay_ms: u64,
     pub max_pages: usize,
+    #[serde(deserialize_with = "present")]
     pub max_depth: Option<u32>,
     pub timeout_secs: u64,
     pub user_agent: String,
     pub respect_robots: bool,
     pub use_sitemaps: bool,
     pub check_external: bool,
+    /// Version 0.1.0 did not know how to do it.
+    #[serde(default)]
     pub check_resources: bool,
     pub include_subdomains: bool,
     pub include: Vec<String>,
@@ -186,26 +191,26 @@ pub struct Settings {
     /// The start URL came with a user name or a password (not saved).
     pub credentials: bool,
     /// This and what follows are left out when they have nothing to say.
-    #[serde(skip_serializing_if = "is_site")]
+    #[serde(default, skip_serializing_if = "is_site")]
     pub mode: Mode,
     /// URLs in the list of [`Mode::List`].
-    #[serde(skip_serializing_if = "is_zero")]
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub list_urls: usize,
     /// The names of the headers that were added. Their values are not saved.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub headers: Vec<String>,
     /// The fields that were taken from every page.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extract: Vec<Spec>,
     /// A settings file was read.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub config_file: bool,
     /// The limits that are not the default ones.
-    #[serde(skip_serializing_if = "Limits::is_default")]
+    #[serde(default, skip_serializing_if = "Limits::is_default")]
     pub limits: Limits,
     /// Codes of the rules that were turned off.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub disabled_rules: Vec<&'static str>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disabled_rules: Vec<Cow<'static, str>>,
 }
 
 fn is_site(mode: &Mode) -> bool {
@@ -253,7 +258,7 @@ impl Settings {
                 .collect(),
             config_file: cfg.config_file,
             limits: cfg.limits.clone(),
-            disabled_rules: cfg.disabled_rules.clone(),
+            disabled_rules: cfg.disabled_rules.iter().map(|&code| code.into()).collect(),
         }
     }
 

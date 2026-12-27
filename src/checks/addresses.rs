@@ -12,7 +12,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::resources::OTHERS_MAX;
@@ -70,7 +70,7 @@ const COMBINATIONS_MAX: usize = 100;
 /// Parameters that are named in a finding.
 const NAMED_MAX: usize = 5;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     /// URLs that are another address of a page. It is told on the first.
@@ -78,7 +78,7 @@ pub enum Finding {
         same_as: String,
         /// The parameters that make them different, when it is that. Those of
         /// all of them.
-        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         parameters: Vec<String>,
         /// How many there are.
         affected: usize,
@@ -314,7 +314,7 @@ pub(super) fn copies<'a>(site: &Site<'a>) -> HashMap<&'a str, Copy<'a>> {
             };
             if let Some(original) = same.or(alike).or_else(without_some) {
                 let copy = address.copy_of(original);
-                if !off.contains(&copy.code) {
+                if !off.iter().any(|off| off == copy.code) {
                     copies.insert(address.page.url.as_str(), copy);
                 }
                 continue;
@@ -341,7 +341,7 @@ fn check(site: &Site, issues: &mut Issues) {
         let group = groups.entry((copy.code, host(url))).or_default();
         group.push((url, copy));
     }
-    for ((code, _), mut group) in groups {
+    for ((code, host), mut group) in groups {
         group.sort_by_key(|(url, _)| *url);
         let (url, first) = group[0];
         // The other two rules say it all.
@@ -355,7 +355,8 @@ fn check(site: &Site, issues: &mut Issues) {
             affected: group.len(),
             others: some_of(group.iter().skip(1).map(|(url, _)| *url)),
         };
-        issues.add(first.code, url, Detail::Addresses(found));
+        let found = Detail::Addresses(found);
+        issues.add_about(first.code, Some(&host), url, found);
     }
     check_links(site, issues);
 }
@@ -387,7 +388,7 @@ fn check_links(site: &Site, issues: &mut Issues) {
         let targets = hosts.entry(host(url)).or_default();
         targets.entry(url).or_default().insert(&edge.from);
     }
-    for targets in hosts.into_values() {
+    for (host, targets) in hosts {
         let mut targets: Vec<(&str, BTreeSet<&str>)> = targets.into_iter().collect();
         targets.sort_by_key(|(url, from)| (Reverse(from.len()), *url));
         let (url, from) = &targets[0];
@@ -399,7 +400,8 @@ fn check_links(site: &Site, issues: &mut Issues) {
             affected: targets.len(),
             others: some_of(targets.iter().skip(1).map(|(url, _)| *url)),
         };
-        issues.add("tracked-internal-link", url, Detail::Addresses(found));
+        let found = Detail::Addresses(found);
+        issues.add_about("tracked-internal-link", Some(&host), url, found);
     }
 }
 
@@ -436,7 +438,11 @@ mod tests {
         issues
             .map(|issue| {
                 let short = |text: &str| text.replace("https://a.com", "");
-                (issue.code.into(), short(&issue.url), short(&issue.detail))
+                (
+                    issue.code.to_string(),
+                    short(&issue.url),
+                    short(&issue.detail),
+                )
             })
             .collect()
     }
@@ -641,7 +647,7 @@ mod tests {
     #[test]
     fn with_its_rule_off_it_is_a_duplicate() {
         let mut crawl = crawl(at(&["/shoes", "/shoes/"]), vec![]);
-        crawl.settings.disabled_rules = vec![SLASH];
+        crawl.settings.disabled_rules = vec![SLASH.into()];
         assert_eq!(
             codes(&analyze(&crawl), "https://a.com/shoes"),
             [
