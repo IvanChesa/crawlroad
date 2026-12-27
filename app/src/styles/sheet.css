@@ -11,7 +11,7 @@
   max-width: none;
   max-height: none;
 }
-.dock .sheet[open] {
+.dock .sheet[open]:not(:modal) {
   position: static;
   display: block;
   width: clamp(25rem, 31vw, 34rem);

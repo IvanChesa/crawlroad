@@ -121,13 +121,13 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           mkdir dist
-          7z a "dist/$PACKAGE.zip" "./$BIN_DIR/crawlroad.exe" ./README.md ./LICENSE ./src/report/assets/fonts/OFL.txt
+          7z a "dist/$PACKAGE.zip" "./$BIN_DIR/crawlroad.exe" ./README.md ./LICENSE ./src/report/assets/fonts/OFL.txt ./src/server/page/licences.txt
 
       - name: Package (tar.gz)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist "stage/$PACKAGE"
-          cp "$BIN_DIR/crawlroad" README.md LICENSE src/report/assets/fonts/OFL.txt "stage/$PACKAGE/"
+          cp "$BIN_DIR/crawlroad" README.md LICENSE src/report/assets/fonts/OFL.txt src/server/page/licences.txt "stage/$PACKAGE/"
           tar -czf "dist/$PACKAGE.tar.gz" -C stage "$PACKAGE"
 
       # Runs what was packaged, not what was built. The one-page crawl is
@@ -149,6 +149,7 @@ jobs:
           test -f try/README.md
           test -f try/LICENSE
           test -f try/OFL.txt
+          test -f try/licences.txt
           [[ "$("$program" --version | tr -d '\r')" == "crawlroad $VERSION" ]]
           "$program" https://ivanchesa.com --max-pages 1 --no-sitemap --quiet | tee summary.txt
           grep -Eq 'Failed requests +0' summary.txt

@@ -299,6 +299,15 @@
     border: 0;
   }
 }
+/* The narrowest phones: the buttons of the top still go in one line. */
+@media (max-width: 22rem) {
+  .top-row {
+    column-gap: 0.4rem;
+  }
+  .top-tools .btn {
+    padding-inline: 0.4rem;
+  }
+}
 /* A low window, or a page enlarged a lot: everything scrolls together instead of in pieces. */
 @media (max-height: 34rem) {
   body {
@@ -323,7 +332,7 @@
     flex: none;
     height: 24rem;
   }
-  .dock .sheet[open] {
+  .dock .sheet[open]:not(:modal) {
     position: sticky;
     top: 0;
     height: 100dvh;

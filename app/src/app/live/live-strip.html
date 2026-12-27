@@ -7,7 +7,13 @@
       end="first"
       [isSeen]="true"
       [heading]="w().strip.crawl"
-      [sub]="live.isRunning() ? w().live.running : w().shut.strip"
+      [sub]="
+        live.isRunning()
+          ? live.hasLostCrawl()
+            ? w().top.notKept.toLowerCase()
+            : w().live.running
+          : w().shut.strip
+      "
     ></li>
   </ol>
   <div class="strip-roll">

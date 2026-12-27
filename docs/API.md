@@ -189,6 +189,7 @@ What was sent is never repeated: an address can have a password in it.
 {
   "version": "0.3.0",
   "folder": "C:\\Users\\ana\\Crawlroad",
+  "checks": 68,
   "defaults": {
     "what": "site",
     "list": "",
@@ -215,7 +216,7 @@ What was sent is never repeated: an address can have a password in it.
 }
 ```
 
-`defaults` are the options of a crawl when nothing is said. `limits` has the most requests at once, the
+`checks` is how many there are. `defaults` are the options of a crawl when nothing is said. `limits` has the most requests at once, the
 characters of a note and the bytes of a crawl that is added.
 
 `POST /api/quit` closes the program. If there is a crawl running, it has to say what to do with it, `keep` or `throw_away`:
@@ -297,6 +298,7 @@ The page can say "normal" and "gentle", as the mockup does: it is `at_once` and 
 {
   "address": "https://example.com/",
   "site": "example.com",
+  "config_path": "C:\\Users\\ana\\Crawlroad\\example.com\\crawlroad.toml",
   "command": "crawlroad https://example.com/ --max-pages 500 --max-depth 3 --check-external --exclude /tag/ --exclude '\\?page=\\d+$' --header '@headers.txt' --config crawlroad.toml --output report",
   "config": "[rules]\nnoindex = false\n\n[extract]\nprice = { css = \".price\" }\n",
   "settings": {
@@ -328,7 +330,8 @@ The page can say "normal" and "gentle", as the mockup does: it is `at_once` and 
   `disabled_rules`, `limits` and `extract`. `mode`, `list_urls`, `headers`, `extract`, `config_file`, `limits` and
   `disabled_rules` are only there when they have something to say.
 
-That file is `crawlroad.toml` in the folder of the site, inside `folder`. It is of the user, and the program only reads it.
+That file is `crawlroad.toml` in the folder of the site, inside `folder`: `config_path` says where, whether it is there or not.
+It is of the user, and the program only reads it.
 
 <!-- example: job.asked -->
 ```json
@@ -597,7 +600,7 @@ A URL of the crawl is named by its position in `pages`. Another one, as itself.
 | `summary` | As in [the list](#the-kept-crawls) |
 | `limits`, `limits.title`, `limits.description`, `limits.slow_ms`, `limits.deep_clicks` | The limits that the report explains apart. `title` and `description` are the shortest and the longest |
 | `rules`, `rules[]` | `[code, severity, title, what it means, why it matters, how to fix it]`, the worst first. Only the ones that looked, also if they found nothing. `` ` `` marks what is code |
-| `not_run` | Codes of the ones that could not look, because the crawl is not whole or they are turned off |
+| `not_run`, `not_run[]` | `[code, severity, title]` of the ones that could not look, because the crawl is not whole or they are turned off |
 | `issues`, `issues[]`, `issues[][]`, `issues[][][]` | `[rule, page, detail]`, or `[rule, -1, detail, url]` when it is not about one of `pages`. `rule` is its position in `rules`. `detail` is a list of [pieces](#pieces) |
 | `pages`, `pages[].u` | The URLs, in the order that they were answered |
 | `pages[].x` | It is of another site |

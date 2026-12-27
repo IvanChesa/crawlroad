@@ -1,50 +1,15 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>Crawlroad</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="/app.css">
-<script type="module" src="/app.js"></script>
-</head>
-<body>
-<header>
-  <h1>Crawlroad</h1>
-  <button type="button" id="language" lang="es">Español</button>
-</header>
-<main>
-  <p data-text="coming"></p>
-  <p id="message" role="status"></p>
-
-  <div id="desk" hidden>
-    <form id="new">
-      <label for="address" data-text="address"></label>
-      <input id="address" name="address" type="text" inputmode="url" autocomplete="url"
-        spellcheck="false" placeholder="example.com" required>
-      <label for="most" data-text="most"></label>
-      <input id="most" name="most" type="number" min="1" value="500">
-      <button data-text="start"></button>
-    </form>
-
-    <section id="running" hidden>
-      <h2 id="what"></h2>
-      <p id="how"></p>
-      <p>
-        <button type="button" id="keep" data-text="keep"></button>
-        <button type="button" id="throw" data-text="throw"></button>
-      </p>
-      <ol id="rows"></ol>
-    </section>
-
-    <section>
-      <h2 data-text="kept"></h2>
-      <p id="folder"></p>
-      <ul id="crawls"></ul>
-    </section>
-    <p><button type="button" id="quit" data-text="quit"></button></p>
-  </div>
-</main>
-</body>
+  <head>
+  <!-- Made from app/ with `npm run build`. Do not edit: see app/README.md -->
+    <meta charset="utf-8"/>
+    <title>Crawlroad</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <meta name="color-scheme" content="light dark"/>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23101416'/%3E%3Cpath d='M16 16v16' stroke='%23e9eeec' stroke-width='6'/%3E%3Ccircle cx='16' cy='13' r='7' fill='%23e9eeec'/%3E%3C/svg%3E"/>
+  <link rel="stylesheet" href="/styles.css"></head>
+  <body>
+    <app-root></app-root>
+    <noscript><p>Crawlroad needs JavaScript. Crawlroad necesita JavaScript.</p></noscript>
+  <script src="/main.js" type="module"></script></body>
 </html>
