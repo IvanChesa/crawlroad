@@ -148,18 +148,43 @@ fn a_crawl_is_kept_in_a_folder_that_can_be_understood() {
     fs::remove_dir_all(kept.root()).unwrap();
 }
 
+/// Each one goes on keeping, because what is difficult is that one starts when
+/// another one is ending.
 #[test]
 fn many_at_once_do_not_get_in_the_way_of_each_other() {
     let kept = kept("many");
     let one = crawl("https://example.com/", 3, same);
+    let keep = || {
+        (0..15)
+            .map(|_| kept.keep(&one).unwrap())
+            .collect::<Vec<_>>()
+    };
     let ids: BTreeSet<String> = std::thread::scope(|scope| {
-        let all: Vec<_> = (0..8)
-            .map(|_| scope.spawn(|| kept.keep(&one).unwrap()))
-            .collect();
-        all.into_iter().map(|one| one.join().unwrap()).collect()
+        let all: Vec<_> = (0..8).map(|_| scope.spawn(keep)).collect();
+        let each = all.into_iter().flat_map(|one| one.join().unwrap());
+        each.collect()
     });
-    assert_eq!(ids.len(), 8);
-    assert_eq!(kept.list().unwrap().crawls.len(), 8);
+    assert_eq!(ids.len(), 8 * 15);
+    assert_eq!(kept.list().unwrap().crawls.len(), 8 * 15);
+    fs::remove_dir_all(kept.root()).unwrap();
+}
+
+/// Deleting the last crawl of a site takes the folder of the site away, and
+/// there may be another crawl of it that is ending.
+#[test]
+fn a_site_that_is_deleted_does_not_take_what_is_being_kept() {
+    let kept = kept("site-deleted");
+    let one = crawl("https://example.com/", 3, same);
+    let keep_and_delete = || {
+        let each = (0..100).map(|_| kept.delete(&kept.keep(&one)?, Way::Forever));
+        each.filter_map(Result::err).collect::<Vec<_>>()
+    };
+    let lost: Vec<Problem> = std::thread::scope(|scope| {
+        let all = [(); 2].map(|()| scope.spawn(keep_and_delete));
+        let each = all.into_iter().flat_map(|one| one.join().unwrap());
+        each.collect()
+    });
+    assert!(lost.is_empty(), "{} lost: {}", lost.len(), lost[0]);
     fs::remove_dir_all(kept.root()).unwrap();
 }
 
