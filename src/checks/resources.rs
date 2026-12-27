@@ -10,7 +10,7 @@ use serde::Serialize;
 use url::Url;
 
 use super::{Family, Issues, Severity, Site, rule};
-use crate::detail::{Answer, Detail, Part, cantidad, plural};
+use crate::detail::{Answer, Detail, Part, also, cantidad, plural};
 use crate::explanations::{Lang, resources as texts};
 use crate::headers;
 use crate::limits::{Limit, Unit};
@@ -105,7 +105,7 @@ pub struct Group {
 }
 
 /// Other URLs that are named in a finding about many.
-const OTHERS_MAX: usize = 2;
+pub(super) const OTHERS_MAX: usize = 2;
 
 impl Group {
     fn parts(&self, lang: Lang) -> Vec<Part<'_>> {
@@ -117,28 +117,13 @@ impl Group {
             (Lang::Es, Kind::Stylesheet) => cantidad(self.total, "hoja CSS", "hojas CSS"),
             (Lang::Es, Kind::Script) => cantidad(self.total, "script", "scripts"),
         };
-        let (of, also, and) = match lang {
-            Lang::En => ("of", "also", "and"),
-            Lang::Es => ("de", "también", "y"),
+        let of = match lang {
+            Lang::En => "of",
+            Lang::Es => "de",
         };
         let affected = lang.number(self.affected);
         let mut parts = vec![Part::Text(format!("{affected} {of} {count}"))];
-        let rest = self.affected.saturating_sub(1 + self.others.len());
-        for (i, url) in self.others.iter().enumerate() {
-            let last = i + 1 == self.others.len() && rest == 0;
-            parts.push(Part::Text(match i {
-                0 => format!("; {also} "),
-                _ if last => format!(" {and} "),
-                _ => ", ".into(),
-            }));
-            parts.push(Part::Url(url));
-        }
-        if rest > 0 {
-            parts.push(Part::Text(match lang {
-                Lang::En => format!(" and {rest} more"),
-                Lang::Es => format!(" y {} más", lang.number(rest)),
-            }));
-        }
+        parts.extend(also(self.affected, &self.others, lang));
         parts
     }
 }

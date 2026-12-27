@@ -632,7 +632,7 @@ function hops(p) {
 
 /** The URLs that redirect to one that no page links to: the way it was reached. */
 const REDIRECTING_MAX = 12;
-const redirectingTo = (p) => (p.n ? [] : R.pages.filter((q) => q.r === p.i && q !== p));
+const redirectingTo = (p) => (p.n ? [] : R.pages.filter((q) => (q.r === p.i || q.h?.rf?.[1] === p.i) && q !== p));
 
 function sheetBody(p) {
   const h = unreadable(p) ? null : p.h, W = TEXT.sheet;
@@ -660,6 +660,7 @@ function sheetBody(p) {
     [W.size, bytes(p.b)],
     (p.z || isPage(p) || p.lo) && p.cls === 'ok' && [W.compression, p.z ? W.compressionValue(esc(p.z), p.zb == null ? '' : bytes(p.zb)) : TEXT.none],
     p.s && [W.cache, esc(p.cc ?? TEXT.none)],
+    h?.rf && [W.refresh, h.rf[1] === p.i ? W.reloads(h.rf[0]) : W.refreshHtml(h.rf[0], typeof h.rf[1] === 'number' ? urlButton(h.rf[1]) : `<span class="u">${brk(h.rf[1])}</span>`)],
   ]));
   if (p.r != null) out.push(`<p>${W.redirectsTo}</p>`, hops(p));
 
@@ -737,7 +738,7 @@ function sheetBody(p) {
   if (redirecting.length) {
     const first = redirecting.slice(0, REDIRECTING_MAX);
     out.push(`<p>${W.redirecting(first.length, redirecting.length)}</p>`,
-      `<ul class="sheet-list">${first.map((q) => `<li>${urlButton(q.i)}<span class="detail">${esc(statusText(q))}</span></li>`).join('')}</ul>`);
+      `<ul class="sheet-list">${first.map((q) => `<li>${urlButton(q.i)}<span class="detail">${q.r === p.i ? esc(statusText(q)) : W.refresh}</span></li>`).join('')}</ul>`);
   }
   if (p.in?.length) {
     out.push(`<p>${W.linking(p.in.length, p.n)}</p>`,

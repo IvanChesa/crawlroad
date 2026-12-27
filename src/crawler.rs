@@ -499,8 +499,20 @@ fn recompute_depths(seed: &str, pages: &mut [Page], edges: &[Edge]) {
     for (from, to) in &redirects {
         out.entry(from).or_default().push((to, 0));
     }
+    let refreshes: Vec<(String, String, u32)> = pages
+        .iter()
+        .filter_map(|p| {
+            let refresh = p.html.as_ref()?.meta_refresh.as_ref()?;
+            let clicks = u32::from(refresh.seconds > 0);
+            Some((p.url.clone(), refresh.url.clone(), clicks))
+        })
+        .collect();
+    for (from, to, clicks) in &refreshes {
+        out.entry(from).or_default().push((to, *clicks));
+    }
 
-    // 0-1 breadth-first search: following a redirect costs no click.
+    // 0-1 breadth-first search: following a redirect costs no click, and
+    // neither does a meta refresh that does not wait.
     let mut depth: HashMap<&str, u32> = HashMap::from([(seed, 0)]);
     let mut queue = VecDeque::from([(seed, 0u32)]);
     while let Some((url, d)) = queue.pop_front() {
@@ -748,6 +760,13 @@ where
             let depth = task.depth.filter(|_| task.follow).map(|d| d + 1);
             for load in std::mem::take(&mut html.loads) {
                 loads.add(load, Parent::Page(pages.len()), depth);
+            }
+            // One that does not wait is a redirect. One that waits is like a
+            // link: people can read the page, and go or not.
+            if let Some(refresh) = &html.meta_refresh
+                && let Ok(target) = Url::parse(&refresh.url)
+            {
+                frontier.discover(target, &task, refresh.seconds == 0, &cfg, &scope);
             }
             // Where the first link to each URL is, in `edges`.
             let mut on_page: HashMap<(String, LinkKind), usize> = HashMap::new();

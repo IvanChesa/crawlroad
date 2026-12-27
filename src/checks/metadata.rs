@@ -231,6 +231,7 @@ mod tests {
                 let html = page.html.as_mut().unwrap();
                 html.title = Some("All the articles of the blog".into());
                 html.description = Some("d".repeat(100));
+                html.h1 = vec![format!("Heading of {path}")];
                 page
             });
             let issues = analyze(&crawl(pages.collect(), vec![]));
@@ -256,7 +257,7 @@ mod tests {
                 says("/news", "shared with 2 other pages, e.g. /blog"),
             ]
         );
-        // The same page twice, with and without its slash.
+        // Two pages without a number, although their URLs are almost the same.
         assert_eq!(
             found(&["/blog", "/blog/", "/blog/page/2"]),
             [

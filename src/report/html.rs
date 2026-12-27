@@ -377,6 +377,9 @@ struct HtmlRow<'a> {
     h2: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     lang: Option<Cow<'a, str>>,
+    /// Meta refresh: how many seconds it waits and where it goes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rf: Option<(u32, Target<'a>)>,
     /// 0 when there is no viewport.
     #[serde(skip_serializing_if = "Option::is_none")]
     vp: Option<u8>,
@@ -615,11 +618,21 @@ fn page_rows<'a>(
         }
     }
 
-    // A redirect costs no click: it is at the same depth as its target.
+    // A redirect costs no click: it is at the same depth as its target. The same
+    // goes for a meta refresh, unless it waits.
     let mut redirected: HashMap<(&str, Option<u32>), usize> = HashMap::new();
     for (i, page) in crawl.pages.iter().enumerate() {
         if let Some(target) = &page.redirect_to {
             redirected.entry((target, page.depth)).or_insert(i);
+        }
+        let refresh = page
+            .html
+            .as_ref()
+            .and_then(|html| html.meta_refresh.as_ref());
+        if let Some(refresh) = refresh.filter(|refresh| refresh.url != page.url) {
+            let clicks = u32::from(refresh.seconds > 0);
+            let depth = page.depth.map(|depth| depth + clicks);
+            redirected.entry((&refresh.url, depth)).or_insert(i);
         }
     }
 
@@ -680,7 +693,7 @@ fn page_rows<'a>(
                 hln: (versions > HREFLANG_MAX).then_some(versions),
                 hb: named_by,
                 hbn: (names > NAMED_BY_MAX).then_some(names),
-                h: page.html.as_ref().map(|html| html_row(page, html)),
+                h: page.html.as_ref().map(|html| html_row(page, html, index)),
             }
         })
         .collect()
@@ -724,7 +737,7 @@ fn canonical<'a>(page: &Page, url: &'a str) -> CanonicalRef<'a> {
     }
 }
 
-fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
+fn html_row<'a>(page: &'a Page, html: &'a HtmlData, index: &HashMap<&str, usize>) -> HtmlRow<'a> {
     let several = |count: usize| (count > 1).then_some(count);
     let (title, title_length) = html.title.as_deref().map(clip).unzip();
     let (description, description_length) = html.description.as_deref().map(clip).unzip();
@@ -747,6 +760,10 @@ fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
         hn: (html.h1.len() > H1_MAX).then_some(html.h1.len()),
         h2: html.h2_count,
         lang: clipped(&html.lang),
+        rf: html
+            .meta_refresh
+            .as_ref()
+            .map(|refresh| (refresh.seconds, target(&refresh.url, index))),
         vp: (!html.has_viewport).then_some(0),
         w: html.word_count,
         img: html.image_count,

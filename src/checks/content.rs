@@ -381,6 +381,8 @@ fn says_not_found(text: &OwnText) -> Option<String> {
 fn check_near_duplicates(site: &Site, mut texts: Vec<OwnText>, issues: &mut Issues) {
     // Always in the same order, whatever came first in the crawl.
     texts.sort_by_key(|text| (text.page.depth.unwrap_or(u32::MAX), &text.page.url));
+    // Another address of a page is not another page: `addresses` tells about those.
+    texts.retain(|text| !site.copies.contains_key(text.page.url.as_str()));
     // One of each group of identical pages: `duplicate-content` has the others.
     let mut seen = HashSet::new();
     texts.retain(|text| seen.insert(&text.html.content_hash));
@@ -620,6 +622,25 @@ mod tests {
         for reason in reasons {
             assert_eq!(pair(["/a", "/b"], reason), 0);
         }
+    }
+
+    /// `trailing-slash-duplicate` and the ones like it already tell about them.
+    #[test]
+    fn another_address_of_a_page_is_not_a_near_duplicate() {
+        let same_heading = |paths: [&str; 2]| {
+            let pages = paths.map(|path| {
+                let mut page = page(path, &[&plumber(path)]);
+                let html = page.html.as_mut().unwrap();
+                html.title = Some("Plumbers of the whole country".into());
+                html.h1 = vec!["Plumbers".into()];
+                html.canonical = None;
+                page
+            });
+            found(&crawl(pages.to_vec(), vec![])).len()
+        };
+        assert_eq!(same_heading(["/a", "/b"]), 2);
+        assert_eq!(same_heading(["/a", "/a/"]), 0);
+        assert_eq!(same_heading(["/a", "/A"]), 0);
     }
 
     /// A menu without its tag, on a site of short pages.

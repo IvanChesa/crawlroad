@@ -318,6 +318,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `hreflang-broken-target` | hreflang points to a URL that redirects, fails or cannot be indexed |
 | `hreflang-missing-return` | Pages name this one in their hreflang and it does not name them |
 | `hreflang-canonicalised` | hreflang names this page for a language, but its canonical is another URL |
+| `meta-refresh-loop` | A `meta refresh` that does not wait and leads back to the same page |
 | `structured-data-unreadable` | JSON-LD that is not valid JSON; it says where it fails |
 
 **Warnings**: probably hurting.
@@ -326,6 +327,11 @@ not exist it suggests the closest ones and exits with status 2.
 |------|---------|
 | `redirect-chain` | Redirect chain of two or more hops |
 | `internal-redirect-link` | Internal links point to a URL that redirects |
+| `meta-refresh` | A `<meta http-equiv="refresh">` sends people to another URL |
+| `case-duplicate` | Same page at two URLs that only differ in upper and lower case |
+| `trailing-slash-duplicate` | Same page with and without a slash at the end of its URL |
+| `parameter-duplicate` | Same page at URLs that differ in the order of their parameters or in some that change nothing (`utm_source`, a session…) |
+| `tracked-internal-link` | Internal links with campaign parameters, such as `utm_source` or `gclid` |
 | `broken-external-link` | External link target answers with an error (needs `--check-external`) |
 | `duplicate-title`, `duplicate-description`, `duplicate-content` | Shared by several indexable pages. The pages of one list can share the first two |
 | `near-duplicate-content` | At least 90% of the text is the same as on another indexable page |
@@ -382,6 +388,20 @@ hreflang joins, such as the same page for two countries.
 if they say little else: an article about 404 errors is not one. That works in
 English and Spanish. In any other language, by comparing them with what the site
 answers to [an address that does not exist](#how-it-behaves).
+
+**The same page at several URLs** is only a problem when more than one can be
+indexed. If the others redirect to one, or have it as their canonical, nothing is
+reported, and neither is a URL just for having upper case, a slash or parameters.
+Two URLs are taken for the same page when they have the same text, or the same
+title and `<h1>`. A parameter that is not a known one for campaigns or sessions has
+to prove that it changes nothing: the URL without it is in the crawl and has
+exactly the same text. Each of these rules is told once for each host, with how
+many URLs have it. The rules on duplicates do not repeat what they say.
+
+**`meta refresh`**: the pages that go to the same URL are told once. A page that
+only reloads itself from time to time is not reported. One that sends people on
+without waiting is taken for a redirect: it is not indexable, and its title, its
+headings and its text are not checked, because nobody reads them.
 
 **Canonicals** are read from the HTML and from the `Link` header, which is the
 only place for that of a PDF. If both have one, that of the HTML counts.
@@ -445,6 +465,8 @@ said on 2026-12-27, for these types and no others:
   are external unless you pass `--include-subdomains`.
 - **Redirects are never followed silently.** Each hop is its own row, so
   chains and loops show up as they are.
+- **A `meta refresh` is followed too**: like a redirect if it does not wait, and
+  like a link if it does. The ones inside `<noscript>` are left out.
 - **Sitemaps** are found through robots.txt, or at `/sitemap.xml`. Sitemap
   indexes and gzipped files are read. URLs listed there that no page links
   to are fetched at the end and reported as orphans.

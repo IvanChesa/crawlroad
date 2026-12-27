@@ -387,6 +387,8 @@ fn check(site: &Site, issues: &mut Issues) {
             }
             // What it says is not known, and it has its own rule.
             ("canonicalised" | "unreadable answer", _) => {}
+            // It answers, and `meta-refresh` says what is wrong with it.
+            ("meta refresh", _) => {}
             ("", _) => {
                 let missing = missing_return(site, page, named_here);
                 if let Some(missing_return_to) = pages(&missing) {
