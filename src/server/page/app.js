@@ -51,8 +51,11 @@ const TEXTS = {
 };
 
 const $ = (id) => document.getElementById(id);
-let lang = localStorage.lang ?? (navigator.language.startsWith('es') ? 'es' : 'en');
-let key = localStorage.key;
+// `localStorage.key` is a method: giving it a value keeps nothing.
+const KEY = 'crawlroad-key';
+const LANG = 'crawlroad-lang';
+let lang = localStorage.getItem(LANG) ?? (navigator.language.startsWith('es') ? 'es' : 'en');
+let key = localStorage.getItem(KEY);
 let crawls = [];
 let job = null;
 let rows = 0;
@@ -68,11 +71,23 @@ class Refused extends Error {
 }
 
 async function ask(method, path, body) {
-  const headers = { Authorization: `Bearer ${key ?? ''}` };
+  const used = key;
+  const headers = { Authorization: `Bearer ${used ?? ''}` };
   if (body) headers['Content-Type'] = 'application/json';
   const answer = await fetch(path, { method, headers, body: body && JSON.stringify(body) });
-  if (!answer.ok) throw new Refused((await answer.json()).error);
-  return answer;
+  if (answer.ok) return answer;
+  const { error } = await answer.json();
+  if (error.code === 'no_key') {
+    // The key is of a program that was closed. Another page may already have
+    // kept the one of the program that is open now.
+    const kept = localStorage.getItem(KEY);
+    if (kept && kept !== used) {
+      key = kept;
+      return ask(method, path, body);
+    }
+    localStorage.removeItem(KEY);
+  }
+  throw new Refused(error);
 }
 const json = async (...args) => (await ask(...args)).json();
 
@@ -142,6 +157,7 @@ async function refresh() {
 
 const MESSAGES = {
   now(message) {
+    if ($('message').textContent === TEXTS[lang].lost) say();
     if (message.job?.id !== job?.id) $('rows').replaceChildren();
     job = message.job;
     rows = job?.from ?? 0;
@@ -208,7 +224,7 @@ async function enter() {
     // The first thing of all: it is not left in the address nor in the history.
     history.replaceState(null, '', location.pathname);
     ({ key } = await json('POST', '/api/enter', { ticket }));
-    localStorage.key = key;
+    localStorage.setItem(KEY, key);
   }
   const about = await json('GET', '/api/about');
   $('folder').textContent = about.folder;
@@ -217,7 +233,8 @@ async function enter() {
 }
 
 $('language').addEventListener('click', () => {
-  localStorage.lang = lang = lang === 'es' ? 'en' : 'es';
+  lang = lang === 'es' ? 'en' : 'es';
+  localStorage.setItem(LANG, lang);
   translate();
   list();
 });

@@ -74,6 +74,17 @@ It is good until the program closes. It can be kept in `localStorage`, for the p
 another tab: only pages of this address can read it, and the reports are not (see
 [why](#what-it-does-and-why)). It must not go in a URL.
 
+```js
+localStorage.setItem('crawlroad-key', key);
+```
+
+Use `setItem` and `getItem`, with a name that is not `key`: `localStorage.key` is a method, and `localStorage.key = key`
+keeps nothing and says nothing. It seems to work until the page is reloaded.
+
+The key of a program that was closed stays there, and the next program answers `no_key` to it. The page then looks
+at what is kept. If it is another key than the one it used, another page has come in since: use that one. If it is the same,
+remove it, and show the text of the error: the page has to be opened from the program.
+
 A ticket works once, and for ten minutes. If a page asks again with the same ticket and with the key that it got, it
 gets the same key. If it comes without that key, somebody else has read the address: the answer is
 `ticket_used`, and the key that had been given stops working too.
@@ -404,7 +415,7 @@ is another one, or the page has more than there are, the first message says from
 
 While there is a crawl there is a message each second, and without one, one every five. If ten seconds go by without any, or it ends
 without `again` or `closing`, the program has been killed or the page has been asleep: say it, and try again every
-few seconds. If the answer then is `no_key`, it is another program, and the page has to be opened from it.
+few seconds. If the answer then is `no_key`, it is another program: see [Coming in](#coming-in).
 
 `again` is there because a browser only has six connections for each address, whatever the tabs that are open. A page that
 is hidden (`visibilitychange`) can close its stream, and open it when it is seen again.
