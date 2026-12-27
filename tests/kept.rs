@@ -387,7 +387,8 @@ fn link_to_folder(at: &Path, to: &Path) {
         // A junction, that anybody can make.
         let made = Command::new("cmd")
             .args(["/c", "mklink", "/J"])
-            .args([at, to])
+            // It takes a `/` for an option.
+            .args([at, to].map(|path| path.to_string_lossy().replace('/', "\\")))
             .output()
             .unwrap();
         assert!(made.status.success(), "{made:?}");
