@@ -20,15 +20,17 @@ not on crates.io.
 
 - Command line: it crawls, obeys robots.txt, reads sitemaps and records
   redirects hop by hop.
-- 57 checks in three levels (errors, warnings, notices).
+- 68 checks in three levels (errors, warnings, notices).
 - Summary on screen and, with `--output`, an HTML report, CSV and JSON.
 - `--fail-on` for continuous integration.
+- Only a list of URLs or only the sitemaps, own headers, fields taken from every
+  page and a `sitemap.xml` made from the crawl.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 192 tests; CI on Linux, Windows and macOS.
+- 269 tests; CI on Linux, Windows and macOS.
 
 What it does not do is in the table in section 6.
 
-Status on 2026-12-26:
+Status on 2026-12-27:
 
 - **Phase 2, merged** (pull request 1). The CI builds the five executables,
   tests them once packaged and creates the version on GitHub. Still missing:
@@ -71,8 +73,18 @@ Status on 2026-12-26:
   are requested, six rules about them and about the server, and the canonical
   of the `Link` header counts. A crawl makes more requests than before;
   `--no-resources` avoids it.
-- None of phase 3 is in any published version yet.
-- **Next:** 3.5, 3.6 and 3.7.
+- **Block 3.6, merged** (pull request 15) on 2026-12-27: six rules about the same
+  page at several URLs, links with campaign parameters and `meta refresh`.
+- **Block 3.5, merged** (pull request 16) on 2026-12-27: five rules about similar
+  pages, thin content, pages that say "not found" with a 200 and answers that
+  cannot be read. Each crawl asks for one address that does not exist. The limits
+  (90 % of the text, 50 words) have not been tried on a real site with these
+  problems.
+- **Block 3.7, merged** (pull request 17) on 2026-12-27: `--list`,
+  `--sitemap-only`, `--header`, `[extract]` and `--save-sitemap`. Not tried on a
+  real private site.
+- **Phase 3 is complete, and none of it is in a published version yet.**
+- **Next:** publishing 0.3, if Iván says so, and phase 4.
 
 ## 3. The field
 
@@ -279,9 +291,22 @@ Goal: cover what a technical SEO expects to find.
   are only in the sitemap or in hreflang, so `orphan-page` never fires: with
   `crawlroad.toml` that can become permanent for a site.
 
-Left from 3.3, for after phase 3: no rule warns when robots.txt blocks a style
-sheet or a script that the pages need. The crawl records it, but nothing says
-it.
+Left for after phase 3, noticed on the way:
+
+- No rule warns when robots.txt blocks a style sheet or a script that the pages
+  need. The crawl records it, but nothing says it.
+- `duplicate-content` fires between the versions of a page that hreflang joins,
+  and between pages of one list, when their text is exactly the same.
+- A page with tens of thousands of nested elements takes many seconds to read,
+  and there is no limit for that.
+- With `--no-sitemap`, the report and `pages.csv` say that a URL is not in the
+  sitemap, when nobody looked. With `--no-resources`, or without
+  `--check-external`, the rules that could not run count as checks that found
+  nothing.
+- A crawl without `[extract]` leaves the `extracted.csv` of an earlier one in the
+  folder.
+- The order of the rows in the CSV files changes from one crawl to the next. It
+  matters for phase 4.
 
 3.1 to 3.7 can go in parallel once 3.0 is done.
 
@@ -344,8 +369,8 @@ From general knowledge, not checked today on its site.
 | Broken links, redirects, titles, descriptions, canonicals, robots, sitemaps | done (0.1) |
 | Reports and exports | done (CSV, JSON and HTML) |
 | hreflang, internal link score, structured data, CSS and scripts | done (0.3, not published yet) |
-| Near duplicates | phase 3 |
-| Custom extraction and search, list mode, generating a sitemap | phase 3 |
+| Near duplicates | done (0.3, not published yet) |
+| Custom extraction and search, list mode, generating a sitemap | done (0.3, not published yet) |
 | Comparing crawls | phase 4 |
 | Graphical interface and visualisations | phases 1 and 5 |
 | JavaScript rendering | phase 6 |
