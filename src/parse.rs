@@ -229,7 +229,8 @@ pub fn link_header(value: &str, page_url: &Url) -> LinkHeader {
 }
 
 /// Read the `content` of a meta refresh as browsers do: `5; url=/new`. Without
-/// an address, or with one that only has a fragment, the page reloads.
+/// an address the page reloads. One to a fragment of the page itself is left
+/// out: it only moves to that part of it.
 fn meta_refresh(content: &str, base: &Url, page_url: &Url) -> Option<MetaRefresh> {
     let content = content.trim();
     let rest = content.trim_start_matches(|c: char| c.is_ascii_digit());
@@ -259,11 +260,14 @@ fn meta_refresh(content: &str, base: &Url, page_url: &Url) -> Option<MetaRefresh
         _ => address,
     };
     let address = address.trim();
-    let url = if address.is_empty() || address.starts_with('#') {
+    let url = if address.is_empty() {
         page_url.clone()
     } else {
         urls::resolve(base, address)?
     };
+    if address.contains('#') && url == *page_url {
+        return None;
+    }
     let url = url.into();
     Some(MetaRefresh { seconds, url })
 }
@@ -537,7 +541,6 @@ mod tests {
             ("30", 30, "https://a.com/dir/old"),
             ("30;", 30, "https://a.com/dir/old"),
             ("30; url=", 30, "https://a.com/dir/old"),
-            ("30; url=#top", 30, "https://a.com/dir/old"),
             ("30; url=old", 30, "https://a.com/dir/old"),
         ] {
             let head = format!(r#"<meta http-equiv="Refresh" content="{content}">"#);
@@ -549,6 +552,8 @@ mod tests {
             "-1; url=/new",
             "5x; url=/new",
             "0; url=javascript:x()",
+            "0; url=#top",
+            "0; url=old#top",
         ] {
             let head = format!(r#"<meta http-equiv="refresh" content="{ignored}">"#);
             assert_eq!(read(&head), None, "{ignored}");
