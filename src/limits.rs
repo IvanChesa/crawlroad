@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::explanations::Lang;
 
@@ -77,9 +77,9 @@ impl Limit {
 
 /// The limits of a crawl: the ones that were changed, by name. Any other has
 /// its default value.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Limits(BTreeMap<&'static str, u64>);
+pub struct Limits(BTreeMap<Cow<'static, str>, u64>);
 
 impl Limits {
     pub fn get(&self, limit: &Limit) -> u64 {
@@ -90,7 +90,7 @@ impl Limits {
         if value == limit.default {
             self.0.remove(limit.name);
         } else {
-            self.0.insert(limit.name, value);
+            self.0.insert(limit.name.into(), value);
         }
     }
 
@@ -99,8 +99,8 @@ impl Limits {
     }
 
     /// The limits that are not the default ones, in alphabetical order.
-    pub fn changed(&self) -> impl ExactSizeIterator<Item = (&'static str, u64)> + '_ {
-        self.0.iter().map(|(name, value)| (*name, *value))
+    pub fn changed(&self) -> impl ExactSizeIterator<Item = (&str, u64)> {
+        self.0.iter().map(|(name, value)| (&**name, *value))
     }
 
     /// `text` with the value of each limit where it says `{name}`.

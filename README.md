@@ -345,7 +345,51 @@ changed, so there is no `lastmod`, and no `priority` nor `changefreq`, which
 | `links.csv`  | link        | source, target, anchor text, nofollow, status of the target, what else the page calls the target, whether it counts for the link score |
 | `issues.csv` | issue       | severity, rule, URL, detail |
 | `extracted.csv` | HTML page | the fields of `[extract]`, when there are any |
-| `crawl.json` | (crawl)     | the data of the CSV files in one, with the settings of the crawl |
+| `crawl.json` | (crawl)     | the data of the CSV files in one, with the settings of the crawl and [what is needed to compare it with another](#crawljson-a-crawl-to-keep) |
+
+The files take their place when all of them are written: if the program is stopped
+half-way or the disk fills up, the ones of the crawl before stay as they were. What
+was being written is in files that end in `.part`, which the next crawl replaces. If
+one is open in a program that does not let go of it, such as a spreadsheet, the
+others are replaced, and it says which one is still the old one.
+
+Two crawls of a site that has not changed give the same files, except for the times,
+the dates and a random word that `report.html` has for security. URLs are in the
+order in which they were found, whichever answers first.
+
+### `crawl.json`: a crawl to keep
+
+It is the file for other programs, and the one to keep to see later what has changed.
+The next crawl with the same `--output` replaces it: give each one its folder.
+
+What makes it possible to compare two:
+
+- **`format`** is the number of the format: 1. It goes up when a program that knows the
+  one before would take something for what it is not: a field that goes away, that
+  changes its name or its meaning, or without which the others are not understood. New
+  fields that can be ignored do not make it go up, so leave out what you do not know.
+  - Crawlroad reads its own format and all the ones before. A file with a higher number
+    is refused, saying which version wrote it.
+  - The files of version 0.1.0 have no `format`. They are read too, and judged by what
+    that version did: 38 rules, with the limits they had.
+- **`rules`** says what the pages were judged with. `run` has the rules that did their
+  work, each with its revision: a number that goes up when the rule starts to find other
+  things on the same site. `not_run` has the ones that did not, because they were off, the
+  settings left out what they need or the crawl was cut before. `limits` has every limit
+  with its value. If a rule is not in `run` in both, or not with the same revision and
+  the same limits, a difference in what it found says nothing about the site.
+- **What an issue is about.** An issue is the same in two crawls if its `code` and its
+  `url` are. A few are told once although they are on many URLs, and their `url` is an
+  example that can be another next time. Those have `about`, which goes in the place of
+  `url`: the server (`example.com`), the server and the kind of file (`example.com
+  script`), the origin (`https://example.com`), the target of a `meta refresh`, or the
+  first URL of a loop in alphabetical order. It is left out if it is that same `url`.
+- **How it was crawled** is in `crawl.settings`, and `crawl.truncated` and
+  `crawl.interrupted` say if it was cut. A URL that is not in the file was not visited,
+  which is not the same as being solved.
+
+It is not small: 10,000 pages with 100 links each are 300 MB, which Crawlroad reads in
+a second or two. Compressed with gzip they are 8 MB.
 
 ### The report
 
@@ -623,6 +667,9 @@ said on 2026-12-27, for these types and no others:
   off `soft-404` and `no-404-status` in `crawlroad.toml`.
 - **Only what is read is downloaded.** That is the HTML and the CSS. For images,
   scripts and fonts the headers are enough, unless they do not say the size.
+- **The order does not depend on the server.** Several requests are made at once,
+  but what they bring is written down in the order in which it was asked for. So where
+  `--max-pages` cuts, and which page is given as an example, is always the same.
 - **Click depth** is the shortest path from the start URL; following a
   redirect costs no click.
 - **It does not run JavaScript.** It sees the HTML the server sends, which

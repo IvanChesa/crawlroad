@@ -13,6 +13,7 @@ use anyhow::{Context, Result, bail};
 use url::Url;
 
 use crate::model::{CrawlResult, Page};
+use crate::whole_file::{Batch, write};
 use crate::{BRAND, REPOSITORY};
 
 /// The limits of the protocol for one file.
@@ -142,9 +143,11 @@ fn save_within(
             );
         }
     }
+    let mut batch = Batch::default();
     for (part, text) in saved.parts.iter().zip(&files) {
-        write(part, text)?;
+        batch.write(part, |out| Ok(out.write_all(text.as_bytes())?))?;
     }
+    batch.finish()?;
     let mut base = Url::parse(&origin).context("the start URL has no origin")?;
     let places = names.iter().map(|name| {
         base.set_path(name);
@@ -256,12 +259,6 @@ fn is_ours(path: &Path) -> Result<bool> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
         Err(error) => Err(error).with_context(|| format!("could not read {}", path.display())),
     }
-}
-
-fn write(path: &Path, text: &str) -> Result<()> {
-    fs::File::create(path)
-        .and_then(|mut file| file.write_all(text.as_bytes()))
-        .with_context(|| format!("could not write {}", path.display()))
 }
 
 #[cfg(test)]

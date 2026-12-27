@@ -818,7 +818,7 @@ fn issue_rows<'a>(
     issues
         .iter()
         .map(|issue| {
-            let rule = rules[issue.code];
+            let rule = rules[&*issue.code];
             let detail = issue
                 .data
                 .parts(lang)

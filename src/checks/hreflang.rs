@@ -8,12 +8,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Answer, Detail, LinkedFrom, Part};
 use crate::explanations::{Lang, hreflang as texts};
 use crate::model::{HreflangSource, Page};
+use crate::saved::present;
 use crate::sitemap::MAX_FILES;
 
 pub(super) const FAMILY: Family = Family {
@@ -86,7 +87,7 @@ const REGIONS: &str = "\
     VN VU WF WS YE YT ZA ZM ZW";
 
 /// What is wrong with a code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum CodeProblem {
     /// It is not written as `es` or `es-MX`.
@@ -141,13 +142,13 @@ impl CodeProblem {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InvalidCode {
     pub code: String,
     pub problem: CodeProblem,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     Codes {
@@ -157,6 +158,7 @@ pub enum Finding {
     Target {
         #[serde(flatten)]
         answer: Answer,
+        #[serde(deserialize_with = "present")]
         redirect_to: Option<String>,
         noindex: bool,
         /// The pages that name it.
@@ -168,6 +170,7 @@ pub enum Finding {
     Canonicalised {
         canonical: String,
         /// `None` when only the page itself does.
+        #[serde(deserialize_with = "present")]
         alternate_of: Option<LinkedFrom>,
     },
 }
@@ -501,19 +504,19 @@ mod tests {
     }
 
     /// What this family finds: the rule, the URL and the detail.
-    fn found(pages: Vec<Page>) -> Vec<(&'static str, String, String)> {
+    fn found(pages: Vec<Page>) -> Vec<(String, String, String)> {
         ours(analyze(&crawl(pages, vec![])))
     }
 
-    fn ours(issues: Vec<Issue>) -> Vec<(&'static str, String, String)> {
+    fn ours(issues: Vec<Issue>) -> Vec<(String, String, String)> {
         issues
             .into_iter()
-            .filter_map(|i| Some((i.code.strip_prefix("hreflang-")?, i.url, i.detail)))
+            .filter_map(|i| Some((i.code.strip_prefix("hreflang-")?.into(), i.url, i.detail)))
             .collect()
     }
 
-    fn one(code: &'static str, url: &str, detail: &str) -> Vec<(&'static str, String, String)> {
-        vec![(code, url.into(), detail.into())]
+    fn one(code: &str, url: &str, detail: &str) -> Vec<(String, String, String)> {
+        vec![(code.into(), url.into(), detail.into())]
     }
 
     #[test]

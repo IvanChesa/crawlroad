@@ -7,15 +7,17 @@ use std::path::Path;
 
 use anstyle::{AnsiColor, Style};
 use anyhow::{Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::BRAND;
 use crate::checks::{Issue, RULES, Rule, Severity};
 use crate::explanations::{Lang, explanation_for, title_for};
 use crate::limits::Limits;
 use crate::link_graph::LinkGraph;
 use crate::model::CrawlResult;
-use crate::{BRAND, NAME};
+use crate::saved::{self, Saved};
+use crate::whole_file::Batch;
 
 mod html;
 mod screen;
@@ -24,7 +26,7 @@ mod sitemap_xml;
 use screen::Words;
 pub use sitemap_xml::check_path as check_sitemap_path;
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Summary {
     pub urls: usize,
     pub internal_urls: usize,
@@ -224,7 +226,7 @@ fn write_summary(
 
     let mut by_code: HashMap<&str, Vec<&Issue>> = HashMap::new();
     for issue in issues {
-        by_code.entry(issue.code).or_default().push(issue);
+        by_code.entry(&issue.code).or_default().push(issue);
     }
 
     for severity in SEVERITIES {
@@ -403,44 +405,40 @@ fn flag(value: bool) -> String {
     if value { "yes" } else { "no" }.to_string()
 }
 
-#[derive(Serialize)]
-struct JsonReport<'a> {
-    tool: &'static str,
-    version: &'static str,
-    summary: Summary,
-    issues: &'a [Issue],
-    crawl: &'a CrawlResult,
-}
-
 /// Write `report.html` (in `lang`), `pages.csv`, `links.csv`, `issues.csv`
 /// and `crawl.json` to `dir`, and `extracted.csv` when there are fields to
 /// extract. All but the first are data: they are the same whatever the
 /// language.
+///
+/// The files of an earlier crawl stay as they were until all of these are ready.
 pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
 
-    let path = dir.join("report.html");
-    let mut writer = std::io::BufWriter::new(
-        fs::File::create(&path).with_context(|| format!("could not write {}", path.display()))?,
-    );
-    html::write(&mut writer, crawl, issues, lang)
-        .and_then(|()| writer.flush())
-        .with_context(|| format!("could not write {}", path.display()))?;
+    let mut files = Batch::default();
+    files.write(&dir.join("report.html"), |out| {
+        Ok(html::write(out, crawl, issues, lang)?)
+    })?;
+    files.write(&dir.join("pages.csv"), |out| write_pages(out, crawl))?;
+    files.write(&dir.join("links.csv"), |out| write_links(out, crawl))?;
+    if !crawl.settings.extract.is_empty() {
+        files.write(&dir.join("extracted.csv"), |out| {
+            write_extracted(out, crawl)
+        })?;
+    }
+    files.write(&dir.join("issues.csv"), |out| write_issues(out, issues))?;
+    files.write(&dir.join(saved::FILE), |out| {
+        Ok(Saved::new(crawl, issues).write(out)?)
+    })?;
+    files.finish()
+}
 
+fn write_pages(out: &mut impl Write, crawl: &CrawlResult) -> Result<()> {
     // Pages linking to each URL.
     let mut inlinks: HashMap<&str, HashSet<&str>> = HashMap::new();
     for edge in crawl.edges.iter().filter(|e| e.from != e.to) {
         inlinks.entry(&edge.to).or_default().insert(&edge.from);
     }
-    let status: HashMap<&str, String> = crawl
-        .pages
-        .iter()
-        .map(|p| (p.url.as_str(), opt(&p.status)))
-        .collect();
-
-    let path = dir.join("pages.csv");
-    let mut csv = csv::Writer::from_path(&path)
-        .with_context(|| format!("could not write {}", path.display()))?;
+    let mut csv = csv::Writer::from_writer(out);
     csv.write_record([
         "url",
         "internal",
@@ -554,11 +552,16 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             }),
         ])?;
     }
-    csv.flush()?;
+    Ok(csv.flush()?)
+}
 
-    let path = dir.join("links.csv");
-    let mut csv = csv::Writer::from_path(&path)
-        .with_context(|| format!("could not write {}", path.display()))?;
+fn write_links(out: &mut impl Write, crawl: &CrawlResult) -> Result<()> {
+    let status: HashMap<&str, String> = crawl
+        .pages
+        .iter()
+        .map(|p| (p.url.as_str(), opt(&p.status)))
+        .collect();
+    let mut csv = csv::Writer::from_writer(out);
     csv.write_record([
         "from",
         "to",
@@ -589,49 +592,28 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             },
         ])?;
     }
-    csv.flush()?;
+    Ok(csv.flush()?)
+}
 
-    if !crawl.settings.extract.is_empty() {
-        write_extracted(&dir.join("extracted.csv"), crawl)?;
-    }
-
-    let path = dir.join("issues.csv");
-    let mut csv = csv::Writer::from_path(&path)
-        .with_context(|| format!("could not write {}", path.display()))?;
+fn write_issues(out: &mut impl Write, issues: &[Issue]) -> Result<()> {
+    let mut csv = csv::Writer::from_writer(out);
     csv.write_record(["severity", "code", "url", "detail"])?;
     for issue in issues {
         csv.write_record([
             issue.severity.as_str(),
-            issue.code,
+            &*issue.code,
             issue.url.as_str(),
             issue.detail.as_str(),
         ])?;
     }
-    csv.flush()?;
-
-    let path = dir.join("crawl.json");
-    let report = JsonReport {
-        tool: NAME,
-        version: env!("CARGO_PKG_VERSION"),
-        summary: Summary::new(crawl, issues),
-        issues,
-        crawl,
-    };
-    let file =
-        fs::File::create(&path).with_context(|| format!("could not write {}", path.display()))?;
-    let mut writer = std::io::BufWriter::new(file);
-    serde_json::to_writer_pretty(&mut writer, &report)?;
-    writer.flush()?;
-
-    Ok(())
+    Ok(csv.flush()?)
 }
 
 /// A row for each page that was read and a column for each field, in the order
 /// of the settings file. They are not in `pages.csv` because its columns are
 /// always the same, and these have the names that people choose.
-fn write_extracted(path: &Path, crawl: &CrawlResult) -> Result<()> {
-    let mut csv = csv::Writer::from_path(path)
-        .with_context(|| format!("could not write {}", path.display()))?;
+fn write_extracted(out: &mut impl Write, crawl: &CrawlResult) -> Result<()> {
+    let mut csv = csv::Writer::from_writer(out);
     let names = crawl
         .settings
         .extract
@@ -643,8 +625,7 @@ fn write_extracted(path: &Path, crawl: &CrawlResult) -> Result<()> {
         let values = values.map(|(_, values)| values.as_deref().unwrap_or_default().join(" | "));
         csv.write_record(std::iter::once(page.url.clone()).chain(values))?;
     }
-    csv.flush()?;
-    Ok(())
+    Ok(csv.flush()?)
 }
 
 #[cfg(test)]

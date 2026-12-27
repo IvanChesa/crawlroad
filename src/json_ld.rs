@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
 
@@ -72,7 +72,7 @@ const PROPERTIES: &[&str] = &[
 ];
 
 /// Why a block is not JSON.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JsonProblem {
     /// Two values with no comma between them. The usual cause is a quotation
@@ -96,7 +96,7 @@ pub enum JsonProblem {
 }
 
 /// A JSON-LD block that cannot be read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InvalidBlock {
     /// Its place among the JSON-LD blocks of the page: 1 is the first.
     pub block: usize,

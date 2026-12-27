@@ -166,7 +166,7 @@ async fn the_files_of_the_pages_are_checked_once() {
                 .iter()
                 .any(|start| issue.code.starts_with(start))
         })
-        .map(|issue| (issue.code, issue.url.clone(), issue.detail.clone()))
+        .map(|issue| (&*issue.code, issue.url.clone(), issue.detail.clone()))
         .collect();
     found.sort();
     assert_eq!(
@@ -261,7 +261,7 @@ async fn files_of_other_sites_are_checked_on_request() {
     let found: Vec<_> = issues
         .iter()
         .filter(|issue| issue.url == elsewhere("/gone.js"))
-        .map(|issue| issue.code)
+        .map(|issue| &*issue.code)
         .collect();
     assert_eq!(found, ["broken-resource"]);
 }

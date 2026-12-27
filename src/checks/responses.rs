@@ -1,6 +1,6 @@
 //! What the server answers: errors, no answer at all, slowness, plain HTTP.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::resources::only_loaded;
@@ -9,6 +9,7 @@ use crate::detail::{Answer, Detail, LinkedFrom, Part, failure};
 use crate::explanations::{Lang, responses as texts};
 use crate::limits::{Limit, Unit};
 use crate::model::Page;
+use crate::saved::present;
 use crate::urls;
 
 pub(super) const FAMILY: Family = Family {
@@ -35,7 +36,7 @@ pub(super) const FAMILY: Family = Family {
 
 pub(crate) const SLOW_MS: Limit = Limit::new("slow_ms", 2000, Unit::Milliseconds);
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     Slow {
@@ -44,6 +45,7 @@ pub enum Finding {
     Unreadable {
         /// As the crawler recorded it.
         problem: String,
+        #[serde(deserialize_with = "present")]
         linked_from: Option<LinkedFrom>,
     },
 }
@@ -106,7 +108,9 @@ fn check(site: &Site, issues: &mut Issues) {
     if let Some(page) = &site.crawl.missing_page
         && let Some(answer) = not_a_404(site, page)
     {
-        issues.add("no-404-status", &page.url, answer);
+        // It is next to the start page, which can move: `/`, `/en/`…
+        let site = Url::parse(&page.url).map(|url| url.origin().ascii_serialization());
+        issues.add_about("no-404-status", site.ok().as_deref(), &page.url, answer);
     }
 
     let slow_ms = site.limits.get(&SLOW_MS);
@@ -187,7 +191,7 @@ mod tests {
         ));
         let found: Vec<_> = issues
             .iter()
-            .map(|issue| (issue.code, issue.url.as_str(), issue.detail.as_str()))
+            .map(|issue| (&*issue.code, issue.url.as_str(), issue.detail.as_str()))
             .collect();
         assert_eq!(
             found,

@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::{Family, Issues, Severity, Site, rule};
@@ -15,6 +15,7 @@ use crate::explanations::{Lang, resources as texts};
 use crate::headers;
 use crate::limits::{Limit, Unit};
 use crate::model::{LinkKind, LoadKind, Loaded, Page};
+use crate::saved::present;
 use crate::urls;
 
 pub(super) const FAMILY: Family = Family {
@@ -65,7 +66,7 @@ const ALWAYS_HTTPS: &[&str] = &[
 const MAX_HOPS: usize = 20;
 
 /// The pages that use a file.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UsedBy {
     pub pages: usize,
     /// One of them.
@@ -84,7 +85,7 @@ impl UsedBy {
 }
 
 /// What a group of answers is made of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Page,
@@ -92,8 +93,18 @@ pub enum Kind {
     Script,
 }
 
+impl Kind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Kind::Page => "page",
+            Kind::Stylesheet => "stylesheet",
+            Kind::Script => "script",
+        }
+    }
+}
+
 /// Answers of one server with the same problem. It is told on the first.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Group {
     pub kind: Kind,
     /// How many have it.
@@ -128,7 +139,7 @@ impl Group {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     MixedContent {
@@ -139,10 +150,12 @@ pub enum Finding {
         #[serde(flatten)]
         answer: Answer,
         /// Where its redirects end, which is who gives the answer.
+        #[serde(deserialize_with = "present")]
         redirect_to: Option<String>,
         /// It answers 200, but with a web page.
         is_page: bool,
         /// The style sheet that names it, when no page does.
+        #[serde(deserialize_with = "present")]
         stylesheet: Option<String>,
         used_by: UsedBy,
     },
@@ -150,17 +163,21 @@ pub enum Finding {
         bytes: u64,
         used_by: UsedBy,
     },
-    Group(Group),
+    // Before the next one, which has only a part of its fields: that is how
+    // they are told apart when they are read back.
     Cache {
         /// Seconds that browsers can keep it. `None` when the server does not
         /// say.
+        #[serde(deserialize_with = "present")]
         cached_for_secs: Option<u64>,
         #[serde(flatten)]
         group: Group,
     },
+    Group(Group),
     Hsts {
         host: String,
         /// The header, when there is one and it turns HSTS off.
+        #[serde(deserialize_with = "present")]
         header: Option<String>,
     },
 }
@@ -430,7 +447,9 @@ fn check_servers(site: &Site, issues: &mut Issues) {
         }
     }
 
-    for ((_, kind), mut answers) in servers {
+    for ((host, kind), mut answers) in servers {
+        let about = format!("{host} {}", kind.as_str());
+        let about = Some(about.as_str());
         // The heaviest first: it is where there is most to gain.
         answers
             .uncompressed
@@ -445,7 +464,7 @@ fn check_servers(site: &Site, issues: &mut Issues) {
         let total = answers.total;
         if let Some((page, group)) = group(kind, total, &answers.uncompressed) {
             let found = Detail::Resources(Finding::Group(group));
-            issues.add("no-compression", &page.url, found);
+            issues.add_about("no-compression", about, &page.url, found);
         }
         if let Some((page, group)) = group(kind, total, &answers.short_cache) {
             let cached_for_secs = page.cached_for_secs;
@@ -453,11 +472,11 @@ fn check_servers(site: &Site, issues: &mut Issues) {
                 cached_for_secs,
                 group,
             };
-            issues.add("short-cache", &page.url, Detail::Resources(found));
+            issues.add_about("short-cache", about, &page.url, Detail::Resources(found));
         }
         if let Some((page, group)) = group(kind, total, &answers.no_store) {
             let found = Detail::Resources(Finding::Group(group));
-            issues.add("no-store-page", &page.url, found);
+            issues.add_about("no-store-page", about, &page.url, found);
         }
     }
 }
@@ -495,9 +514,12 @@ fn check_hsts(site: &Site, issues: &mut Issues) {
         let header = sent.get(&host);
         let on = header.is_some_and(|value| headers::hsts(value).0 > 0);
         if !on && !covered {
-            let header = header.cloned();
-            let missing = Finding::Hsts { host, header };
-            issues.add("missing-hsts", url, Detail::Resources(missing));
+            let missing = Finding::Hsts {
+                host: host.clone(),
+                header: header.cloned(),
+            };
+            let missing = Detail::Resources(missing);
+            issues.add_about("missing-hsts", Some(&host), url, missing);
         }
     }
 }
@@ -735,7 +757,7 @@ mod tests {
 
     fn told(issues: &[Issue]) -> Vec<(&str, &str, &str)> {
         let told = issues.iter();
-        told.map(|i| (i.code, i.url.as_str(), i.detail.as_str()))
+        told.map(|i| (&*i.code, i.url.as_str(), i.detail.as_str()))
             .collect()
     }
 
@@ -893,6 +915,43 @@ mod tests {
         let mut other = plain("https://cdn.com/x.js", LoadKind::Script, 90_000);
         other.internal = false;
         assert!(judged(vec![other], vec![]).is_empty());
+    }
+
+    /// The next crawl can tell it on another page, and it is the same problem.
+    #[test]
+    fn what_is_told_of_a_server_is_about_the_server() {
+        let keys = |first: &str| -> Vec<(String, String)> {
+            let page = |url: &str| Page {
+                size_bytes: Some(9000),
+                cache_control: Some("no-store".into()),
+                ..good(url)
+            };
+            let mut script = file(first, LoadKind::Script);
+            script.url += ".js";
+            script.cached_for_secs = Some(0);
+            script.content_encoding = None;
+            let mut crawl = crawl(vec![page(first), page("https://a.com/z"), script], vec![]);
+            crawl.hsts.clear();
+            let of = |issue: &Issue| {
+                assert!(issue.url.starts_with(first), "{issue:?}");
+                (issue.code.to_string(), issue.key().to_string())
+            };
+            analyze(&crawl).iter().map(of).collect()
+        };
+        let expected = [
+            ("no-compression", "a.com page"),
+            ("no-compression", "a.com script"),
+            ("short-cache", "a.com script"),
+            ("no-store-page", "a.com page"),
+            ("missing-hsts", "a.com"),
+        ];
+        let mut expected = expected.map(|(code, key)| (code.to_string(), key.to_string()));
+        expected.sort();
+        for first in ["https://a.com/a", "https://a.com/b"] {
+            let mut keys = keys(first);
+            keys.sort();
+            assert_eq!(keys, expected);
+        }
     }
 
     #[test]

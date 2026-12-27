@@ -9,15 +9,17 @@
 //! offer, is not judged: it does not have to be complete. When there is a
 //! doubt, nothing is said.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Detail, Part, plural};
 use crate::explanations::{Lang, structured_data as texts};
 use crate::json_ld::{InvalidBlock, ItemRef, JsonProblem};
 use crate::model::HtmlData;
+use crate::saved::present;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
@@ -458,35 +460,37 @@ const COMPLETES: &[&str] = &[
 const MAIN_TOO: &[&str] = &["mainEntity", "breadcrumb", "video"];
 
 /// Other pages where the same is wrong: with many, it is the template.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SameOn {
     pub other_pages: usize,
     /// One of them.
     pub example: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Unreadable {
     #[serde(flatten)]
     pub invalid: InvalidBlock,
     /// The pages where the block in the same place fails for the same reason.
+    #[serde(deserialize_with = "present")]
     pub same_on: Option<SameOn>,
 }
 
 /// Items of a type that lack the same.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Incomplete {
     #[serde(rename = "type")]
-    pub kind: &'static str,
+    pub kind: Cow<'static, str>,
     /// How many of them the page has.
     pub count: usize,
     /// What they lack. When any of several properties would do, they are
     /// together.
     pub missing: Vec<Vec<String>>,
+    #[serde(deserialize_with = "present")]
     pub same_on: Option<SameOn>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     Unreadable { unreadable_blocks: Vec<Unreadable> },
@@ -716,7 +720,7 @@ fn incomplete(html: &HtmlData) -> Vec<Incomplete> {
             match found.iter_mut().find(same) {
                 Some(known) => known.count += count,
                 None => found.push(Incomplete {
-                    kind,
+                    kind: kind.into(),
                     count,
                     missing,
                     same_on: None,
@@ -787,7 +791,7 @@ fn check(site: &Site, issues: &mut Issues) {
         .map(|(url, html)| (*url, incomplete(html)))
         .filter(|(_, items)| !items.is_empty())
         .collect();
-    let reason = |item: &Incomplete| (item.kind, item.missing.clone());
+    let reason = |item: &Incomplete| (item.kind.clone(), item.missing.clone());
     let repeated = Repeated::new(
         found
             .iter()
@@ -853,8 +857,8 @@ mod tests {
                 example: "https://a.com/b".into(),
             })
         };
-        let item = |kind, count, missing: &[&[&str]], same_on| Incomplete {
-            kind,
+        let item = |kind: &'static str, count, missing: &[&[&str]], same_on| Incomplete {
+            kind: kind.into(),
             count,
             missing: missing
                 .iter()
@@ -1177,7 +1181,7 @@ mod tests {
         let half =
             r##"{"@context":"https://schema.org","@type":"Product","@id":"/a#p","name":"A"}"##;
         let issues = found(vec![page("https://a.com/a", &[half, broken])]);
-        let codes: Vec<_> = issues.iter().map(|issue| issue.code).collect();
+        let codes: Vec<_> = issues.iter().map(|issue| &*issue.code).collect();
         assert_eq!(codes, ["structured-data-unreadable"]);
     }
 

@@ -4,14 +4,16 @@
 //! the rules, their limits, their logic, how they say what they found and
 //! their tests. `docs/ADDING-RULES.md` explains how to add one.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::config::Settings;
-use crate::detail::{Detail, LinkedFrom};
-use crate::explanations::Texts;
+use crate::detail::{Detail, LinkedFrom, Part};
+use crate::explanations::{Lang, Texts};
 use crate::limits::{Limit, Limits};
 use crate::model::{CrawlResult, Edge, HtmlData, Page};
 use crate::urls::split_page_number;
@@ -52,7 +54,7 @@ struct Family {
     check: fn(&Site, &mut Issues),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
     /// Broken for users or search engines. Fix first.
@@ -164,6 +166,88 @@ const NEED_LINKS_FOLLOWED: &[&str] = &[
     "no-404-status",
 ];
 
+/// The rules that find other things on the same site than when they were new,
+/// and how many times that has happened, counting from 1. Two crawls judged with
+/// different revisions of a rule cannot be compared on it: what changed may be
+/// the rule, not the site. A rule that is not here is in its first one.
+///
+/// These changed after version 0.1.0.
+const REVISIONS: &[(&str, u32)] = &[
+    ("canonical-broken", 2),
+    ("canonicalised", 2),
+    ("duplicate-content", 2),
+    ("duplicate-description", 2),
+    ("duplicate-title", 2),
+    ("internal-redirect-link", 2),
+    ("missing-canonical", 2),
+    ("missing-h1", 2),
+    ("multiple-canonicals", 2),
+    ("multiple-h1", 2),
+    ("not-in-sitemap", 2),
+    ("orphan-page", 2),
+];
+
+fn revision(code: &str) -> u32 {
+    let found = REVISIONS.iter().find(|(revised, _)| *revised == code);
+    found.map_or(1, |(_, revision)| *revision)
+}
+
+/// The rules of version 0.1.0, which did not write down which ones it ran.
+pub(crate) fn rules_of_0_1() -> impl Iterator<Item = &'static Rule> {
+    VERSION_0_1.iter().filter_map(|code| rule_for(code))
+}
+
+/// Whether the crawl looked where this rule looks. When it did not, that the
+/// rule found nothing says nothing: the settings left out what it needs, or
+/// the crawl was cut before getting to it. A rule that is not here needs only
+/// the pages.
+fn could_look(code: &str, crawl: &CrawlResult) -> bool {
+    let settings = &crawl.settings;
+    let whole = !crawl.truncated && !crawl.interrupted;
+    let every_link = whole && settings.max_depth.is_none() && settings.include.is_empty();
+    let sitemap = || crawl.sitemaps.iter().any(|file| file.status == Some(200));
+    match code {
+        "broken-external-link" => settings.check_external,
+        // The files are the last thing that is asked for.
+        "broken-resource" | "short-cache" => settings.check_resources && whole,
+        "few-inlinks" | "only-nofollow-links" => every_link,
+        "orphan-page" => every_link && sitemap(),
+        "not-in-sitemap" | "noindex-in-sitemap" | "sitemap-non-200" => sitemap(),
+        "no-sitemap" => !crawl.sitemaps.is_empty(),
+        "no-robots-txt" => crawl
+            .robots
+            .as_ref()
+            .is_some_and(|robots| robots.status.is_some()),
+        "blocked-by-robots" => settings.respect_robots,
+        "no-404-status" => {
+            let asked = crawl.missing_page.as_ref();
+            asked.is_some_and(|page| page.status.is_some())
+        }
+        "deep-page" => {
+            let deep = crawl.settings.limits.get(&links::DEEP_CLICKS);
+            settings.max_depth.is_none_or(|max| u64::from(max) > deep)
+        }
+        _ => true,
+    }
+}
+
+/// Among `rules`, the ones that did their work in `crawl`, each with its
+/// revision, and the ones that did not.
+pub(crate) fn work_done(
+    crawl: &CrawlResult,
+    rules: impl Iterator<Item = &'static Rule>,
+) -> (Vec<(&'static str, u32)>, Vec<&'static str>) {
+    let (mut run, mut not_run) = (Vec::new(), Vec::new());
+    for Rule { code, .. } in rules {
+        if runs(code, &crawl.settings) && could_look(code, crawl) {
+            run.push((*code, revision(code)));
+        } else {
+            not_run.push(*code);
+        }
+    }
+    (run, not_run)
+}
+
 /// The rules that run in a crawl with these settings.
 pub fn rules_in(settings: &Settings) -> impl Iterator<Item = &'static Rule> {
     RULES.iter().filter(|rule| runs(rule.code, settings))
@@ -171,7 +255,7 @@ pub fn rules_in(settings: &Settings) -> impl Iterator<Item = &'static Rule> {
 
 fn runs(code: &str, settings: &Settings) -> bool {
     let known = settings.mode.follows_links() || !NEED_LINKS_FOLLOWED.contains(&code);
-    known && !settings.disabled_rules.contains(&code)
+    known && !settings.disabled_rules.iter().any(|off| off == code)
 }
 
 /// Every limit that can be changed.
@@ -179,15 +263,71 @@ pub fn limits() -> impl Iterator<Item = &'static Limit> {
     FAMILIES.iter().flat_map(|family| family.limits)
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedIssue")]
 pub struct Issue {
     pub severity: Severity,
-    pub code: &'static str,
+    /// The code of its rule. When it is read from a file, it can be one that
+    /// this version does not know.
+    pub code: Cow<'static, str>,
+    /// Where it is told.
     pub url: String,
+    /// See [`Issue::key`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
     /// What was found, as a phrase in English.
     pub detail: String,
     /// The same, as data.
     pub data: Detail,
+}
+
+impl Issue {
+    /// What the problem is about. With the code of the rule, it says which
+    /// problem this is, in this crawl and in any other of the same site.
+    ///
+    /// It is the URL, except for the problems that are told once although they
+    /// are on many: those of a whole server, or of a loop of redirects. The URL
+    /// they are told on is an example, and another day it can be a different one.
+    ///
+    /// Several issues can have the same: two redirects that lead into one loop
+    /// are one problem.
+    pub fn key(&self) -> &str {
+        self.about.as_deref().unwrap_or(&self.url)
+    }
+
+    /// What was found, in one language. What a later version found, and this
+    /// one does not know how to say, is in English.
+    pub fn parts(&self, lang: Lang) -> Vec<Part<'_>> {
+        match self.data {
+            Detail::Unknown(_) => vec![Part::Text(self.detail.clone())],
+            _ => self.data.parts(lang),
+        }
+    }
+}
+
+/// An issue as it is in a file.
+#[derive(Deserialize)]
+struct SavedIssue {
+    severity: Severity,
+    code: String,
+    url: String,
+    about: Option<String>,
+    detail: String,
+    data: Value,
+}
+
+impl From<SavedIssue> for Issue {
+    fn from(saved: SavedIssue) -> Self {
+        let known = rule_for(&saved.code).map(|rule| rule.code.into());
+        Self {
+            severity: saved.severity,
+            code: known.unwrap_or(saved.code.into()),
+            url: saved.url,
+            about: saved.about,
+            detail: saved.detail,
+            data: Detail::read(saved.data),
+        }
+    }
 }
 
 struct Issues<'a> {
@@ -201,15 +341,23 @@ impl Issues<'_> {
         runs(code, self.settings)
     }
 
+    /// `url` has this problem.
     fn add(&mut self, code: &'static str, url: &str, data: Detail) {
+        self.add_about(code, None, url, data);
+    }
+
+    /// A problem that is told on `url` as an example. It is about `about`, which
+    /// has to be the same in the next crawl if the problem is: see [`Issue::key`].
+    fn add_about(&mut self, code: &'static str, about: Option<&str>, url: &str, data: Detail) {
         let rule = rule_for(code).unwrap_or_else(|| panic!("unknown rule {code}"));
         if !self.is_on(rule.code) {
             return;
         }
         self.found.push(Issue {
             severity: rule.severity,
-            code: rule.code,
+            code: rule.code.into(),
             url: url.to_string(),
+            about: about.filter(|about| *about != url).map(String::from),
             detail: data.to_string(),
             data,
         });
@@ -364,7 +512,7 @@ pub fn analyze(crawl: &CrawlResult) -> Vec<Issue> {
     // Stable, readable order: by rule, then by URL.
     let mut found = issues.found;
     let order: HashMap<&str, usize> = RULES.iter().enumerate().map(|(i, r)| (r.code, i)).collect();
-    found.sort_by(|a, b| (order[a.code], &a.url).cmp(&(order[b.code], &b.url)));
+    found.sort_by(|a, b| (order[&*a.code], &a.url).cmp(&(order[&*b.code], &b.url)));
     found
 }
 
@@ -389,6 +537,8 @@ pub(crate) mod testing {
             assert_eq!(detail.to_string(), *english);
             assert_eq!(detail.phrase(Lang::Es), *spanish);
             assert_eq!(serde_json::to_value(detail).unwrap(), *json, "{english}");
+            // And it can be read back, without taking it for something else.
+            assert_eq!(Detail::read(json.clone()), *detail, "{english}");
         }
     }
 
@@ -493,11 +643,11 @@ pub(crate) mod testing {
         }
     }
 
-    pub fn codes(issues: &[Issue], url: &str) -> Vec<&'static str> {
+    pub fn codes(issues: &[Issue], url: &str) -> Vec<String> {
         issues
             .iter()
             .filter(|i| i.url == url)
-            .map(|i| i.code)
+            .map(|i| i.code.to_string())
             .collect()
     }
 }
@@ -560,7 +710,7 @@ mod tests {
             codes(&analyze(&crawl), "https://a.com/"),
             vec!["missing-h1", "missing-lang"]
         );
-        crawl.settings.disabled_rules = vec!["missing-h1"];
+        crawl.settings.disabled_rules = vec!["missing-h1".into()];
         assert_eq!(
             codes(&analyze(&crawl), "https://a.com/"),
             vec!["missing-lang"]

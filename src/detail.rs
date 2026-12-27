@@ -16,7 +16,8 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::checks::{
     addresses, content, hreflang, indexing, links, metadata, redirects, resources, responses,
@@ -24,11 +25,14 @@ use crate::checks::{
 };
 use crate::explanations::Lang;
 use crate::model::Page;
+use crate::saved::present;
 
 /// What the server answered, or why there is no answer.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Answer {
+    #[serde(deserialize_with = "present")]
     pub status: Option<u16>,
+    #[serde(deserialize_with = "present")]
     pub error: Option<String>,
     pub blocked_by_robots: bool,
 }
@@ -58,7 +62,7 @@ impl Answer {
 }
 
 /// The pages that link to a URL.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinkedFrom {
     pub pages: usize,
     /// One of them.
@@ -78,7 +82,7 @@ impl LinkedFrom {
 }
 
 /// A tag that a page should have once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tag {
     Title,
@@ -88,7 +92,7 @@ pub enum Tag {
 }
 
 /// In JSON, an object with the fields of its kind, or `null`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Detail {
     /// The rule says it all.
@@ -98,7 +102,9 @@ pub enum Detail {
     Answer {
         #[serde(flatten)]
         answer: Answer,
+        #[serde(deserialize_with = "present")]
         redirect_to: Option<String>,
+        #[serde(deserialize_with = "present")]
         linked_from: Option<LinkedFrom>,
     },
     Linked {
@@ -116,18 +122,33 @@ pub enum Detail {
         example: String,
     },
 
-    // The findings of a single family.
+    // The findings of a single family. [`Detail::read`] reads them.
+    #[serde(skip_deserializing)]
     Addresses(addresses::Finding),
+    #[serde(skip_deserializing)]
     Content(content::Finding),
+    #[serde(skip_deserializing)]
     Hreflang(hreflang::Finding),
+    #[serde(skip_deserializing)]
     Indexing(indexing::Finding),
+    #[serde(skip_deserializing)]
     Links(links::Finding),
+    #[serde(skip_deserializing)]
     Metadata(metadata::Finding),
+    #[serde(skip_deserializing)]
     Redirects(redirects::Finding),
+    #[serde(skip_deserializing)]
     Resources(resources::Finding),
+    #[serde(skip_deserializing)]
     Responses(responses::Finding),
+    #[serde(skip_deserializing)]
     Sitemaps(sitemaps::Finding),
+    #[serde(skip_deserializing)]
     StructuredData(structured_data::Finding),
+
+    /// Read from a file, and with a shape that this version does not know.
+    #[serde(skip_deserializing)]
+    Unknown(Value),
 }
 
 /// A piece of a phrase.
@@ -142,6 +163,28 @@ pub enum Part<'a> {
 }
 
 impl Detail {
+    /// Read what [`Detail`] writes. The shape says what it is, so it is only
+    /// taken for something if writing that gives the same again.
+    pub(crate) fn read(data: Value) -> Self {
+        fn shape<'a, T: Deserialize<'a>>(data: &'a Value, of: fn(T) -> Detail) -> Option<Detail> {
+            let detail = of(T::deserialize(data).ok()?);
+            (serde_json::to_value(&detail).ok()? == *data).then_some(detail)
+        }
+        let read = shape(&data, |shared: Detail| shared)
+            .or_else(|| shape(&data, Detail::Addresses))
+            .or_else(|| shape(&data, Detail::Content))
+            .or_else(|| shape(&data, Detail::Hreflang))
+            .or_else(|| shape(&data, Detail::Indexing))
+            .or_else(|| shape(&data, Detail::Links))
+            .or_else(|| shape(&data, Detail::Metadata))
+            .or_else(|| shape(&data, Detail::Redirects))
+            .or_else(|| shape(&data, Detail::Resources))
+            .or_else(|| shape(&data, Detail::Responses))
+            .or_else(|| shape(&data, Detail::Sitemaps))
+            .or_else(|| shape(&data, Detail::StructuredData));
+        read.unwrap_or(Detail::Unknown(data))
+    }
+
     pub fn parts(&self, lang: Lang) -> Vec<Part<'_>> {
         match self {
             Detail::Addresses(finding) => finding.parts(lang),

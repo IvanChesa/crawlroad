@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Family, Issues, Severity, Site, duplicates, rule};
 use crate::detail::{Detail, LinkedFrom, Part, Tag, cantidad, plural};
@@ -14,6 +14,7 @@ use crate::explanations::{Lang, content as texts};
 use crate::limits::{Limit, Unit};
 use crate::main_text::hash_of;
 use crate::model::{HtmlData, Page};
+use crate::saved::present;
 use crate::urls::split_page_number;
 use crate::{not_found, similar};
 
@@ -64,7 +65,7 @@ const ERROR_WORDS_MAX: usize = 100;
 /// than this.
 const ERROR_WORDS_MAX_IN_TEXT: usize = 40;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     ImagesMissingAlt {
@@ -83,10 +84,13 @@ pub enum Finding {
     },
     Soft404 {
         /// The words with which it says that what was asked for is not there.
+        #[serde(deserialize_with = "present")]
         says: Option<String>,
         /// Without them: the address that does not exist and gets this same
         /// page.
+        #[serde(deserialize_with = "present")]
         same_as: Option<String>,
+        #[serde(deserialize_with = "present")]
         linked_from: Option<LinkedFrom>,
     },
 }
@@ -543,7 +547,7 @@ mod tests {
                     "duplicate-content",
                     NEAR_DUPLICATE,
                 ]
-                .contains(&issue.code)
+                .contains(&&*issue.code)
             })
             .map(|issue| {
                 format!("{} {}: {}", issue.code, issue.url, issue.detail)

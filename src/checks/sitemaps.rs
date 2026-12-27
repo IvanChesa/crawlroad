@@ -1,6 +1,6 @@
 //! The XML sitemaps against what the crawl found.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part, joined};
@@ -21,7 +21,7 @@ pub(super) const FAMILY: Family = Family {
     check,
 };
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Finding {
     NoSitemap { tried: Vec<String> },

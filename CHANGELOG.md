@@ -144,9 +144,26 @@ a public interface: any change to them is listed here.
 - New fields in `crawl.json`, left out when they have nothing to say: `extracted`
   in each page and, in `crawl.settings`, `mode` (`list` or `sitemap`), `list_urls`,
   `headers` (names) and `extract`.
+- `crawl.json` can be read again, to compare a crawl with a later one. It has these new
+  fields, and the README says how to use them:
+  - `format`, the number of the format, which is 1, and what makes it go up.
+  - `rules`: the ones that did their work, each with its revision (`run`), the ones that
+    did not (`not_run`) and the value of every limit (`limits`).
+  - `about`, in the issues that are told once although they are on many URLs: what they
+    are about, which stays the same when the URL they are told on changes. Left out in
+    the others.
+- In the library, `saved::read` reads a `crawl.json`, those of 0.1.0 included. It refuses,
+  saying why, what is not a crawl, is cut or damaged, or has a later format.
 
 ### Changed
 
+- Two crawls of a site that has not changed give the same files, except for the times
+  and dates. The pages and the links are in the order in which they were asked for;
+  before, it was the order in which the answers arrived. That order also decided which
+  pages `--max-pages` left out and which one was given as an example.
+- The files of `--output` and of `--save-sitemap` are written apart, in files that end in
+  `.part`, and take their place when all of them are ready. If the program is stopped or
+  the disk fills up, the ones there were stay as they were.
 - A page with a `meta refresh` that sends to another URL without waiting is no longer
   indexable: `not_indexable_because` says `meta refresh`. The rules about what a page
   says (title, headings, canonical…) leave it out.

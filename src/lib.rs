@@ -7,6 +7,9 @@
 //! 2. [`checks`] turns that record into a list of [`checks::Issue`]s.
 //! 3. [`report`] prints the summary and writes the HTML, CSV and JSON files.
 //!
+//! [`saved`] is `crawl.json`: what is in it, its format and how to read it
+//! again. [`whole_file`] writes files that are whole or are not there.
+//!
 //! [`link_graph`] joins the pages by their links, and has the link score.
 //! [`json_ld`] reads the structured data of a page. [`main_text`] is its text
 //! without menus nor footer, [`similar`] compares those texts, and
@@ -39,11 +42,13 @@ pub mod own_headers;
 pub mod parse;
 pub mod report;
 pub mod robots;
+pub mod saved;
 pub mod similar;
 pub mod sitemap;
 pub mod suggest;
 pub mod text_file;
 pub mod urls;
+pub mod whole_file;
 
 /// The name of the program, as in `Cargo.toml`: the command, and how it
 /// identifies itself to other programs.

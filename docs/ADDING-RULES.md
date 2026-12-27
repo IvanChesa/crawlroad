@@ -27,7 +27,27 @@ texts are in the file with the same name in `src/explanations/`.
    not followed, and there are no images nor files. If the rule would then say
    something false, or nothing, add its code to `NEED_LINKS_FOLLOWED` in
    `src/checks/mod.rs`.
-7. **Documentation.** `README.md` ("What it checks") and `CHANGELOG.md`.
+7. **Can it be that it did not look?** If a crawl can lack what the rule needs,
+   because of its settings or because it was cut, say when in `could_look`, in
+   the same file. Then that it found nothing is not taken for good news.
+8. **Documentation.** `README.md` ("What it checks") and `CHANGELOG.md`.
+
+### When it is told once
+
+Two crawls are compared by the rule and the URL of what they found. A rule that
+speaks once of many URLs tells it on one of them, and that is an example: the
+next crawl can have another. Use `issues.add_about("my-rule", Some(about), url,
+detail)`, where `about` is what the problem really belongs to and stays the
+same: a host, the target of the redirects… How many URLs there are does not go
+in `about`: it is in the data of the finding.
+
+### When a rule changes
+
+If a rule starts to find other things on the same site, or stops finding some,
+raise its number in `REVISIONS`, in `src/checks/mod.rs`. `crawl.json` carries it,
+and two crawls are not compared on a rule with two revisions: what changed would
+be the rule, not the site. A new phrase or another severity do not raise it, nor
+does a limit: their values are saved too.
 
 No order to keep: a new rule is reported after the older ones of its severity.
 Do not add it to `VERSION_0_1`.
@@ -54,7 +74,7 @@ these lines in shared files:
 |---|---|
 | `src/checks/mod.rs` | `pub(crate) mod <family>;` and `<family>::FAMILY,` in `FAMILIES` |
 | `src/explanations/mod.rs` | `pub(crate) mod <family>;` |
-| `src/detail.rs` | if it has a `Finding`: its name in the `use`, a variant of `Detail` and its line in `Detail::parts` |
+| `src/detail.rs` | if it has a `Finding`: its name in the `use`, a variant of `Detail` and its lines in `Detail::read` and `Detail::parts` |
 
 When two branches add a family each, git may ask about these lines: keep both.
 
@@ -64,3 +84,14 @@ When two branches add a family each, git may ask about these lines: keep both.
 `src/model.rs`, filled in `src/parse.rs` (the HTML) or `src/crawler.rs` (the
 answer of the server). It comes out in `crawl.json`, a public format: note it in
 `CHANGELOG.md`.
+
+That file is also read, by this version and by later ones. So a field needs a
+way to be read when it is not there:
+
+- Left out when it has nothing to say:
+  `#[serde(default, skip_serializing_if = "Option::is_none")]`.
+- Always written, but the published versions did not have it: `#[serde(default)]`,
+  if nothing false comes out of taking it for empty.
+
+A new field does not change the number of the format. Taking one away, renaming
+it or giving it another meaning does: see `src/saved.rs`.
