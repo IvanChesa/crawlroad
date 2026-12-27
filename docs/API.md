@@ -758,7 +758,7 @@ user of the computer who manages to read the address before the browser uses it 
 
 ## Writing the application
 
-- The page of the application is served with `script-src 'self'; style-src 'self'; connect-src 'self'`. Angular puts styles in the page: it will need a nonce, or `'unsafe-inline'` only for the styles. That is changed in `src/server/guard.rs`.
+- The page of the application is served with `script-src 'self'; style-src 'self'; connect-src 'self'`. Angular puts the styles of the components in the page, and they would not work: they go in the files of `app/src/styles/`.
 - With the development server of Angular the browser is at another address, and the program refuses it, as it has to. Its proxy has to change `Host` and
   `Origin` for the ones of the program, and to take away `Sec-Fetch-Site`. It is a setting of the proxy, not of the program.
 - To have a program to try things with: `crawlroad ui --no-browser --port 4351 --folder some/other/folder` prints the address with its ticket. Each time that it is run again

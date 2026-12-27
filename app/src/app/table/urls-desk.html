@@ -130,7 +130,7 @@
       </div>
     </div>
     <div class="g-body" role="rowgroup" [style.block-size.px]="rows().length * rowHeight()">
-      @for (row of inSight(); track row.at) {
+      @for (row of inSight(); track $index) {
         @let page = row.page;
         <!-- The keyboard is in the grid, that has the same with the Enter key. -->
         <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->

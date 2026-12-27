@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterOutlet } from '@angular/router';
+import { NoProgram } from '../core/api';
 import { Crawls } from '../core/crawls';
 import { Focus } from '../core/focus';
 import { Live } from '../core/live';
@@ -61,9 +62,12 @@ export class LivePage {
     });
     effect(() => {
       const [job, outcome, line] = [this.live.job(), this.live.outcome(), this.live.line()];
-      if (line !== 'open') return;
+      const isClosed = line === 'closed';
+      if (line !== 'open' && !(isClosed && outcome)) return;
       untracked(() => {
-        if (outcome?.kind === 'kept') void this.goToKept(outcome.crawl);
+        // Somebody quit the program, that can keep a crawl and not show it.
+        if (outcome?.kind === 'kept' && isClosed) this.leave(this.words.w().quit.kept);
+        else if (outcome?.kind === 'kept') void this.goToKept(outcome.crawl);
         else if (outcome?.kind === 'thrown_away') this.leave(this.words.w().live.thrownAway);
         else if (this.isShut()) this.focus.want();
         // Nothing has been crawled since the program was opened.
@@ -87,8 +91,10 @@ export class LivePage {
     const isElsewhere = !!document.activeElement?.closest('dialog, .dock');
     try {
       this.open.show(await this.open.read(id, this.words.lang()));
-    } catch {
-      // The page of the crawl says what happens.
+    } catch (error) {
+      // It was kept because somebody quit the program.
+      if (error instanceof NoProgram) return this.leave(this.words.w().quit.kept);
+      // For the rest, the page of the crawl says what happens.
     }
     this.open.justEnded.set(id);
     this.focus.skipNext();

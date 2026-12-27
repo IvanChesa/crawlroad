@@ -195,8 +195,6 @@ enum Command {
     },
 
     /// Open the application in the browser of this computer
-    // It is not ready: the server is there, and the application is not.
-    #[command(hide = true)]
     Ui {
         /// Port of this computer to use. By default 7623, or any other if it is
         /// taken

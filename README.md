@@ -1,6 +1,7 @@
 # Crawlroad
 
-Crawlroad is an SEO crawler for the command line, written in Rust.
+Crawlroad is an SEO crawler, written in Rust. It works on the command line, and
+[in your browser](#in-the-browser-crawlroad-ui) if you prefer not to use a terminal.
 
 Point it at a website and it walks every internal link, the way a search
 engine would, and tells you what is broken: dead links, redirect chains,
@@ -158,6 +159,32 @@ crawlroad https://example.com --output report --lang es
 ```
 
 Run `crawlroad --help` for every option.
+
+### In the browser: `crawlroad ui`
+
+```sh
+crawlroad ui
+```
+
+It opens an application in your browser. Write the address of a site and watch the
+crawl go. When it ends, each problem is a box of a strip: what it means, how to fix it
+and on which URLs, one after another until the end, where the report is.
+
+![The application with a finished crawl: on the left, a strip with one box for each problem and how many URLs have it; on the right, what the first problem means, how to fix it and the URLs that have it](docs/app.png)
+
+- **Everything stays on your computer.** The application comes inside the program,
+  which only answers to your browser. It asks nothing of the network but the site that
+  you crawl.
+- **The crawls are kept** in the folder `Crawlroad` of your user, or in the one of
+  `--folder`, until you delete them. Two crawls of a site can be compared.
+- **The files are the same**: `report.html`, the CSV files, `crawl.json` and the
+  sitemap. A `crawl.json` made on the command line can be added too.
+- **Closing the tab does not close the program.** Quit it from Settings, or with
+  Ctrl+C in the terminal.
+
+In English and Spanish. The settings file of `--config` is only for the command line for
+now. `--no-browser` prints the address instead of opening it, and `--port` changes the
+port.
 
 `--lang es` puts in Spanish what is there to be read: the summary, the reports
 and `crawlroad explain`. The data (`crawl.json` and the CSV files), `--help` and
@@ -780,11 +807,12 @@ there, `checks` decides what is wrong, `report` prints and writes it.
 The rules are in families, one file each in `src/checks/`:
 [how to add a rule](docs/ADDING-RULES.md). `diff` compares two crawls. The
 HTML reports are in `src/report/`: `html.rs` and `changes/html.rs` put together
-the files in `assets/`.
+the files in `assets/`. `crawlroad ui` is a local server, in `src/server/`, and an
+Angular application, [in `app/`](app/README.md), that is embedded already built.
 
 ## License
 
-[MIT](LICENSE), except the typefaces inside the HTML report: Barlow and Barlow
+[MIT](LICENSE), except the typefaces inside the HTML reports and the application: Barlow and Barlow
 Condensed, by Jeremy Tribby, under the
 [SIL Open Font License 1.1](src/report/assets/fonts/OFL.txt). Your reports are
 yours: neither licence puts conditions on what you do with them.

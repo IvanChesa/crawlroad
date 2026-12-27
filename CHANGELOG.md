@@ -172,9 +172,12 @@ a public interface: any change to them is listed here.
   folder that has `crawl.json.gz` and no `crawl.json`.
 - In the library, and only for what comes later: `kept`, a folder with the crawls that are
   kept, by site and date, each one with its notes. Only `crawlroad ui` uses it.
-- Internal, and not finished: `crawlroad ui`, a hidden command that serves an application
-  to the browser of the same computer. The server is there, with its interface in
-  `docs/API.md`, and the application is not. Building the program needs Rust 1.89.
+- `crawlroad ui`, an application in the browser of the same computer, in English and
+  Spanish: start a crawl, watch it go, look at the problems one by one, search all the
+  URLs, compare two crawls and save the report and the data. The crawls are kept in the
+  folder `Crawlroad` of the user, or in the one of `--folder`. It only listens to the
+  computer that it runs on. Its interface is in `docs/API.md`. Building the program needs
+  Rust 1.89, and nothing else: the application is in the repository already built.
 
 ### Changed
 

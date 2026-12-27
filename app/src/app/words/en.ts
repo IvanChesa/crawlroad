@@ -460,6 +460,7 @@ export const en = {
     keep: 'Keep it and quit',
     lose: 'Quit and lose it',
     closing: 'Crawlroad closes when the crawl has been kept.',
+    kept: 'The crawl has been kept. Open Crawlroad again to see it.',
   },
 
   table: {

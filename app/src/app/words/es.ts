@@ -463,6 +463,7 @@ export const es: AppWords = {
     keep: 'Guardarlo y salir',
     lose: 'Salir y perderlo',
     closing: 'Crawlroad se cierra cuando haya guardado el rastreo.',
+    kept: 'El rastreo está guardado. Abre Crawlroad otra vez para verlo.',
   },
 
   table: {
