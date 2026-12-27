@@ -20,11 +20,11 @@ not on crates.io.
 
 - Command line: it crawls, obeys robots.txt, reads sitemaps and records
   redirects hop by hop.
-- 49 checks in three levels (errors, warnings, notices).
+- 57 checks in three levels (errors, warnings, notices).
 - Summary on screen and, with `--output`, an HTML report, CSV and JSON.
 - `--fail-on` for continuous integration.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 146 tests; CI on Linux, Windows and macOS.
+- 192 tests; CI on Linux, Windows and macOS.
 
 What it does not do is in the table in section 6.
 
@@ -62,10 +62,17 @@ Status on 2026-12-26:
   the `Link` header and the sitemaps, with six rules. Not tested on a real
   site that has hreflang.
 - **Block 3.4, merged** (pull request 12) on 2026-12-26: five rules about
-  internal links and a link score for each page. Neither is in any published
-  version yet.
-- **Next:** 3.2 (structured data) and 3.3 (resources and headers), in parallel;
-  then 3.5, 3.6 and 3.7.
+  internal links and a link score for each page.
+- **Block 3.2, merged** (pull request 13) on 2026-12-27: the JSON-LD of each
+  page, with two rules. What each type needs comes from Google's documentation
+  of that day; not compared with its Rich Results Test. Microdata and RDFa are
+  left out.
+- **Block 3.3, merged** (pull request 14) on 2026-12-27: CSS, scripts and fonts
+  are requested, six rules about them and about the server, and the canonical
+  of the `Link` header counts. A crawl makes more requests than before;
+  `--no-resources` avoids it.
+- None of phase 3 is in any published version yet.
+- **Next:** 3.5, 3.6 and 3.7.
 
 ## 3. The field
 
@@ -259,7 +266,10 @@ Goal: cover what a technical SEO expects to find.
   `missing-h1` should take into account the `alt` of an image inside the
   `<h1>`. `duplicate-title` and `duplicate-description` should not fire
   between the pages of one list: Google says that they can share them.
-  `urls::split_page_number` tells which ones they are.
+  `urls::split_page_number` tells which ones they are. A page whose answer
+  cannot be read (bad or unknown compression, a connection that breaks) gets
+  `missing-title` and `missing-h1`, which is not true: it should say that the
+  answer cannot be read, and nothing about its content.
 - **3.6 URLs and redirects.** Upper case, parameters, inconsistent trailing
   slashes, `meta refresh`. `internal-redirect-link` should not fire on the URLs
   of a loop: its explanation says that the links work.
@@ -329,8 +339,8 @@ From general knowledge, not checked today on its site.
 |---|---|
 | Broken links, redirects, titles, descriptions, canonicals, robots, sitemaps | done (0.1) |
 | Reports and exports | done (CSV, JSON and HTML) |
-| hreflang, internal link score | done (0.3, not published yet) |
-| Structured data, near duplicates | phase 3 |
+| hreflang, internal link score, structured data, CSS and scripts | done (0.3, not published yet) |
+| Near duplicates | phase 3 |
 | Custom extraction and search, list mode, generating a sitemap | phase 3 |
 | Comparing crawls | phase 4 |
 | Graphical interface and visualisations | phases 1 and 5 |
