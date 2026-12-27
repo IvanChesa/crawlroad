@@ -357,6 +357,7 @@ dependencies = [
  "anstyle",
  "anyhow",
  "base64",
+ "brotli-decompressor",
  "chrono",
  "clap",
  "csv",

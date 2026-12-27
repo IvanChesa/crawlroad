@@ -1,6 +1,6 @@
 //! Reads the SEO-relevant parts of an HTML document.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::LazyLock;
 
@@ -10,9 +10,8 @@ use regex::bytes::Regex as BytesRegex;
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
-use crate::json_ld;
-use crate::model::{Hreflang, HtmlData, Link, LinkKind, add_name};
-use crate::urls;
+use crate::model::{Hreflang, HtmlData, Link, LinkKind, Load, LoadKind, add_name};
+use crate::{css, json_ld, urls};
 
 macro_rules! selector {
     ($name:ident, $css:literal) => {
@@ -41,6 +40,11 @@ selector!(WITH_ID, "[id]");
 selector!(
     SUBRESOURCE,
     r#"img[src], script[src], iframe[src], source[src], video[src], audio[src], link[rel~="stylesheet" i][href]"#
+);
+selector!(STYLE, "style");
+selector!(
+    LOADED,
+    r#"script[src], link[rel~="stylesheet" i][href], link[rel~="preload" i][href], link[rel~="modulepreload" i][href]"#
 );
 
 static META_CHARSET: LazyLock<BytesRegex> = LazyLock::new(|| {
@@ -171,10 +175,17 @@ fn split_outside(text: &str, separator: char) -> Vec<&str> {
     pieces
 }
 
-/// The hreflang annotations of a `Link` header, sent with `page_url`:
-/// `<https://a.com/es>; rel="alternate"; hreflang="es", <…>; …`
-pub fn link_header(value: &str, page_url: &Url) -> Vec<Hreflang> {
-    let mut found = Vec::new();
+/// What a `Link` header says of the page it comes with.
+#[derive(Debug, Default, PartialEq)]
+pub struct LinkHeader {
+    pub hreflang: Vec<Hreflang>,
+    pub canonical: Vec<String>,
+}
+
+/// Read a `Link` header, sent with `page_url`:
+/// `<https://a.com/es>; rel="alternate"; hreflang="es", <…>; rel="canonical"`
+pub fn link_header(value: &str, page_url: &Url) -> LinkHeader {
+    let mut found = LinkHeader::default();
     for link in split_outside(value, ',') {
         let mut pieces = split_outside(link, ';').into_iter();
         let target = pieces.next().map(str::trim).and_then(|target| {
@@ -184,27 +195,82 @@ pub fn link_header(value: &str, page_url: &Url) -> Vec<Hreflang> {
         let Some(target) = target else {
             continue;
         };
-        let (mut alternate, mut langs) = (false, Vec::new());
+        let (mut alternate, mut canonical, mut langs) = (false, false, Vec::new());
         for (name, value) in pieces.filter_map(|piece| piece.split_once('=')) {
             let value = value.trim().trim_matches('"');
             match name.trim().to_ascii_lowercase().as_str() {
                 "rel" => {
-                    alternate |= value
-                        .split_whitespace()
-                        .any(|rel| rel.eq_ignore_ascii_case("alternate"));
+                    let says = |wanted: &str| {
+                        let mut rels = value.split_whitespace();
+                        rels.any(|rel| rel.eq_ignore_ascii_case(wanted))
+                    };
+                    alternate |= says("alternate");
+                    canonical |= says("canonical");
                 }
                 // The standard lets a link have several.
                 "hreflang" => langs.push(value.trim().to_string()),
                 _ => {}
             }
         }
+        if canonical {
+            found.canonical.push(target.to_string());
+        }
         if alternate {
-            found.extend(langs.into_iter().map(|lang| Hreflang {
-                lang,
-                href: target.to_string(),
-            }));
+            found
+                .hreflang
+                .extend(langs.into_iter().map(|lang| Hreflang {
+                    lang,
+                    href: target.to_string(),
+                }));
         }
     }
+    found
+}
+
+/// The style sheets, scripts and fonts that a page asks for, once each. The
+/// images are among its links.
+fn loads(doc: &Html, base: &Url) -> Vec<Load> {
+    let mut found = Vec::new();
+    for el in doc.select(&LOADED).map(|el| el.value()) {
+        let kind = if el.name() == "script" {
+            // With another type it is data, or it waits for something, such as
+            // the consent to cookies: browsers do not ask for it.
+            let runs = match el.attr("type").map(str::trim) {
+                None | Some("") => true,
+                Some(kind) => {
+                    let kind = kind.to_ascii_lowercase();
+                    kind == "module" || kind.contains("javascript") || kind.contains("ecmascript")
+                }
+            };
+            // The ones with `nomodule` are for very old browsers.
+            (runs && el.attr("nomodule").is_none()).then_some(LoadKind::Script)
+        } else {
+            let is = |wanted: &str| {
+                let rel = el.attr("rel").unwrap_or_default();
+                rel.split_whitespace()
+                    .any(|rel| rel.eq_ignore_ascii_case(wanted))
+            };
+            let preloaded = el.attr("as").unwrap_or_default().trim();
+            match preloaded.to_ascii_lowercase().as_str() {
+                _ if is("stylesheet") => Some(LoadKind::Stylesheet),
+                _ if is("modulepreload") => Some(LoadKind::Script),
+                "style" => Some(LoadKind::Stylesheet),
+                "script" => Some(LoadKind::Script),
+                "font" => Some(LoadKind::Font),
+                _ => None,
+            }
+        };
+        let address = el.attr("src").or(el.attr("href")).unwrap_or_default();
+        if let (Some(kind), Some(url)) = (kind, urls::resolve(base, address)) {
+            let url = url.into();
+            found.push(Load { url, kind });
+        }
+    }
+    for style in doc.select(&STYLE) {
+        found.extend(css::loads(&style.text().collect::<String>(), base));
+    }
+    let mut seen = HashSet::new();
+    found.retain(|load: &Load| seen.insert(load.url.clone()));
     found
 }
 
@@ -342,6 +408,8 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
             });
         }
     }
+
+    data.loads = loads(&doc, &base);
 
     if page_url.scheme() == "https" {
         data.mixed_content = doc
@@ -551,6 +619,7 @@ mod tests {
     fn hreflang_in_the_link_header() {
         let read = |value: &str| -> Vec<(String, String)> {
             link_header(value, &Url::parse("https://shop.test/a/guide.pdf").unwrap())
+                .hreflang
                 .into_iter()
                 .map(|found| (found.lang, found.href))
                 .collect()
@@ -590,6 +659,73 @@ mod tests {
         ] {
             assert_eq!(read(other), vec![], "{other}");
         }
+    }
+
+    #[test]
+    fn canonical_in_the_link_header() {
+        let read = |value: &str| {
+            link_header(value, &Url::parse("https://shop.test/a/guide.pdf").unwrap()).canonical
+        };
+        assert_eq!(
+            read(
+                "</style.css>; rel=preload; as=style, <https://shop.test/guide>; rel=\"canonical\", \
+                 <https://shop.test/es>; rel=alternate; hreflang=es"
+            ),
+            ["https://shop.test/guide"]
+        );
+        assert_eq!(
+            read("<guide.html#top>; REL=Canonical, </b>; rel=\"canonical nofollow\""),
+            ["https://shop.test/a/guide.html", "https://shop.test/b"]
+        );
+        for other in [
+            "",
+            "https://shop.test/x; rel=canonical",
+            "<javascript:alert(1)>; rel=canonical",
+            "</x>; rel=\"not-canonical\"",
+            "</x>; title=\"rel=canonical\"",
+        ] {
+            assert_eq!(read(other), Vec::<String>::new(), "{other}");
+        }
+    }
+
+    #[test]
+    fn files_a_page_loads() {
+        let html = r#"<html><head><base href="/assets/">
+            <link rel="stylesheet" href="main.css?v=2"><link rel="StyleSheet" href="main.css?v=2">
+            <link rel="preload" as="font" href="/a.woff2" crossorigin>
+            <link rel="preload" as="style" href="late.css">
+            <link rel="preload" as="image" href="/hero.jpg">
+            <link rel="modulepreload" href="chunk.js"><link rel="icon" href="/favicon.ico">
+            <style>@import "more.css"; @font-face { src: url(/b.woff2) }</style>
+            </head><body>
+            <script src="main.js"></script><script type="module" src="https://cdn.test/m.js"></script>
+            <script type="text/javascript" src="old.js"></script>
+            <script type="text/plain" src="after-consent.js"></script>
+            <script src="data:text/javascript,1"></script><script>inline()</script>
+            <script nomodule src="very-old.js"></script><script src=""></script>
+            <!-- <script src="commented.js"></script> -->
+            </body></html>"#;
+        let found = parse(html, &Url::parse("https://shop.test/x/y").unwrap()).loads;
+        let mut found: Vec<_> = found
+            .iter()
+            .map(|load| (load.kind, load.url.trim_start_matches("https://shop.test")))
+            .collect();
+        found.sort_unstable();
+        use LoadKind::*;
+        assert_eq!(
+            found,
+            [
+                (Stylesheet, "/assets/late.css"),
+                (Stylesheet, "/assets/main.css?v=2"),
+                (Stylesheet, "/assets/more.css"),
+                (Script, "/assets/chunk.js"),
+                (Script, "/assets/main.js"),
+                (Script, "/assets/old.js"),
+                (Script, "https://cdn.test/m.js"),
+                (Font, "/a.woff2"),
+                (Font, "/b.woff2"),
+            ]
+        );
     }
 
     #[test]

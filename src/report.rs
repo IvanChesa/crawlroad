@@ -415,6 +415,11 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
         "json_ld_count",
         "content_hash",
         "link_score",
+        "canonical_header",
+        "content_encoding",
+        "cache_control",
+        "loaded_as",
+        "loaded_by",
     ])?;
     for page in &crawl.pages {
         let (indexable, reason) = page.indexability();
@@ -477,6 +482,11 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             num(html.json_ld_count),
             html.content_hash.clone(),
             opt(&page.link_score),
+            page.canonical_header.join(" | "),
+            opt(&page.content_encoding),
+            opt(&page.cache_control),
+            opt(&page.loaded.as_ref().map(|loaded| loaded.kind.as_str())),
+            opt(&page.loaded.as_ref().map(|loaded| loaded.pages)),
         ])?;
     }
     csv.flush()?;

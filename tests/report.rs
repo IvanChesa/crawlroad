@@ -329,15 +329,26 @@ async fn links_are_told_in_every_file() {
 
     // The score: the same in every file, and an average of 1.
     let pages = records("pages.csv");
-    assert_eq!(&pages[0][pages[0].len() - 1], "link_score");
-    assert_eq!(&pages[0][pages[0].len() - 2], "content_hash");
+    let last: Vec<&str> = pages[0].iter().skip(32).collect();
+    assert_eq!(
+        last,
+        [
+            "content_hash",
+            "link_score",
+            "canonical_header",
+            "content_encoding",
+            "cache_control",
+            "loaded_as",
+            "loaded_by"
+        ]
+    );
     let mut total = 0.0;
     for page in json["crawl"]["pages"].as_array().unwrap() {
         let url = page["url"].as_str().unwrap();
         let score = page["link_score"].as_f64();
         assert_eq!(score.is_some(), page["html"].is_object(), "{url}");
         let written = pages.iter().find(|row| &row[0] == url).unwrap();
-        let written = written[written.len() - 1].to_string();
+        let written = written[33].to_string();
         assert_eq!(written, score.map(|s| s.to_string()).unwrap_or_default());
         assert_eq!(row(&data, url).get("ls").and_then(Value::as_f64), score);
         total += score.unwrap_or_default();

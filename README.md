@@ -116,8 +116,11 @@ crawlroad https://example.com
 # Save everything: a report to read, and the data as CSV and JSON
 crawlroad https://example.com --output report
 
-# Also test the external links
+# Also test the external links, and the files that pages load from other sites
 crawlroad https://example.com --check-external
+
+# Only the pages and their images: no CSS, scripts nor fonts
+crawlroad https://example.com --no-resources
 
 # Go easy on a slow server: 2 requests at a time, 500 ms apart
 crawlroad https://example.com --concurrency 2 --delay 500
@@ -176,6 +179,9 @@ it is, without doubling its backslashes.
 | `deep_clicks` | 4 | `deep-page` (clicks from the start page) |
 | `inlinks_min` | 2 | `few-inlinks` (pages that link to one) |
 | `inlinks_site_min` | 20 | `few-inlinks` (with fewer indexable pages than this, the site is not checked) |
+| `image_kb` | 500 | `heavy-image` (KB, as it travels) |
+| `uncompressed_kb` | 2 | `no-compression` (KB; what is smaller is left alone) |
+| `cache_days` | 7 | `short-cache` (days) |
 
 - **Where it is looked for.** `crawlroad.toml` in the folder where you run the
   command, and nowhere else. `--config FILE` reads another one instead. When a
@@ -201,7 +207,7 @@ that are only in the sitemap or in hreflang, so it does not report orphans.
 | File         | One row per | Contents |
 |--------------|-------------|----------|
 | `report.html`| (crawl)     | the report: a page to read and to hand over |
-| `pages.csv`  | URL         | status, redirect target, click depth, response time, indexability and why, title, description, h1, canonical, robots directives, word count, links in and out, [link score](#the-link-score)… |
+| `pages.csv`  | URL         | status, redirect target, click depth, response time, indexability and why, title, description, h1, canonical, robots directives, word count, links in and out, [link score](#the-link-score), compression, cache, how many pages load it… |
 | `links.csv`  | link        | source, target, anchor text, nofollow, status of the target, what else the page calls the target, whether it counts for the link score |
 | `issues.csv` | issue       | severity, rule, URL, detail |
 | `crawl.json` | (crawl)     | the data of the three CSV files in one, with the settings of the crawl |
@@ -304,6 +310,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `noindex-in-sitemap` | Sitemap lists a noindex page |
 | `sitemap-non-200` | Sitemap lists a URL that redirects or fails |
 | `mixed-content` | HTTPS page loads resources over HTTP |
+| `broken-resource` | CSS, script or font that a page loads and does not get |
 | `hreflang-invalid-code` | hreflang with a language or region that does not exist, such as `en-UK` |
 | `hreflang-broken-target` | hreflang points to a URL that redirects, fails or cannot be indexed |
 | `hreflang-missing-return` | Pages name this one in their hreflang and it does not name them |
@@ -318,7 +325,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `internal-redirect-link` | Internal links point to a URL that redirects |
 | `broken-external-link` | External link target answers with an error (needs `--check-external`) |
 | `duplicate-title`, `duplicate-description`, `duplicate-content` | Shared by several indexable pages |
-| `multiple-titles`, `multiple-descriptions`, `multiple-canonicals` | The tag appears more than once |
+| `multiple-titles`, `multiple-descriptions`, `multiple-canonicals` | The tag appears more than once, or the canonical of the HTML and that of the `Link` header are different |
 | `missing-description`, `missing-h1` | The page has none |
 | `orphan-page` | In the sitemap, but no page links to it |
 | `link-without-text` | Internal links with no text, `alt`, `aria-label` or `title` |
@@ -327,6 +334,8 @@ not exist it suggests the closest ones and exits with status 2.
 | `image-missing-alt` | Images without an `alt` attribute |
 | `missing-lang`, `missing-viewport` | No `lang` on `<html>`; no viewport meta tag |
 | `hreflang-missing-self` | The page names its versions in other languages, but not itself |
+| `heavy-image` | Image of more than 500 KB that a page shows |
+| `no-compression` | HTML, CSS or scripts sent without gzip, Brotli or deflate |
 | `structured-data-missing-property` | JSON-LD without a property that Google requires for a rich result |
 
 **Notices**: good to know, often intentional.
@@ -338,7 +347,18 @@ not exist it suggests the closest ones and exits with status 2.
 `deep-page` (more than 4 clicks from the start), `no-sitemap`,
 `no-robots-txt`, `generic-link-text` ("click here", "leer más"…),
 `few-inlinks` (only one page links to it), `only-nofollow-links`,
-`hreflang-missing-x-default`.
+`hreflang-missing-x-default`, `short-cache` (CSS or scripts kept for less than 7
+days), `no-store-page` (pages for search results sent with `no-store`),
+`missing-hsts`.
+
+**What pages load** is told once for each file, with how many pages use it, and
+not once for each page. What depends on the server is told once for each server:
+`no-compression` and `short-cache` for each kind of file, `no-store-page` and
+`missing-hsts` for all its pages. None of those four looks at sites on your own
+computer.
+
+**Canonicals** are read from the HTML and from the `Link` header, which is the
+only place for that of a PDF. If both have one, that of the HTML counts.
 
 **hreflang** is read from the HTML, the `Link` header and the sitemaps, and the
 three are taken together. A site that does not use it gets none of these rules.
@@ -404,6 +424,16 @@ said on 2026-12-27, for these types and no others:
   to are fetched at the end and reported as orphans.
 - **Versions in other languages** that only hreflang names are fetched at the
   end too, if they are on the same site. Their links are not followed.
+- **CSS, scripts and fonts** are requested last, once each, however many pages
+  load them: the ones in the HTML of the pages that were reached by links, and
+  the fonts and other style sheets that the CSS of the site names. They follow
+  the same rules as everything else: robots.txt, `--delay`, `--include`,
+  `--exclude`, `--max-depth` and the limit of URLs, which counts them. As they go
+  last, they never take the place of a page. The ones on other sites are only
+  requested with `--check-external`. A site usually has a few dozen; to save those
+  requests, `--no-resources`.
+- **Only what is read is downloaded.** That is the HTML and the CSS. For images,
+  scripts and fonts the headers are enough, unless they do not say the size.
 - **Click depth** is the shortest path from the start URL; following a
   redirect costs no click.
 - **It does not run JavaScript.** It sees the HTML the server sends, which
@@ -413,7 +443,10 @@ said on 2026-12-27, for these types and no others:
 ## Not there yet
 
 - JavaScript rendering
-- Checking CSS, scripts and fonts for broken URLs
+- Images other than those in `<img src>`: `srcset`, `<picture>` and the
+  backgrounds in the CSS are not requested
+- Files that scripts load by themselves, and the fonts named in the CSS of other
+  sites
 - Structured data in microdata and RDFa
 - Comparing two crawls
 

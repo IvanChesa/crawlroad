@@ -28,7 +28,7 @@ use crate::config_file::CONFIG_FILE;
 use crate::detail::{Part, failure};
 use crate::explanations::{Lang, explanation_for, title_for};
 use crate::model::{
-    CrawlResult, HreflangSource, HtmlData, LinkKind, Page, RobotsInfo, SitemapFile,
+    CrawlResult, HreflangSource, HtmlData, LinkKind, LoadKind, Page, RobotsInfo, SitemapFile,
 };
 use crate::{BRAND, REPOSITORY};
 
@@ -266,6 +266,20 @@ struct PageRow<'a> {
     /// Size in bytes.
     #[serde(skip_serializing_if = "Option::is_none")]
     b: Option<u64>,
+    /// How it was compressed, and the bytes that travelled then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    z: Option<Cow<'a, str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    zb: Option<u64>,
+    /// Cache-Control.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cc: Option<Cow<'a, str>>,
+    /// Canonicals in the HTTP header.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    ch: Vec<CanonicalRef<'a>>,
+    /// Who loads it, when it is a style sheet, a script or a font.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lo: Option<LoadedRow<'a>>,
     /// Blocked by robots.txt.
     #[serde(skip_serializing_if = "is_false")]
     rb: bool,
@@ -307,6 +321,17 @@ struct PageRow<'a> {
     /// Only for pages that were read.
     #[serde(skip_serializing_if = "Option::is_none")]
     h: Option<HtmlRow<'a>>,
+}
+
+#[derive(Serialize)]
+struct LoadedRow<'a> {
+    kind: LoadKind,
+    /// How many pages load it, and one of them.
+    n: usize,
+    eg: Target<'a>,
+    /// The style sheet that names it, when no page does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    css: Option<Target<'a>>,
 }
 
 /// Page, link text, 1 when it is an image, 1 when it is nofollow.
@@ -627,6 +652,21 @@ fn page_rows<'a>(
                 d: page.depth,
                 ms: page.response_ms,
                 b: page.size_bytes,
+                z: clipped(&page.content_encoding),
+                zb: page.transferred_bytes,
+                cc: clipped(&page.cache_control),
+                ch: page
+                    .canonical_header
+                    .iter()
+                    .take(H1_MAX)
+                    .map(|url| canonical(page, url))
+                    .collect(),
+                lo: page.loaded.as_ref().map(|loaded| LoadedRow {
+                    kind: loaded.kind,
+                    n: loaded.pages,
+                    eg: target(&loaded.example, index),
+                    css: loaded.stylesheet.as_deref().map(|url| target(url, index)),
+                }),
                 rb: page.blocked_by_robots,
                 sm: page.in_sitemap,
                 xr: clipped(&page.x_robots_tag),
@@ -676,6 +716,14 @@ fn target<'a>(url: &'a str, index: &HashMap<&str, usize>) -> Target<'a> {
     }
 }
 
+fn canonical<'a>(page: &Page, url: &'a str) -> CanonicalRef<'a> {
+    if url == page.url {
+        CanonicalRef::Itself(1)
+    } else {
+        CanonicalRef::Url(url)
+    }
+}
+
 fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
     let several = |count: usize| (count > 1).then_some(count);
     let (title, title_length) = html.title.as_deref().map(clip).unzip();
@@ -688,13 +736,7 @@ fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
         dl: description_length.flatten(),
         dn: several(html.description_count),
         mr: clipped(&html.meta_robots),
-        c: html.canonical.as_deref().map(|url| {
-            if url == page.url {
-                CanonicalRef::Itself(1)
-            } else {
-                CanonicalRef::Url(url)
-            }
-        }),
+        c: html.canonical.as_deref().map(|url| canonical(page, url)),
         cn: several(html.canonical_count),
         h1: html
             .h1
