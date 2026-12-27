@@ -26,7 +26,7 @@ not on crates.io.
 - Only a list of URLs or only the sitemaps, own headers, fields taken from every
   page and a `sitemap.xml` made from the crawl.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 386 tests; CI on Linux, Windows and macOS.
+- 388 tests; CI on Linux, Windows and macOS.
 
 What it does not do is in the table in section 6.
 
@@ -106,7 +106,10 @@ Status on 2026-12-27:
   `--help` and opens a provisional page. Attacked from other pages in a browser and
   from another program, and nothing got in. Not tried in Firefox or Safari, by
   another user of the same computer, nor letting it open the browser by itself.
-- **Next:** 5.3, the application.
+- **Two crawls that end at the same time, fixed** (pull request 24) on 2026-12-27: one
+  of them could be lost, and so could one that ended while the last crawl of its site
+  was being deleted. The CI of `main` found it on Windows after block 5.2.
+- **Next:** 5.3, the application, started on 2026-12-27.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
