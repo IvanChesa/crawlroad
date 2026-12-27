@@ -56,6 +56,45 @@ a public interface: any change to them is listed here.
   `alt`, `aria-label` or `title` of the link and the texts of its other links to
   it) and `also_followed` (the link is `nofollow`, but the page has another to the
   same URL that is not).
+- The style sheets, scripts and fonts that the pages load are requested, once
+  each, at the end of the crawl. `--no-resources` turns it off. **A crawl has more
+  URLs and makes more requests than before**: they are rows in `pages.csv` and
+  `crawl.json`, count towards `--max-pages` and, with `--check-external`, include
+  the ones on other sites.
+- Six new rules about what pages load and how the server sends it. The first two
+  are told once for each file, and the rest once for each server:
+  - `broken-resource` (error): a style sheet, script or font that fails, or that
+    comes as a web page. `broken-page`, `fetch-error` and `broken-external-link`
+    are still only for what is linked or shown as an image.
+  - `heavy-image` (warning): its limit is `image_kb`.
+  - `no-compression` (warning): HTML, CSS or scripts. Its limit is
+    `uncompressed_kb`.
+  - `short-cache` (notice): CSS or scripts. Its limit is `cache_days`.
+  - `no-store-page` (notice): indexable pages with `Cache-Control: no-store`.
+  - `missing-hsts` (notice): a site with HTTPS and without
+    `Strict-Transport-Security`.
+- New columns in `pages.csv`, after the ones there were: `canonical_header`,
+  `content_encoding`, `cache_control`, and `loaded_as` and `loaded_by` (what a
+  file is for the pages that load it, and how many they are).
+- New fields in `crawl.json`. In each page, left out when they have nothing to say:
+  `canonical_header`, `content_encoding`, `transferred_bytes`, `cache_control`,
+  `cached_for_secs` and `loaded`. In `crawl`, `hsts`, the header of each host that
+  sends it. In `crawl.settings`, `check_resources`.
+- In the report, the sheet of a URL has its compression, its `Cache-Control`, the
+  canonical of its HTTP header and, for a style sheet, a script or a font, how many
+  pages load it.
+
+### Changed
+
+- The canonical in the `Link` header counts, when the HTML has none, for every
+  rule about canonicals and for `indexable`. A page that only had it there no longer
+  gets `missing-canonical`, and a page or a PDF whose header names another URL is
+  now `canonicalised` and not indexable. `multiple-canonicals` is also reported when
+  the HTML and the header do not agree. The `canonical` column is still that of the
+  HTML.
+- Requests say `Accept-Encoding: gzip, br, deflate`, and `Accept: */*` for style
+  sheets, scripts and fonts. `size_bytes` is still the size without compression; it
+  is empty for a compressed file that was not read.
 
 ### Fixed
 

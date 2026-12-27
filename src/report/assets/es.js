@@ -97,7 +97,7 @@ const TEXT = (() => {
     notRequested: 'No se ha pedido',
     notRequestedShort: 'no pedida',
     errorAnswer: 'Error',
-    kinds: { external: 'Enlace a otra web', page: 'Página', redirect: 'Redirección', url: 'URL', image: 'Imagen', pdf: 'PDF', file: 'Archivo' },
+    kinds: { external: 'En otra web', page: 'Página', redirect: 'Redirección', url: 'URL', image: 'Imagen', stylesheet: 'Hoja CSS', script: 'Script', font: 'Fuente', pdf: 'PDF', file: 'Archivo' },
     kindAndType: (kind, type) => `${kind} (${type})`,
     redirectsTo: (target) => `Redirige a ${target}`,
     /** Why a URL cannot be indexed, by the value in the data. */
@@ -126,7 +126,7 @@ const TEXT = (() => {
       if (broken) parts.push(count(broken, 'URL rota', 'URL rotas'));
       if (s.blocked_by_robots) parts.push(`${count(s.blocked_by_robots, 'bloqueada', 'bloqueadas')} por robots.txt`);
       return `${tool} empezó en ${seed}, siguió todos los enlaces y encontró ${urls(s.internal_urls)}: ${list(parts)}.`
-        + (s.external_urls_checked ? ` También comprobó ${count(s.external_urls_checked, 'enlace', 'enlaces')} a otras webs.` : '')
+        + (s.external_urls_checked ? ` También comprobó ${urls(s.external_urls_checked)} de otras webs.` : '')
         + ` El rastreo duró ${duration}.`;
     },
     truncated: (limit) => `El rastreo se detuvo al llegar a su límite de ${urls(limit)}. La web tiene más URL de las que recoge este informe.`,
@@ -164,7 +164,7 @@ const TEXT = (() => {
     clicksUnit: (n) => (n === 1 ? 'clic' : 'clics'),
     unlinked: { name: 'En el sitemap, pero ninguna página las enlaza', short: 'Sin enlaces', unit: 'solo en el sitemap' },
     unlinkedVersions: { name: 'En el sitemap o en hreflang, pero ninguna página las enlaza', short: 'Sin enlaces', unit: 'sitemap o hreflang' },
-    external: { name: 'Enlaces a otras webs', short: 'Fuera', unit: 'otras webs' },
+    external: { name: 'En otras webs', short: 'Fuera', unit: 'otras webs' },
     rowLabel: (name, n) => `${name}: ${urls(n)}`,
     deeper: (clicks) => `A más de ${count(clicks, 'clic', 'clics')}. Los buscadores visitan menos las páginas tan alejadas.`,
     urls,
@@ -208,7 +208,7 @@ const TEXT = (() => {
     sortable: 'Se puede ordenar',
     all: 'Todas',
     issueFilter: { any: 'Cualquiera', err: 'Con errores', warn: 'Con avisos', note: 'Con notas', none: 'Sin hallazgos', oneCheck: 'Una comprobación' },
-    kindFilter: { all: 'Todas', page: 'Páginas', file: 'Imágenes y otros archivos', ext: 'Enlaces a otras webs' },
+    kindFilter: { all: 'Todas', page: 'Páginas', file: 'Imágenes y otros archivos', ext: 'En otras webs' },
     tableStatus: (n, total, from, to, column, order) =>
       `${n === total ? urls(n) : `${num(n)} de ${urls(total)} ${n === 1 ? 'cumple' : 'cumplen'} los filtros`}.`
       + (from ? ` Se ven de la ${num(from)} a la ${num(to)}.` : '')
@@ -222,7 +222,7 @@ const TEXT = (() => {
       started: 'Empezó',
       took: 'Duró',
       urlsFound: 'URL encontradas',
-      urlsFoundValue: (inside, outside) => `${num(inside)} de esta web${outside ? `, y ${count(outside, 'enlace comprobado', 'enlaces comprobados')} a otras webs` : ''}`,
+      urlsFoundValue: (inside, outside) => `${num(inside)} de esta web${outside ? `, y ${count(outside, 'comprobada', 'comprobadas')} en otras webs` : ''}`,
       ranToTheEnd: 'Llegó al final',
       stoppedAtLimit: (limit) => `No: se detuvo en el límite de ${urls(limit)}`,
       wasInterrupted: 'No: se interrumpió',
@@ -240,7 +240,8 @@ const TEXT = (() => {
       sitemaps: 'Sitemaps',
       read: 'Se leen',
       notRead: 'No se leen',
-      external: 'Enlaces a otras webs',
+      resources: 'CSS, scripts y fuentes',
+      external: 'Otras webs',
       checked: 'Se comprueban',
       notChecked: 'No se comprueban',
       subdomains: 'Subdominios',
@@ -263,7 +264,7 @@ const TEXT = (() => {
       notes: (limits) => [
         'Las páginas se leen tal como las envía el servidor. No se ejecutan los scripts, así que no se ven los enlaces ni los textos que solo aparecen con JavaScript.',
         'La profundidad de una URL es el menor número de clics desde la URL de inicio. Seguir una redirección no cuenta como clic.',
-        'Las imágenes y los demás archivos se piden para ver si responden. Solo se lee el contenido de las páginas HTML.',
+        'Las imágenes, las hojas CSS, los scripts y los demás archivos se piden para ver si responden. Solo se lee el contenido de las páginas HTML, y el de las hojas CSS para encontrar sus fuentes.',
         `Límites: un title debería tener entre ${limits.title[0]} y ${limits.title[1]} caracteres, y una meta description, entre ${limits.description[0]} y ${limits.description[1]}. Una respuesta es lenta a partir de ${count(limits.slow_ms / 1000, 'segundo', 'segundos')}, y una página está muy alejada a más de ${count(limits.deep_clicks, 'clic', 'clics')}.`,
         'La puntuación de enlace de una página dice cuánto apuntan a ella los enlaces de esta web. Sale solo de los enlaces de links.csv que cuentan para ella, con el método de PageRank: 1 es la página media de esta web y 2, el doble. No dice nada de los enlaces de otras webs ni de la posición en un buscador.',
         'No hay una puntuación global. Los errores son cosas rotas, los avisos es probable que perjudiquen y las notas a menudo son intencionadas: lo que cuenta es cuáles importan en esta web.',
@@ -290,6 +291,9 @@ const TEXT = (() => {
       contentType: 'Tipo de contenido',
       responseTime: 'Tiempo de respuesta',
       size: 'Tamaño',
+      compression: 'Compresión',
+      compressionValue: (how, size) => (size ? `${how}, ${size} por la red` : how),
+      cache: 'Cache-Control',
       redirectsTo: 'Redirige a:',
       loop: 'Vuelve a una URL ya visitada: es un bucle de redirecciones.',
       indexing: 'Indexación',
@@ -303,6 +307,7 @@ const TEXT = (() => {
       canonical: 'Canonical',
       thisUrl: 'Esta URL',
       canonicalTags: (n) => `(${num(n)} etiquetas canonical)`,
+      canonicalHeader: '(en la cabecera HTTP)',
       metaRobots: 'Meta robots',
       robotsHeader: 'X-Robots-Tag',
       versions: 'Versiones por idioma (hreflang)',
@@ -338,6 +343,11 @@ const TEXT = (() => {
       present: 'Sí',
       missing: 'Falta',
       insecure: 'Recursos por HTTP',
+      use: 'Uso',
+      usedBy: 'Lo cargan',
+      usedByOne: 'La página',
+      usedByExample: 'Por ejemplo',
+      namedInSheet: 'Lo pide',
       links: 'Enlaces',
       clicks: 'Clics desde el inicio',
       notLinked: 'Ninguna página la enlaza',

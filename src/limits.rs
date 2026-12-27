@@ -22,6 +22,10 @@ pub enum Unit {
     Clicks,
     /// "2 pages".
     Pages,
+    /// Of 1024 bytes: "500 KB".
+    Kilobytes,
+    /// "7 days".
+    Days,
 }
 
 /// A number that a rule compares with, and that people can change.
@@ -53,6 +57,9 @@ impl Limit {
             (Unit::Clicks, Lang::Es) => ("clic", "clics"),
             (Unit::Pages, Lang::En) => ("page", "pages"),
             (Unit::Pages, Lang::Es) => ("página", "páginas"),
+            (Unit::Kilobytes, _) => ("KB", "KB"),
+            (Unit::Days, Lang::En) => ("day", "days"),
+            (Unit::Days, Lang::Es) => ("día", "días"),
         };
         let (number, single) = match self.unit {
             Unit::Milliseconds => (
@@ -125,6 +132,9 @@ mod tests {
             (Unit::Clicks, 1, "1 click", "1 clic"),
             (Unit::Pages, 1, "1 page", "1 página"),
             (Unit::Pages, 20, "20 pages", "20 páginas"),
+            (Unit::Kilobytes, 500, "500 KB", "500 KB"),
+            (Unit::Days, 1, "1 day", "1 día"),
+            (Unit::Days, 7, "7 days", "7 días"),
         ] {
             assert_eq!(say(unit, value, Lang::En), en);
             assert_eq!(say(unit, value, Lang::Es), es);

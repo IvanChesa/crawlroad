@@ -101,7 +101,7 @@ const PER_PAGE = 50;
 const statusText = (p) => (p.s ? `${p.s}${TEXT.reasons[p.s] ? ' ' + TEXT.reasons[p.s] : ''}` : p.rb ? TEXT.blocked : p.e ? TEXT.noAnswer : TEXT.notRequested);
 const statusShort = (p) => (p.s ? String(p.s) : p.rb ? TEXT.blockedShort : p.e ? TEXT.noAnswerShort : TEXT.notRequestedShort);
 const kindOf = (p) => TEXT.kinds[
-  p.x ? 'external' : p.h ? 'page' : p.cls === 'redirect' ? 'redirect' : p.cls !== 'ok' || !p.ct ? 'url'
+  p.lo && p.cls !== 'redirect' ? p.lo.kind : p.x ? 'external' : p.h ? 'page' : p.cls === 'redirect' ? 'redirect' : p.cls !== 'ok' || !p.ct ? 'url'
   : p.ct.startsWith('image/') ? 'image' : p.ct === 'application/pdf' ? 'pdf' : p.ct.startsWith('text/html') ? 'page' : 'file'];
 /** What a row of the table says where a page would show its title. */
 const aboutOf = (p) =>
@@ -460,17 +460,23 @@ function addFinds(det, howMany) {
 }
 
 // ------------------------------------------------------------ all URLs
+/** A file, or a URL of another site: whether it can be indexed says nothing. */
+const notForSearch = (p) => p.x || onlyLoaded(p) || (!p.h && p.cls === 'ok');
+/** What a page loads has no links, and that is not a zero. */
+const onlyLoaded = (p) => !!p.lo && !p.n;
+const linksIn = (p) => (onlyLoaded(p) ? null : p.n ?? 0);
+
 // `val` is what a column sorts by. URLs with no value go last in both directions.
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0), byNumber = (a, b) => a - b;
 const COLS = [
   { key: 'url', val: (p) => p.u, cmp: byText },
   { key: 'status', val: (p) => p.s, cmp: byNumber },
   { key: 'depth', num: true, val: (p) => p.d, cmp: byNumber },
-  { key: 'index', val: (p) => (p.x || (!p.h && p.cls === 'ok') ? null : p.ix ? 0 : 1), cmp: byNumber },
+  { key: 'index', val: (p) => (notForSearch(p) ? null : p.ix ? 0 : 1), cmp: byNumber },
   { key: 'title', val: (p) => p.h?.t, cmp: collator.compare },
   { key: 'issues', first: -1, val: (p) => p.w8, cmp: byNumber },
   { key: 'ms', num: true, first: -1, val: (p) => p.ms, cmp: byNumber },
-  { key: 'inl', num: true, first: -1, val: (p) => p.n ?? 0, cmp: byNumber },
+  { key: 'inl', num: true, first: -1, val: linksIn, cmp: byNumber },
 ].map((c) => ({ ...c, ...TEXT.columns[c.key] }));
 
 function renderTableTools() {
@@ -503,14 +509,14 @@ function syncTableTools() {
 
 function rowHtml(p) {
   const [about, quiet] = p.h ? (p.h.t ? [said(p, p.h.t), false] : [TEXT.noTitle, true]) : [esc(aboutOf(p)), true];
-  const indexable = p.x || (!p.h && p.cls === 'ok') ? '' : p.ix ? TEXT.yes : `${TEXT.no}<span class="sub">${esc(whyNot(p))}</span>`;
+  const indexable = notForSearch(p) ? '' : p.ix ? TEXT.yes : `${TEXT.no}<span class="sub">${esc(whyNot(p))}</span>`;
   const found = SEV.filter((s) => p[SEV_KEY[s]]).map((s) =>
     `<span class="iss">${sign(SEV_SIGN[s])}${num(p[SEV_KEY[s]])}<span class="vh"> ${TEXT.severity[s].noun(p[SEV_KEY[s]])}</span></span>`).join('');
   return `<tr data-row="${p.i}"><td class="col-url">${urlButton(p.i, 'table')}<span class="sub only-narrow">${about}</span></td>`
     + `<td class="col-status"><span class="st">${sign(markOf(p, 'response'))}${esc(statusShort(p))}</span></td>`
     + `<td class="col-depth num">${p.d ?? ''}</td><td class="col-index">${indexable}</td>`
     + `<td class="col-title">${quiet ? `<span class="sub">${about}</span>` : about}</td>`
-    + `<td class="col-issues">${found}</td><td class="col-ms num">${ms(p.ms)}</td><td class="col-inl num">${num(p.n ?? 0)}</td></tr>`;
+    + `<td class="col-issues">${found}</td><td class="col-ms num">${ms(p.ms)}</td><td class="col-inl num">${onlyLoaded(p) ? '' : num(p.n ?? 0)}</td></tr>`;
 }
 
 function renderTable() {
@@ -576,6 +582,7 @@ function renderAbout() {
       [A.timeout, A.timeoutValue(st.timeout_secs)],
       [A.robots, st.respect_robots ? A.obeyed : A.ignored],
       [A.sitemaps, st.use_sitemaps ? A.read : A.notRead],
+      [A.resources, st.check_resources ? A.checked : A.notChecked],
       [A.external, st.check_external ? A.checked : A.notChecked],
       [A.subdomains, st.include_subdomains ? A.crawled : A.notCrawled],
       [A.include, filter(st.include)],
@@ -648,15 +655,22 @@ function sheetBody(p) {
     [W.contentType, esc(p.ct ?? '')],
     [W.responseTime, ms(p.ms)],
     [W.size, bytes(p.b)],
+    (p.z || p.h || p.lo) && p.cls === 'ok' && [W.compression, p.z ? W.compressionValue(esc(p.z), p.zb == null ? '' : bytes(p.zb)) : TEXT.none],
+    p.s && [W.cache, esc(p.cc ?? TEXT.none)],
   ]));
   if (p.r != null) out.push(`<p>${W.redirectsTo}</p>`, hops(p));
 
   if (!p.x) {
+    const canonical = (c) => (c === 1 ? W.thisUrl : R.index.has(c) ? urlButton(R.index.get(c)) : `<span class="u">${esc(c)}</span>`);
+    const canonicals = [
+      h?.c != null && canonical(h.c) + (h.cn ? aside(W.canonicalTags(h.cn)) : ''),
+      ...(p.ch ?? []).filter((c) => c !== h?.c).map((c) => canonical(c) + aside(W.canonicalHeader)),
+    ].filter(Boolean);
     out.push(`<h2>${W.indexing}</h2>`, facts([
-      [W.indexable, h || p.cls !== 'ok' ? (p.ix ? TEXT.yes : W.notBecause(esc(whyNot(p)))) : W.notAPage],
+      [W.indexable, !notForSearch(p) ? (p.ix ? TEXT.yes : W.notBecause(esc(whyNot(p)))) : W.notAPage],
       [W.robots, p.rb ? W.robotsForbids : W.robotsAllows],
       [W.inSitemap, p.sm ? TEXT.yes : TEXT.no],
-      h && [W.canonical, h.c == null ? TEXT.none : (h.c === 1 ? W.thisUrl : R.index.has(h.c) ? urlButton(R.index.get(h.c)) : `<span class="u">${esc(h.c)}</span>`) + (h.cn ? aside(W.canonicalTags(h.cn)) : '')],
+      (h || canonicals.length) && [W.canonical, canonicals.join('<br>') || TEXT.none],
       h && [W.metaRobots, esc(h.mr ?? TEXT.none)],
       p.s && [W.robotsHeader, esc(p.xr ?? TEXT.none)],
     ]));
@@ -690,6 +704,17 @@ function sheetBody(p) {
       [W.openGraph, h.og ? W.present : W.missing],
       h.mx && [W.insecure, num(h.mx)],
     ]));
+  }
+
+  if (p.lo) {
+    const at = (to) => (typeof to === 'number' ? urlButton(to) : `<span class="u">${esc(to)}</span>`);
+    out.push(`<h2>${W.use}</h2>`, facts([
+      [W.usedBy, W.pages(p.lo.n)],
+      [p.lo.n > 1 ? W.usedByExample : W.usedByOne, at(p.lo.eg)],
+      p.lo.css != null && [W.namedInSheet, at(p.lo.css)],
+    ]));
+    // Nothing links to it: the rest is about links.
+    if (onlyLoaded(p)) return out.join('');
   }
 
   const redirecting = redirectingTo(p);

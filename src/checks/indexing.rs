@@ -4,8 +4,9 @@ use serde::Serialize;
 
 use super::links::{PAGINATED_CANONICAL, canonical_to_first_page};
 use super::{Family, Issues, Severity, Site, rule};
-use crate::detail::{Answer, Detail, Part, Tag};
+use crate::detail::{Answer, Detail, Part, Tag, joined};
 use crate::explanations::{Lang, indexing as texts};
+use crate::model::Page;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
@@ -47,11 +48,34 @@ pub enum Finding {
         canonical: String,
         canonical_answer: Answer,
     },
+    /// The HTML and the `Link` header do not agree, or the header has several.
+    CanonicalsInHeader {
+        canonical_html: Option<String>,
+        canonical_header: Vec<String>,
+    },
 }
 
 impl Finding {
     pub(crate) fn parts(&self, lang: Lang) -> Vec<Part<'_>> {
         let (canonical, answer) = match self {
+            Finding::CanonicalsInHeader {
+                canonical_html,
+                canonical_header,
+            } => {
+                let (html, header) = match lang {
+                    Lang::En => ("HTML: ", "HTTP header: "),
+                    Lang::Es => ("HTML: ", "cabecera HTTP: "),
+                };
+                let mut parts = Vec::new();
+                if let Some(canonical) = canonical_html {
+                    parts.push(Part::Text(html.into()));
+                    parts.push(Part::Url(canonical));
+                    parts.push(Part::Text("; ".into()));
+                }
+                parts.push(Part::Text(header.into()));
+                parts.extend(joined(canonical_header, ", "));
+                return parts;
+            }
             Finding::Canonical { canonical } => (canonical, None),
             Finding::BrokenCanonical {
                 canonical,
@@ -84,40 +108,23 @@ fn check(site: &Site, issues: &mut Issues) {
         }
     }
 
-    for (page, html) in site.html_pages() {
+    for (page, _) in site.html_pages() {
         let url = page.url.as_str();
-        match &html.canonical {
-            None => issues.add("missing-canonical", url, Detail::None),
-            Some(canonical) if canonical != url => {
-                let elsewhere = Finding::Canonical {
-                    canonical: canonical.clone(),
-                };
-                // Said once, by the rule that knows more about it.
-                if !issues.is_on(PAGINATED_CANONICAL)
-                    || canonical_to_first_page(site, page, html).is_none()
-                {
-                    issues.add("canonicalised", url, Detail::Indexing(elsewhere));
-                }
-                if let Some(target) = site.by_url.get(canonical.as_str())
-                    && target.status != Some(200)
-                {
-                    let broken = Finding::BrokenCanonical {
-                        canonical: canonical.clone(),
-                        canonical_answer: Answer::of(target),
-                    };
-                    issues.add("canonical-broken", url, Detail::Indexing(broken));
-                }
-            }
-            Some(_) => {}
-        }
-        if html.canonical_count > 1 {
-            let tag = Tag::Canonical;
-            let count = html.canonical_count;
-            issues.add("multiple-canonicals", url, Detail::Repeated { tag, count });
+        check_canonical(site, page, issues);
+        if page.canonical().is_none() {
+            issues.add("missing-canonical", url, Detail::None);
         }
         if page.noindex() {
             issues.add("noindex", url, Detail::None);
         }
+    }
+    // A PDF can also be in search results, and say its canonical in the header.
+    // The images and the files of a page are not there for that.
+    for page in site.crawl.pages.iter().filter(|page| {
+        let read = page.internal && page.status == Some(200) && page.html.is_none();
+        read && page.loaded.is_none() && !page.is_type("image/")
+    }) {
+        check_canonical(site, page, issues);
     }
 
     if let Some(robots) = &site.crawl.robots
@@ -136,6 +143,46 @@ fn check(site: &Site, issues: &mut Issues) {
     }
 }
 
+/// Check the canonical of `page`, if it has any.
+fn check_canonical(site: &Site, page: &Page, issues: &mut Issues) {
+    let url = page.url.as_str();
+    let html = page.html.as_ref();
+    if let Some(canonical) = page.canonical().filter(|canonical| *canonical != url) {
+        // Said once, by the rule that knows more about it.
+        let of_a_list = html.and_then(|html| canonical_to_first_page(site, page, html));
+        if of_a_list.is_none() || !issues.is_on(PAGINATED_CANONICAL) {
+            let elsewhere = Finding::Canonical {
+                canonical: canonical.into(),
+            };
+            issues.add("canonicalised", url, Detail::Indexing(elsewhere));
+        }
+        if let Some(target) = site.by_url.get(canonical)
+            && target.status != Some(200)
+        {
+            let broken = Finding::BrokenCanonical {
+                canonical: canonical.into(),
+                canonical_answer: Answer::of(target),
+            };
+            issues.add("canonical-broken", url, Detail::Indexing(broken));
+        }
+    }
+
+    let tags = html.map_or(0, |html| html.canonical_count);
+    // The same one in both places is a normal way of doing it.
+    let differ = |other: &String| Some(other.as_str()) != page.canonical();
+    if tags > 1 {
+        let tag = Tag::Canonical;
+        let repeated = Detail::Repeated { tag, count: tags };
+        issues.add("multiple-canonicals", url, repeated);
+    } else if page.canonical_header.iter().any(differ) {
+        let several = Finding::CanonicalsInHeader {
+            canonical_html: html.and_then(|html| html.canonical.clone()),
+            canonical_header: page.canonical_header.clone(),
+        };
+        issues.add("multiple-canonicals", url, Detail::Indexing(several));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -143,7 +190,6 @@ mod tests {
     use super::*;
     use crate::checks::analyze;
     use crate::checks::testing::*;
-    use crate::model::Page;
 
     #[test]
     fn findings() {
@@ -198,7 +244,67 @@ mod tests {
                 "su canonical es https://a.com/x, que no se ha pedido",
                 json(None, None, false),
             ),
+            (
+                Detail::Indexing(Finding::CanonicalsInHeader {
+                    canonical_html: Some("https://a.com/x".into()),
+                    canonical_header: path(),
+                }),
+                "HTML: https://a.com/x; HTTP header: https://a.com/1, https://a.com/2",
+                "HTML: https://a.com/x; cabecera HTTP: https://a.com/1, https://a.com/2",
+                json!({"canonical_html": "https://a.com/x", "canonical_header": path()}),
+            ),
         ]);
+    }
+
+    #[test]
+    fn a_canonical_in_the_header() {
+        let (url, other) = ("https://a.com/p", "https://a.com/other");
+        let with = |html: Option<&str>, header: &[&str]| {
+            let mut page = good(url);
+            let data = page.html.as_mut().unwrap();
+            data.canonical = html.map(String::from);
+            data.canonical_count = html.iter().len();
+            page.canonical_header = header.iter().map(ToString::to_string).collect();
+            page
+        };
+        let found = |page: Page| {
+            let gone = status(other, 404);
+            let mut found = codes(&analyze(&crawl(vec![page, gone], vec![])), url);
+            found.sort_unstable();
+            found
+        };
+        assert_eq!(found(with(None, &[])), ["missing-canonical"]);
+        assert!(found(with(None, &[url])).is_empty());
+        assert!(found(with(Some(url), &[url])).is_empty());
+        assert_eq!(
+            found(with(None, &[other])),
+            ["canonical-broken", "canonicalised"]
+        );
+        assert_eq!(found(with(Some(url), &[other])), ["multiple-canonicals"]);
+        assert_eq!(found(with(None, &[url, other])), ["multiple-canonicals"]);
+
+        // The first page of a list, from the header too.
+        let mut second = with(None, &["https://a.com/p"]);
+        second.url = "https://a.com/p?page=2".into();
+        let issues = analyze(&crawl(vec![second], vec![]));
+        assert_eq!(
+            codes(&issues, "https://a.com/p?page=2"),
+            ["paginated-canonical"]
+        );
+
+        // A PDF, but not an image.
+        for (content_type, expected) in [
+            (
+                "application/pdf",
+                &["canonical-broken", "canonicalised"][..],
+            ),
+            ("image/png", &[]),
+        ] {
+            let mut file = with(None, &[other]);
+            file.html = None;
+            file.content_type = Some(content_type.into());
+            assert_eq!(found(file), expected);
+        }
     }
 
     #[test]

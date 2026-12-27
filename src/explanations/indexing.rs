@@ -31,32 +31,34 @@ pub(crate) const MULTIPLE_CANONICALS: Texts = Texts {
     en: Text {
         title: "More than one canonical",
         meaning: "The page has more than one canonical link, the tag that names its main \
-            version. It is reported even when they all give the same URL.",
+            version, or the ones in its HTML and in its `Link` HTTP header are different. \
+            Several tags are reported even when they all give the same URL.",
         why: "If the canonicals name different URLs, search engines are likely to ignore them \
             all and choose the main version themselves. If they agree nothing is wrong yet, \
             but a change in only one of them would create the conflict.",
         fix: "Keep one `<link rel=\"canonical\">` in the `<head>`, with the right URL. The \
             usual cause is that two parts of the site write it, such as the theme and an SEO \
-            plugin: switch it off in one of them.",
+            plugin, or a plugin and the server: switch it off in one of them.",
     },
     es: Text {
         title: "Más de un canonical",
         meaning: "La página tiene más de un canonical, la etiqueta que señala su versión \
-            principal. Aparece aquí aunque todos indiquen la misma URL.",
+            principal, o el de su HTML y el de su cabecera HTTP `Link` son distintos. Si hay \
+            varias etiquetas, aparece aquí aunque todas indiquen la misma URL.",
         why: "Si los canonicals señalan URL distintas, lo más probable es que los buscadores \
             los ignoren todos y elijan la versión principal por su cuenta. Si coinciden, \
             todavía no pasa nada, pero bastaría con cambiar uno para crear el conflicto.",
         fix: "Deja un solo `<link rel=\"canonical\">` en el `<head>`, con la URL correcta. Lo \
             habitual es que lo escriban dos partes de la web, como el tema y un plugin de \
-            SEO: desactívalo en una de ellas.",
+            SEO, o un plugin y el servidor: desactívalo en una de ellas.",
     },
 };
 
 pub(crate) const MISSING_CANONICAL: Texts = Texts {
     en: Text {
         title: "Page without a canonical",
-        meaning: "The HTML of the page has no canonical link, the tag that names the main \
-            version of a page. A canonical sent as an HTTP header is not detected.",
+        meaning: "Neither the HTML of the page nor its `Link` HTTP header has a canonical, \
+            which names the main version of a page.",
         why: "The same page can often be opened at several addresses, for example with \
             tracking parameters at the end. Without a canonical, search engines decide which \
             one is the main one.",
@@ -66,9 +68,8 @@ pub(crate) const MISSING_CANONICAL: Texts = Texts {
     },
     es: Text {
         title: "Página sin canonical",
-        meaning: "El HTML de la página no tiene canonical, la etiqueta que señala la versión \
-            principal de una página. Si el canonical se envía en una cabecera HTTP, no se \
-            detecta.",
+        meaning: "Ni el HTML de la página ni su cabecera HTTP `Link` tienen canonical, que \
+            señala la versión principal de una página.",
         why: "Una misma página se suele poder abrir desde varias direcciones, por ejemplo con \
             parámetros de seguimiento al final. Sin canonical, son los buscadores quienes \
             deciden cuál es la principal.",

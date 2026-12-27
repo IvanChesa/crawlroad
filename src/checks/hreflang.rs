@@ -298,8 +298,8 @@ fn redirected<'a>(site: &Site<'a>, mut url: &'a str) -> &'a str {
 /// its own.
 fn settled<'a>(site: &Site<'a>, url: &'a str) -> &'a str {
     let url = redirected(site, url);
-    let html = site.by_url.get(url).and_then(|page| page.html.as_ref());
-    match html.and_then(|html| html.canonical.as_deref()) {
+    let page = site.by_url.get(url).copied();
+    match page.and_then(Page::canonical) {
         Some(canonical) => redirected(site, canonical),
         None => url,
     }
@@ -372,15 +372,14 @@ fn check(site: &Site, issues: &mut Issues) {
             .flat_map(|named| &named.by)
             .map(|(from, _)| *from)
             .collect();
-        let canonical = page.html.as_ref().and_then(|html| html.canonical.as_ref());
-        match (page.indexability().1, canonical) {
+        match (page.indexability().1, page.canonical()) {
             // A canonical that comes back to the page through a redirect is
             // wrong, but it does not name another page.
             ("canonicalised", Some(canonical)) if redirected(site, canonical) != url => {
                 let itself = page.hreflang().any(|(_, found)| found.href == url);
                 if (itself || !by.is_empty()) && !same_language(page, canonical, &named) {
                     let finding = Finding::Canonicalised {
-                        canonical: canonical.clone(),
+                        canonical: canonical.into(),
                         alternate_of: pages(&by),
                     };
                     issues.add("hreflang-canonicalised", url, Detail::Hreflang(finding));

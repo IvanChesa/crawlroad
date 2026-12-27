@@ -1,5 +1,6 @@
 //! What the crawler records. Nothing here judges; see `checks` for that.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -100,6 +101,46 @@ pub struct Hreflang {
     pub href: String,
 }
 
+/// A file that a page needs to be seen, other than its images.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LoadKind {
+    Stylesheet,
+    Script,
+    Font,
+}
+
+impl LoadKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LoadKind::Stylesheet => "stylesheet",
+            LoadKind::Script => "script",
+            LoadKind::Font => "font",
+        }
+    }
+}
+
+/// A file that a page or a style sheet loads, already resolved to an absolute
+/// URL.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Load {
+    pub url: String,
+    pub kind: LoadKind,
+}
+
+/// Who loads a style sheet, a script or a font.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Loaded {
+    pub kind: LoadKind,
+    /// The pages that load it, by themselves or through a style sheet.
+    pub pages: usize,
+    /// The first of them, in alphabetical order.
+    pub example: String,
+    /// The style sheet that names it, when no page does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stylesheet: Option<String>,
+}
+
 /// The three places where hreflang annotations can be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HreflangSource {
@@ -142,6 +183,10 @@ pub struct HtmlData {
     /// Moved into [`Edge`]s by the crawler.
     #[serde(skip)]
     pub links: Vec<Link>,
+    /// Style sheets, scripts and fonts. The crawler turns them into
+    /// [`Page::loaded`] of each file.
+    #[serde(skip)]
+    pub loads: Vec<Load>,
 }
 
 /// One URL the crawler knows about.
@@ -173,6 +218,25 @@ pub struct Page {
     /// hreflang annotations in the entry of this URL in the sitemaps.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hreflang_sitemap: Vec<Hreflang>,
+    /// Canonicals in the `Link` header. See [`Page::canonical`].
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub canonical_header: Vec<String>,
+    /// `Content-Encoding`: how the answer was compressed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_encoding: Option<String>,
+    /// Bytes of a compressed answer as it travelled. `size_bytes` is what is
+    /// inside, and only for what was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transferred_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_control: Option<String>,
+    /// Seconds that a browser can keep the answer without asking again, from
+    /// `Cache-Control` or `Expires`. `None` when they do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_for_secs: Option<u64>,
+    /// Who loads this URL, when it is a style sheet, a script or a font.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded: Option<Loaded>,
     pub html: Option<HtmlData>,
 }
 
@@ -200,6 +264,27 @@ impl Page {
                     .iter()
                     .map(|found| (HreflangSource::Sitemap, found)),
             )
+    }
+
+    /// The canonical of the page: the one in its HTML or, without it, the one
+    /// in the `Link` header.
+    pub fn canonical(&self) -> Option<&str> {
+        let in_html = self.html.as_ref().and_then(|h| h.canonical.as_deref());
+        in_html.or(self.canonical_header.first().map(String::as_str))
+    }
+
+    /// Whether the content type is this one, such as `text/html`. With a final
+    /// slash, any of its family: `image/`.
+    pub fn is_type(&self, wanted: &str) -> bool {
+        let found = self.content_type.as_deref().unwrap_or_default();
+        let found = found.split(';').next().unwrap_or_default().trim();
+        if wanted.ends_with('/') {
+            found
+                .get(..wanted.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(wanted))
+        } else {
+            found.eq_ignore_ascii_case(wanted)
+        }
     }
 
     /// `noindex` (or `none`) in the meta robots tag or the X-Robots-Tag header.
@@ -236,10 +321,7 @@ impl Page {
         if self.noindex() {
             return (false, "noindex");
         }
-        if let Some(html) = &self.html
-            && let Some(canonical) = &html.canonical
-            && canonical != &self.url
-        {
+        if self.canonical().is_some_and(|url| url != self.url) {
             return (false, "canonicalised");
         }
         (true, "")
@@ -292,6 +374,10 @@ pub struct CrawlResult {
     pub sitemaps: Vec<SitemapFile>,
     /// Distinct in-scope URLs listed across all sitemaps.
     pub sitemap_urls: usize,
+    /// The `Strict-Transport-Security` header of each host that sends it over
+    /// HTTPS.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hsts: BTreeMap<String, String>,
     #[serde(serialize_with = "as_secs")]
     pub duration: Duration,
     /// `max_pages` was reached before the site was fully crawled.
@@ -391,5 +477,29 @@ mod tests {
         assert_eq!(p.indexability(), (false, "canonicalised"));
         p.html.as_mut().unwrap().canonical = Some("https://a.com/".into());
         assert!(p.indexability().0);
+    }
+
+    #[test]
+    fn the_canonical_can_be_in_the_header() {
+        let mut p = ok_page();
+        p.canonical_header = vec!["https://a.com/other".into()];
+        assert_eq!(p.indexability(), (false, "canonicalised"));
+        // What the page says of itself goes first.
+        p.html.as_mut().unwrap().canonical = Some("https://a.com/".into());
+        assert_eq!(p.canonical(), Some("https://a.com/"));
+        assert!(p.indexability().0);
+        // A PDF has no other place for it.
+        p.html = None;
+        assert_eq!(p.indexability(), (false, "canonicalised"));
+    }
+
+    #[test]
+    fn content_types() {
+        let mut p = ok_page();
+        assert!(!p.is_type("text/html") && !p.is_type("image/"));
+        p.content_type = Some("Text/HTML; charset=utf-8".into());
+        assert!(p.is_type("text/html") && !p.is_type("text/css"));
+        p.content_type = Some("image/svg+xml".into());
+        assert!(p.is_type("image/") && !p.is_type("image/svg"));
     }
 }

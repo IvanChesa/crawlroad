@@ -39,6 +39,8 @@ pub struct Config {
     pub use_sitemaps: bool,
     /// Also request external link targets to see whether they are broken.
     pub check_external: bool,
+    /// Request the style sheets, scripts and fonts that the pages load.
+    pub check_resources: bool,
     /// Treat subdomains of the seed host as internal.
     pub include_subdomains: bool,
     /// Only follow internal links matching one of these (if any are given).
@@ -68,6 +70,7 @@ impl Config {
             respect_robots: true,
             use_sitemaps: true,
             check_external: false,
+            check_resources: true,
             include_subdomains: false,
             include: Vec::new(),
             exclude: Vec::new(),
@@ -123,6 +126,7 @@ pub struct Settings {
     pub respect_robots: bool,
     pub use_sitemaps: bool,
     pub check_external: bool,
+    pub check_resources: bool,
     pub include_subdomains: bool,
     pub include: Vec<String>,
     pub exclude: Vec<String>,
@@ -157,6 +161,7 @@ impl Settings {
             respect_robots: cfg.respect_robots,
             use_sitemaps: cfg.use_sitemaps,
             check_external: cfg.check_external,
+            check_resources: cfg.check_resources,
             include_subdomains: cfg.include_subdomains,
             include: patterns(&cfg.include),
             exclude: patterns(&cfg.exclude),
@@ -233,6 +238,9 @@ impl Settings {
         }
         if self.check_external {
             option("--check-external", None);
+        }
+        if !self.check_resources {
+            option("--no-resources", None);
         }
         if self.include_subdomains {
             option("--include-subdomains", None);
@@ -314,12 +322,13 @@ mod tests {
         cfg.respect_robots = false;
         cfg.use_sitemaps = false;
         cfg.check_external = true;
+        cfg.check_resources = false;
         cfg.include_subdomains = true;
         cfg.include = vec![Regex::new("/blog/").unwrap()];
         cfg.exclude = vec![Regex::new(r"\?sort=").unwrap(), Regex::new("it's").unwrap()];
         assert_eq!(
             command(&cfg),
-            r"crawlroad https://example.com/ --concurrency 2 --delay 500 --max-pages 50 --max-depth 3 --timeout 5 --user-agent 'My bot/1.0' --ignore-robots --no-sitemap --check-external --include-subdomains --include /blog/ --exclude '\?sort=' --exclude 'it'\''s' --output report"
+            r"crawlroad https://example.com/ --concurrency 2 --delay 500 --max-pages 50 --max-depth 3 --timeout 5 --user-agent 'My bot/1.0' --ignore-robots --no-sitemap --check-external --no-resources --include-subdomains --include /blog/ --exclude '\?sort=' --exclude 'it'\''s' --output report"
         );
         assert_eq!(
             command(&config("https://example.com/?a=1&b=2")),

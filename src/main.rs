@@ -75,6 +75,10 @@ struct Cli {
     #[arg(long)]
     check_external: bool,
 
+    /// Do not request the CSS, the scripts and the fonts of the pages
+    #[arg(long)]
+    no_resources: bool,
+
     /// Treat subdomains (blog.example.com) as part of the site
     #[arg(long)]
     include_subdomains: bool,
@@ -214,6 +218,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     cfg.respect_robots = !cli.ignore_robots;
     cfg.use_sitemaps = !cli.no_sitemap;
     cfg.check_external = cli.check_external;
+    cfg.check_resources = !cli.no_resources;
     cfg.include_subdomains = cli.include_subdomains;
     cfg.include = cli.include;
     if !cli.exclude.is_empty() {

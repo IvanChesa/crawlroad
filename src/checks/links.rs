@@ -181,10 +181,10 @@ fn check(site: &Site, issues: &mut Issues) {
 /// one, and its canonical is the first.
 pub(super) fn canonical_to_first_page<'a>(
     site: &Site,
-    page: &Page,
-    html: &'a HtmlData,
+    page: &'a Page,
+    html: &HtmlData,
 ) -> Option<&'a str> {
-    let canonical = html.canonical.as_deref()?;
+    let canonical = page.canonical()?;
     let (list, number) = split_page_number(&page.url);
     if number.unwrap_or(1) < 2 {
         return None;

@@ -382,6 +382,7 @@ pub(crate) mod testing {
         }
     }
 
+    /// A crawl of `https://a.com/`, a server with nothing to report.
     pub fn crawl(pages: Vec<Page>, edges: Vec<Edge>) -> CrawlResult {
         let seed = Url::parse("https://a.com/").unwrap();
         let settings = Settings::new(&Config::new(seed.clone()));
@@ -402,6 +403,7 @@ pub(crate) mod testing {
                 error: None,
             }],
             sitemap_urls: 1,
+            hsts: [("a.com".into(), "max-age=31536000".into())].into(),
             duration: Duration::ZERO,
             truncated: false,
             interrupted: false,

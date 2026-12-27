@@ -15,6 +15,8 @@ pub enum Reply {
     Redirect(u16, &'static str),
     /// Status and headers as they are written, and the body.
     Raw(String, String),
+    /// The same, for a body that is not text.
+    Bytes(String, Vec<u8>),
 }
 
 pub struct Site {
@@ -71,7 +73,13 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
                     }
                 }
                 let request = String::from_utf8_lossy(&request);
-                let path = request.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let path = request.split_whitespace().nth(1).unwrap_or("/");
+                // As a proxy, it is asked for whole URLs.
+                let path = match path.strip_prefix("http://") {
+                    Some(rest) => &rest[rest.find('/').unwrap_or(rest.len())..],
+                    None => path,
+                }
+                .to_string();
                 log.lock().unwrap().push(path.clone());
                 auth_log
                     .lock()
@@ -94,6 +102,15 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
                         "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
                     ),
+                    Some(Reply::Bytes(head, body)) => {
+                        let head = format!(
+                            "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = socket.write_all(&[head.as_bytes(), body].concat()).await;
+                        let _ = socket.shutdown().await;
+                        return;
+                    }
                     None => "HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\nContent-Length: 9\r\nConnection: close\r\n\r\nnot found".to_string(),
                 };
                 let _ = socket.write_all(response.as_bytes()).await;

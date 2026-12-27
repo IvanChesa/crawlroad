@@ -2,23 +2,27 @@
 //! of requests in flight.
 
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderValue, LINK, LOCATION};
-use reqwest::{Client, redirect};
+use reqwest::header::{
+    ACCEPT, ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, DATE, EXPIRES,
+    HeaderMap, HeaderValue, LINK, LOCATION, STRICT_TRANSPORT_SECURITY,
+};
+use reqwest::{Client, ClientBuilder, redirect};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use url::Url;
 
 use crate::config::{Config, Settings};
-use crate::model::{CrawlResult, Edge, LinkKind, Page, RobotsInfo};
+use crate::loads::{Loads, Parent};
+use crate::model::{CrawlResult, Edge, LinkKind, Load, LoadKind, Page, RobotsInfo};
 use crate::robots::Robots;
 use crate::urls::{self, Scope};
 use crate::{
-    link_graph, parse,
+    css, headers, link_graph, parse,
     sitemap::{self, Sitemaps},
 };
 
@@ -35,6 +39,17 @@ struct Task {
     internal: bool,
     /// Whether links found on this page are added to the queue.
     follow: bool,
+    /// What it is, when it is asked for because a page loads it.
+    load: Option<LoadKind>,
+}
+
+/// What came back from a request.
+struct Fetched {
+    page: Page,
+    /// What a style sheet loads.
+    loads: Vec<Load>,
+    /// `Strict-Transport-Security`.
+    hsts: Option<String>,
 }
 
 /// Reported after every URL is processed.
@@ -65,6 +80,37 @@ impl Frontier {
                 depth: None,
                 internal: true,
                 follow: false,
+                load: None,
+            });
+        }
+    }
+
+    /// Queue a file that a page or a style sheet loads, under the same rules as
+    /// an image. `depth` is the one it would have.
+    fn push_load(
+        &mut self,
+        url: &str,
+        kind: LoadKind,
+        depth: Option<u32>,
+        cfg: &Config,
+        scope: &Scope,
+    ) {
+        let (Ok(url), Some(depth)) = (Url::parse(url), depth) else {
+            return;
+        };
+        let internal = scope.contains(&url);
+        let wanted = if internal {
+            cfg.max_depth.is_none_or(|max| depth <= max) && cfg.passes_filters(url.as_str())
+        } else {
+            cfg.check_external
+        };
+        if wanted {
+            self.push(Task {
+                url,
+                depth: internal.then_some(depth),
+                internal,
+                follow: false,
+                load: Some(kind),
             });
         }
     }
@@ -88,6 +134,7 @@ impl Frontier {
                     depth: None,
                     internal: false,
                     follow: false,
+                    load: parent.load.filter(|_| via_redirect),
                 });
             }
             return;
@@ -99,6 +146,7 @@ impl Frontier {
                 depth: parent.depth,
                 internal: true,
                 follow: parent.follow,
+                load: parent.load,
             });
             return;
         }
@@ -119,6 +167,7 @@ impl Frontier {
             depth,
             internal: true,
             follow: true,
+            load: None,
         });
     }
 }
@@ -175,20 +224,44 @@ pub fn describe_error(error: &reqwest::Error) -> String {
     }
 }
 
-fn build_client(cfg: &Config, policy: redirect::Policy) -> Result<Client> {
+/// `Accept` for a page.
+const PAGE: &str = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+/// And for what a page loads. Some servers answer with a page to anyone who
+/// accepts one, whatever they ask for.
+const ANYTHING: &str = "*/*";
+
+/// The client of the crawl, which leaves the compressed answers as they come:
+/// [`headers::decompress`] undoes them.
+fn build_client(cfg: &Config) -> Result<Client> {
     let mut headers = HeaderMap::new();
-    headers.insert(
-        ACCEPT,
-        HeaderValue::from_static("text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"),
-    );
-    Client::builder()
-        .user_agent(&cfg.user_agent)
+    let encodings = HeaderValue::from_static(headers::ACCEPT_ENCODING);
+    headers.insert(ACCEPT_ENCODING, encodings);
+    client_builder(cfg)
+        .redirect(redirect::Policy::none())
         .default_headers(headers)
-        .redirect(policy)
-        .timeout(cfg.timeout)
-        .connect_timeout(cfg.timeout.min(Duration::from_secs(10)))
+        .no_gzip()
+        .no_brotli()
+        .no_deflate()
         .build()
         .context("could not set up the HTTP client")
+}
+
+/// The one for robots.txt and the sitemaps, which are fetched following
+/// redirects.
+fn build_aux_client(cfg: &Config) -> Result<Client> {
+    let headers = HeaderMap::from_iter([(ACCEPT, HeaderValue::from_static(PAGE))]);
+    client_builder(cfg)
+        .redirect(redirect::Policy::limited(5))
+        .default_headers(headers)
+        .build()
+        .context("could not set up the HTTP client")
+}
+
+fn client_builder(cfg: &Config) -> ClientBuilder {
+    Client::builder()
+        .user_agent(&cfg.user_agent)
+        .timeout(cfg.timeout)
+        .connect_timeout(cfg.timeout.min(Duration::from_secs(10)))
 }
 
 fn robots_url(url: &Url) -> Url {
@@ -214,8 +287,14 @@ fn is_html(content_type: &str) -> bool {
     mime.eq_ignore_ascii_case("text/html") || mime.eq_ignore_ascii_case("application/xhtml+xml")
 }
 
-async fn fetch_page(client: &Client, task: &Task, cfg: &Config) -> Page {
-    let mut page = Page {
+async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
+    let mut fetched = Fetched {
+        page: Page::default(),
+        loads: Vec::new(),
+        hsts: None,
+    };
+    let page = &mut fetched.page;
+    *page = Page {
         url: task.url.to_string(),
         internal: task.internal,
         depth: task.depth,
@@ -223,36 +302,53 @@ async fn fetch_page(client: &Client, task: &Task, cfg: &Config) -> Page {
     };
 
     let started = Instant::now();
-    let mut response = match client.get(cfg.authorized(task.url.clone())).send().await {
+    let accept = if task.load.is_some() { ANYTHING } else { PAGE };
+    let request = client.get(cfg.authorized(task.url.clone()));
+    let mut response = match request.header(ACCEPT, accept).send().await {
         Ok(response) => response,
         Err(error) => {
             page.error = Some(describe_error(&error));
-            return page;
+            return fetched;
         }
     };
     page.response_ms = Some(started.elapsed().as_millis() as u64);
 
     let status = response.status();
     page.status = Some(status.as_u16());
-    page.size_bytes = response.content_length();
+    let length = response.content_length();
     {
         let headers = response.headers();
+        // A header can come several times: it is the same as once with commas.
+        let all = |name: &str| -> Option<String> {
+            let values = headers.get_all(name).iter();
+            let values: Vec<_> = values
+                .map(|v| String::from_utf8_lossy(v.as_bytes()))
+                .collect();
+            (!values.is_empty()).then(|| values.join(", "))
+        };
         page.content_type = headers
             .get(CONTENT_TYPE)
             .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
-        let x_robots: Vec<_> = headers
-            .get_all("x-robots-tag")
-            .iter()
-            .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
-            .collect();
-        if !x_robots.is_empty() {
-            page.x_robots_tag = Some(x_robots.join(", "));
+        page.x_robots_tag = all("x-robots-tag");
+        page.content_encoding = all(CONTENT_ENCODING.as_str())
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !matches!(value.as_str(), "" | "identity"));
+        page.cache_control = all(CACHE_CONTROL.as_str());
+        page.cached_for_secs = headers::cached_for(
+            page.cache_control.as_deref(),
+            all(EXPIRES.as_str()).as_deref(),
+            all(DATE.as_str()).as_deref(),
+        );
+        if task.url.scheme() == "https" {
+            fetched.hsts = headers
+                .get(STRICT_TRANSPORT_SECURITY)
+                .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
         }
-        page.hreflang_header = headers
-            .get_all(LINK)
-            .iter()
-            .flat_map(|v| parse::link_header(&String::from_utf8_lossy(v.as_bytes()), &task.url))
-            .collect();
+        for value in headers.get_all(LINK) {
+            let said = parse::link_header(&String::from_utf8_lossy(value.as_bytes()), &task.url);
+            page.hreflang_header.extend(said.hreflang);
+            page.canonical_header.extend(said.canonical);
+        }
         if status.is_redirection() {
             page.redirect_to = headers
                 .get(LOCATION)
@@ -260,46 +356,85 @@ async fn fetch_page(client: &Client, task: &Task, cfg: &Config) -> Page {
                 .and_then(|location| task.url.join(location.trim()).ok())
                 .filter(|target| matches!(target.scheme(), "http" | "https"))
                 .map(|target| urls::normalize(target).into());
-            return page;
         }
     }
+    let compressed = page.content_encoding.is_some();
+    if compressed {
+        page.transferred_bytes = length;
+    } else {
+        page.size_bytes = length;
+    }
 
-    // Only the HTML of the site itself is read; for everything else the
-    // status line is all we need.
+    // Only the HTML and the style sheets of the site itself are read; for
+    // everything else the headers are all we need. Except the size of what a
+    // page loads, when they do not say it.
     let html = page.content_type.as_deref().is_some_and(is_html);
-    if !(task.internal && status.as_u16() == 200 && html) {
-        return page;
+    let is_page = html && task.load.is_none();
+    let is_sheet = !html && task.load == Some(LoadKind::Stylesheet);
+    let to_weigh = length.is_none() && (task.load.is_some() || page.is_type("image/"));
+    let read = is_page || is_sheet;
+    if !(task.internal && status.as_u16() == 200 && (read || to_weigh)) {
+        return fetched;
     }
 
     let mut body = Vec::new();
+    let mut weight = 0;
+    let mut cut = false;
     loop {
         match response.chunk().await {
             Ok(Some(chunk)) => {
-                let room = cfg.max_body_bytes - body.len();
-                if chunk.len() >= room {
-                    body.extend_from_slice(&chunk[..room]);
+                let room = cfg.max_body_bytes - weight;
+                let chunk = &chunk[..chunk.len().min(room)];
+                weight += chunk.len();
+                if read {
+                    body.extend_from_slice(chunk);
+                }
+                if chunk.len() == room {
+                    cut = true;
                     break;
                 }
-                body.extend_from_slice(&chunk);
             }
             Ok(None) => break,
             Err(error) => {
                 page.error = Some(describe_error(&error));
+                cut = true;
                 break;
             }
         }
     }
-    page.size_bytes = Some(body.len() as u64);
+    if compressed {
+        page.transferred_bytes = Some(weight as u64);
+    } else {
+        page.size_bytes = Some(weight as u64);
+    }
+    if !read {
+        return fetched;
+    }
 
     let content_type = page.content_type.clone();
+    let encoding = page.content_encoding.clone().unwrap_or_default();
+    let max = cfg.max_body_bytes;
     let url = task.url.clone();
-    page.html = tokio::task::spawn_blocking(move || {
+    let done = tokio::task::spawn_blocking(move || {
+        let (body, error) = headers::decompress(body, &encoding, max);
         let text = parse::decode(&body, content_type.as_deref());
-        parse::parse(&text, &url)
-    })
-    .await
-    .ok();
-    page
+        let (html, loads) = if is_page {
+            (Some(parse::parse(&text, &url)), Vec::new())
+        } else {
+            (None, css::loads(&text, &url))
+        };
+        (body.len() as u64, error, html, loads)
+    });
+    if let Ok((size, error, html, loads)) = done.await {
+        page.size_bytes = Some(size);
+        // What is cut cannot be undone to the end, and that is not an error.
+        if let Some(error) = error.filter(|_| !cut) {
+            page.error = Some(format!("bad response body: {error}"));
+        }
+        page.html = html;
+        fetched.loads = loads;
+    }
+    fetched
 }
 
 /// Click depth is only exact once the whole link graph is known: with
@@ -359,9 +494,8 @@ where
     let started = Instant::now();
     let started_at = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
     let cfg = Arc::new(cfg);
-    let client = build_client(&cfg, redirect::Policy::none())?;
-    // robots.txt and sitemaps are fetched following redirects.
-    let aux_client = build_client(&cfg, redirect::Policy::limited(5))?;
+    let client = build_client(&cfg)?;
+    let aux_client = build_aux_client(&cfg)?;
     let scope = Scope::new(&cfg.seed, cfg.include_subdomains);
     let seed = urls::normalize(cfg.seed.clone());
     let throttle = Arc::new(Throttle::default());
@@ -406,9 +540,10 @@ where
         depth: Some(0),
         internal: true,
         follow: true,
+        load: None,
     });
 
-    let mut running: JoinSet<(Task, Page)> = JoinSet::new();
+    let mut running: JoinSet<(Task, Fetched)> = JoinSet::new();
     let mut pages: Vec<Page> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
     let mut internal_requested = 0usize;
@@ -417,6 +552,11 @@ where
     let mut sitemap_pass_done = false;
     // The other language versions that the pages name.
     let mut alternates: Vec<String> = Vec::new();
+    // The style sheets, scripts and fonts, and the first URL in `pages` that is
+    // there only because of them.
+    let mut loads = Loads::default();
+    let mut first_load = None;
+    let mut hsts: BTreeMap<String, String> = BTreeMap::new();
     tokio::pin!(stop);
 
     loop {
@@ -474,8 +614,8 @@ where
                 throttle
                     .wait(task.url.host_str().unwrap_or_default(), delay)
                     .await;
-                let page = fetch_page(&client, &task, &cfg).await;
-                (task, page)
+                let fetched = fetch(&client, &task, &cfg).await;
+                (task, fetched)
             });
         }
 
@@ -501,10 +641,22 @@ where
                     continue;
                 }
             }
+            // And when there are no pages left, what they load: first what they
+            // name, and then what the style sheets do. They go last so that they
+            // never take the place of a page when there is a limit.
+            if !truncated && cfg.check_resources {
+                first_load.get_or_insert(pages.len());
+                for (url, kind, depth) in loads.take_new() {
+                    frontier.push_load(&url, kind, depth, &cfg, &scope);
+                }
+                if !frontier.queue.is_empty() {
+                    continue;
+                }
+            }
             break;
         }
 
-        let (task, mut page) = tokio::select! {
+        let (task, fetched) = tokio::select! {
             _ = &mut stop => {
                 interrupted = true;
                 running.abort_all();
@@ -516,6 +668,11 @@ where
             },
         };
 
+        let mut page = fetched.page;
+        if let (true, Some(value), Some(host)) = (page.internal, fetched.hsts, task.url.host_str())
+        {
+            hsts.entry(host.into()).or_insert(value);
+        }
         page.in_sitemap = in_sitemap.contains(page.url.as_str());
         page.hreflang_sitemap = sitemap_hreflang.remove(&page.url).unwrap_or_default();
         if page.internal {
@@ -529,10 +686,22 @@ where
         }
 
         if let Some(target) = page.redirect_to.as_deref().and_then(|t| Url::parse(t).ok()) {
+            if let Some(kind) = task.load {
+                let url = target.to_string();
+                let redirect = Parent::Redirect(&page.url);
+                loads.add(Load { url, kind }, redirect, task.depth);
+            }
             frontier.discover(target, &task, true, &cfg, &scope);
+        }
+        for load in fetched.loads {
+            loads.add(load, Parent::Stylesheet(&page.url), task.depth);
         }
 
         if let Some(html) = page.html.as_mut() {
+            let depth = task.depth.filter(|_| task.follow).map(|d| d + 1);
+            for load in std::mem::take(&mut html.loads) {
+                loads.add(load, Parent::Page(pages.len()), depth);
+            }
             // Where the first link to each URL is, in `edges`.
             let mut on_page: HashMap<(String, LinkKind), usize> = HashMap::new();
             for link in std::mem::take(&mut html.links) {
@@ -579,6 +748,8 @@ where
     }
 
     recompute_depths(seed.as_str(), &mut pages, &edges);
+    let first_load = first_load.unwrap_or(pages.len());
+    loads.settle(&mut pages, first_load);
     link_graph::set_scores(&mut pages, &edges);
 
     let settings = Settings::new(&cfg);
@@ -593,6 +764,7 @@ where
         robots: robots_info,
         sitemaps: sitemap_files,
         sitemap_urls: sitemap_pages.len(),
+        hsts,
         duration: started.elapsed(),
         truncated,
         interrupted,

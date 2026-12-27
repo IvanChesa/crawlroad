@@ -95,7 +95,7 @@ const TEXT = (() => {
     notRequested: 'Not requested',
     notRequestedShort: 'not fetched',
     errorAnswer: 'Error',
-    kinds: { external: 'Link to another site', page: 'Page', redirect: 'Redirect', url: 'URL', image: 'Image', pdf: 'PDF', file: 'File' },
+    kinds: { external: 'On another site', page: 'Page', redirect: 'Redirect', url: 'URL', image: 'Image', stylesheet: 'Style sheet', script: 'Script', font: 'Font', pdf: 'PDF', file: 'File' },
     kindAndType: (kind, type) => `${kind} (${type})`,
     redirectsTo: (target) => `Redirects to ${target}`,
     /** Why a URL cannot be indexed, by the value in the data. */
@@ -124,7 +124,7 @@ const TEXT = (() => {
       if (broken) parts.push(count(broken, 'broken URL'));
       if (s.blocked_by_robots) parts.push(`${num(s.blocked_by_robots)} blocked by robots.txt`);
       return `Starting at ${seed}, ${tool} followed every link and found ${urls(s.internal_urls)}: ${list(parts)}.`
-        + (s.external_urls_checked ? ` It also checked ${count(s.external_urls_checked, 'link')} to other sites.` : '')
+        + (s.external_urls_checked ? ` It also checked ${urls(s.external_urls_checked)} of other sites.` : '')
         + ` The crawl took ${duration}.`;
     },
     truncated: (limit) => `The crawl stopped at its limit of ${num(limit)} URLs. The site has more URLs than this report covers.`,
@@ -162,7 +162,7 @@ const TEXT = (() => {
     clicksUnit: (n) => (n === 1 ? 'click' : 'clicks'),
     unlinked: { name: 'In the sitemap, but no page links to them', short: 'No link', unit: 'sitemap only' },
     unlinkedVersions: { name: 'In the sitemap or in hreflang, but no page links to them', short: 'No link', unit: 'sitemap or hreflang' },
-    external: { name: 'Links to other sites', short: 'Off site', unit: 'other hosts' },
+    external: { name: 'On other sites', short: 'Off site', unit: 'other hosts' },
     rowLabel: (name, n) => `${name}: ${urls(n)}`,
     deeper: (clicks) => `Deeper than ${count(clicks, 'click')}. Search engines visit pages this far down less often.`,
     urls,
@@ -206,7 +206,7 @@ const TEXT = (() => {
     sortable: 'Sortable',
     all: 'All',
     issueFilter: { any: 'Any', err: 'With errors', warn: 'With warnings', note: 'With notices', none: 'Nothing found', oneCheck: 'One check' },
-    kindFilter: { all: 'All', page: 'Pages', file: 'Images and other files', ext: 'Links to other sites' },
+    kindFilter: { all: 'All', page: 'Pages', file: 'Images and other files', ext: 'On other sites' },
     tableStatus: (n, total, from, to, column, order) =>
       `${n === total ? urls(n) : `${num(n)} of ${urls(total)} match`}.`
       + (from ? ` Showing ${num(from)} to ${num(to)}.` : '')
@@ -220,7 +220,7 @@ const TEXT = (() => {
       started: 'Started',
       took: 'Took',
       urlsFound: 'URLs found',
-      urlsFoundValue: (inside, outside) => `${num(inside)} on this site${outside ? `, and ${count(outside, 'link')} to other sites checked` : ''}`,
+      urlsFoundValue: (inside, outside) => `${num(inside)} on this site${outside ? `, and ${num(outside)} checked on other sites` : ''}`,
       ranToTheEnd: 'Ran to the end',
       stoppedAtLimit: (limit) => `No: it stopped at the limit of ${num(limit)} URLs`,
       wasInterrupted: 'No: it was interrupted',
@@ -238,7 +238,8 @@ const TEXT = (() => {
       sitemaps: 'Sitemaps',
       read: 'Read',
       notRead: 'Not read',
-      external: 'Links to other sites',
+      resources: 'CSS, scripts and fonts',
+      external: 'Other sites',
       checked: 'Checked',
       notChecked: 'Not checked',
       subdomains: 'Subdomains',
@@ -261,7 +262,7 @@ const TEXT = (() => {
       notes: (limits) => [
         'Pages are read as the server sends them. Scripts are not run, so links and text that only appear after JavaScript runs are not seen.',
         'The depth of a URL is the smallest number of clicks from the start URL. Following a redirect does not count as a click.',
-        'Images and other files are requested to see that they answer. Only HTML pages are read for content.',
+        'Images, style sheets, scripts and other files are requested to see that they answer. Only HTML pages are read for content, and style sheets to find their fonts.',
         `Thresholds: a title should have ${limits.title[0]} to ${limits.title[1]} characters and a description ${limits.description[0]} to ${limits.description[1]}. An answer is slow above ${count(limits.slow_ms / 1000, 'second')}, and a page is deep beyond ${count(limits.deep_clicks, 'click')}.`,
         'The link score of a page says how much the links of this site point to it. It is worked out only from the links in links.csv that count for it, the way PageRank does: 1 is the average page of this site, 2 is twice that. It says nothing about links from other sites or about positions in a search engine.',
         'There is no overall score. Errors are broken, warnings probably hurt, notices are often intentional: what counts is which ones matter for this site.',
@@ -288,6 +289,9 @@ const TEXT = (() => {
       contentType: 'Content type',
       responseTime: 'Response time',
       size: 'Size',
+      compression: 'Compression',
+      compressionValue: (how, size) => (size ? `${how}, ${size} over the network` : how),
+      cache: 'Cache-Control',
       redirectsTo: 'It redirects to:',
       loop: 'It comes back to a URL already visited: a redirect loop.',
       indexing: 'Indexing',
@@ -301,6 +305,7 @@ const TEXT = (() => {
       canonical: 'Canonical',
       thisUrl: 'This URL',
       canonicalTags: (n) => `(${num(n)} canonical tags)`,
+      canonicalHeader: '(in the HTTP header)',
       metaRobots: 'Meta robots',
       robotsHeader: 'X-Robots-Tag',
       versions: 'Language versions (hreflang)',
@@ -336,6 +341,11 @@ const TEXT = (() => {
       present: 'Present',
       missing: 'Missing',
       insecure: 'Insecure resources',
+      use: 'Use',
+      usedBy: 'Loaded by',
+      usedByOne: 'The page',
+      usedByExample: 'For example',
+      namedInSheet: 'Named in',
       links: 'Links',
       clicks: 'Clicks from the start',
       notLinked: 'No page links to it',

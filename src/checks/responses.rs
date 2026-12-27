@@ -3,10 +3,12 @@
 use serde::Serialize;
 use url::Url;
 
+use super::resources::only_loaded;
 use super::{Family, Issues, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part};
 use crate::explanations::{Lang, responses as texts};
 use crate::limits::{Limit, Unit};
+use crate::model::Page;
 use crate::urls;
 
 pub(super) const FAMILY: Family = Family {
@@ -44,7 +46,10 @@ impl Finding {
 }
 
 fn check(site: &Site, issues: &mut Issues) {
-    for page in &site.crawl.pages {
+    // Those have their own rule: nobody links to them.
+    let loaded = only_loaded(site);
+    let visited = |page: &&Page| !loaded.contains(page.url.as_str());
+    for page in site.crawl.pages.iter().filter(visited) {
         let code = match (page.internal, page.status) {
             (false, _) if page.is_broken() => "broken-external-link",
             (true, None) if !page.blocked_by_robots => "fetch-error",
