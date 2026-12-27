@@ -38,6 +38,11 @@ pub(super) fn add_files(files: &mut Batch, dir: &Path, diff: &Diff, lang: Lang) 
     files.write(&dir.join(TABLE), |out| write_table(out, diff))
 }
 
+/// The answer in one sentence: "Worse than before."
+pub fn verdict(diff: &Diff, lang: Lang) -> String {
+    Words(lang).verdict(diff)
+}
+
 /// Print what has changed. Up to `examples` URLs are shown of each thing.
 pub fn print(diff: &Diff, examples: usize, lang: Lang) {
     let mut out = anstream::stdout().lock();

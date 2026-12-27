@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::{Result, bail};
 use chrono::DateTime;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::NAME;
@@ -403,7 +404,8 @@ pub enum Value {
 }
 
 /// The answer to "how is it going?".
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Verdict {
     /// Nothing has changed.
     Same,
@@ -412,6 +414,18 @@ pub enum Verdict {
     Better,
     Mixed,
     Worse,
+}
+
+impl Verdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Verdict::Same => "same",
+            Verdict::Calm => "calm",
+            Verdict::Better => "better",
+            Verdict::Mixed => "mixed",
+            Verdict::Worse => "worse",
+        }
+    }
 }
 
 /// What the verdict comes from.

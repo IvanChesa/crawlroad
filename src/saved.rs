@@ -14,10 +14,14 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
-use std::io::{self, Write};
-use std::path::Path;
+use std::fs::File;
+use std::io::{self, BufWriter, Read, Write};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
+use flate2::Compression;
+use flate2::read::MultiGzDecoder;
+use flate2::write::GzEncoder;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::error::Category;
 use url::Url;
@@ -35,6 +39,18 @@ pub const FORMAT: u32 = 1;
 
 /// The name of the file in the folder of `--output`.
 pub const FILE: &str = "crawl.json";
+
+/// The same, compressed with gzip: how the crawls that are kept take less than
+/// a tenth of the disk. See [`crate::kept`].
+pub const PACKED_FILE: &str = "crawl.json.gz";
+
+/// With 10,000 pages of 100 links it takes a second and leaves 8 MB of 315. The
+/// next levels take longer and leave almost the same.
+pub(crate) const COMPRESSION: Compression = Compression::new(3);
+
+/// What a crawl can take in memory as text. A few megabytes of gzip can be made
+/// to grow without end, and the file can come from anyone.
+const SIZE_MAX: u64 = 4 << 30;
 
 /// A crawl and what was found in it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,17 +141,81 @@ impl<'a> Saved<'a> {
     pub fn write(&self, out: &mut impl Write) -> io::Result<()> {
         serde_json::to_writer_pretty(out, self).map_err(io::Error::from)
     }
+
+    /// The same, compressed.
+    pub fn write_packed(&self, out: &mut impl Write) -> io::Result<()> {
+        // The links are written one field at a time.
+        let mut text = BufWriter::with_capacity(1 << 16, GzEncoder::new(out, COMPRESSION));
+        self.write(&mut text)?;
+        text.into_inner()?.finish()?;
+        Ok(())
+    }
 }
 
-/// Read a crawl: a `crawl.json`, or the folder of `--output` that has it.
+/// Read a crawl: a `crawl.json`, compressed or not, or the folder that has it.
 pub fn read(path: &Path) -> Result<Saved<'static>> {
-    let file = if path.is_dir() {
-        &path.join(FILE)
+    let file = if path.is_dir() { &file_in(path) } else { path };
+    let bytes = read_up_to(file, SIZE_MAX)?;
+    from_bytes(&bytes).with_context(|| format!("could not use {}", file.display()))
+}
+
+/// The crawl of a folder: [`FILE`] or, if there is none, [`PACKED_FILE`].
+pub fn file_in(dir: &Path) -> PathBuf {
+    let packed = dir.join(PACKED_FILE);
+    let plain = dir.join(FILE);
+    if packed.is_file() && !plain.exists() {
+        packed
     } else {
-        path
+        plain
+    }
+}
+
+/// Read a crawl from what its file has, compressed or not.
+pub fn from_bytes(bytes: &[u8]) -> Result<Saved<'static>> {
+    if is_packed(bytes) {
+        parse(&unpack(bytes, SIZE_MAX)?)
+    } else {
+        parse(bytes)
+    }
+}
+
+pub(crate) fn is_packed(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x1f, 0x8b])
+}
+
+fn read_up_to(file: &Path, most: u64) -> Result<Vec<u8>> {
+    let read = || -> io::Result<Vec<u8>> {
+        let file = File::open(file)?;
+        let mut bytes = Vec::with_capacity(file.metadata()?.len().min(most) as usize);
+        file.take(most + 1).read_to_end(&mut bytes)?;
+        Ok(bytes)
     };
-    let text = std::fs::read(file).with_context(|| format!("could not read {}", file.display()))?;
-    parse(&text).with_context(|| format!("could not use {}", file.display()))
+    let bytes = read().with_context(|| format!("could not read {}", file.display()))?;
+    if bytes.len() as u64 > most {
+        return Err(too_large(most)).with_context(|| format!("could not use {}", file.display()));
+    }
+    Ok(bytes)
+}
+
+fn unpack(bytes: &[u8], most: u64) -> Result<Vec<u8>> {
+    let mut text = Vec::new();
+    let read = MultiGzDecoder::new(bytes)
+        .take(most + 1)
+        .read_to_end(&mut text);
+    match read {
+        Ok(_) if text.len() as u64 > most => Err(too_large(most)),
+        Ok(_) => Ok(text),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Err(cut()),
+        Err(error) => Err(anyhow!("it is damaged: {error}")),
+    }
+}
+
+fn too_large(most: u64) -> anyhow::Error {
+    anyhow!("it is too large: more than {} GB", most >> 30)
+}
+
+fn cut() -> anyhow::Error {
+    anyhow!("it is not complete: the file ends half-way")
 }
 
 /// What every file has, whatever its format.
@@ -235,7 +315,7 @@ fn what_is_wrong(text: &[u8], error: &serde_json::Error) -> anyhow::Error {
         },
         Err(_) if text.trim_ascii().is_empty() => anyhow!("it is empty"),
         Err(unlabelled) => match unlabelled.classify() {
-            Category::Eof => anyhow!("it is not complete: the file ends half-way"),
+            Category::Eof => cut(),
             Category::Data => anyhow!("it is not a crawl of {BRAND}"),
             _ => anyhow!("it is not a crawl of {BRAND}: {unlabelled}"),
         },
@@ -570,6 +650,51 @@ mod tests {
     fn the_mark_that_some_editors_add_does_not_matter() {
         let text = [&b"\xef\xbb\xbf"[..], &written(&sample())].concat();
         assert!(parse(&text).is_ok());
+    }
+
+    #[test]
+    fn a_compressed_crawl_is_the_same_crawl() {
+        let crawl = sample();
+        let issues = analyze(&crawl);
+        let saved = Saved::new(&crawl, &issues);
+        let mut packed = Vec::new();
+        saved.write_packed(&mut packed).unwrap();
+        let text = written(&crawl);
+        assert!(packed.len() * 3 < text.len(), "{}", packed.len());
+        let mut again = Vec::new();
+        let read = from_bytes(&packed).unwrap();
+        read.write(&mut again).unwrap();
+        assert!(again == text);
+        assert!(from_bytes(&text).is_ok());
+
+        let refused = |bytes: &[u8]| {
+            let error = from_bytes(bytes).expect_err("it is refused");
+            format!("{error:#}")
+        };
+        for end in (10..packed.len()).step_by(37).chain([packed.len() - 1]) {
+            assert_eq!(
+                refused(&packed[..end]),
+                "it is not complete: the file ends half-way",
+                "cut at {end}"
+            );
+        }
+        // Any byte that changes gives an error, never a panic: gzip has a sum.
+        for at in (10..packed.len()).step_by(11) {
+            let mut bad = packed.clone();
+            bad[at] ^= 0x55;
+            refused(&bad);
+        }
+    }
+
+    #[test]
+    fn a_small_file_does_not_fill_the_memory() {
+        let mut bomb = GzEncoder::new(Vec::new(), Compression::best());
+        bomb.write_all(&vec![b' '; 5_000_000]).unwrap();
+        let bomb = bomb.finish().unwrap();
+        assert!(bomb.len() < 20_000);
+        let error = unpack(&bomb, 1_000_000).unwrap_err().to_string();
+        assert!(error.starts_with("it is too large"), "{error}");
+        assert_eq!(unpack(&bomb, 5_000_000).unwrap().len(), 5_000_000);
     }
 
     #[test]
