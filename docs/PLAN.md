@@ -84,8 +84,14 @@ Status on 2026-12-27:
   `--sitemap-only`, `--header`, `[extract]` and `--save-sitemap`. Not tried on a
   real private site.
 - **Phase 3 is complete, and none of it is in a published version yet.**
-- **In progress:** 4.1 and the mockup of 4.3. 0.3 is not published: Iván said on
-  2026-12-27 to wait.
+- **Block 4.1, merged** (pull request 19) on 2026-12-27: `crawl.json` has a format
+  number, says which rules ran and with which limits, and can be read again, the
+  files of 0.1.0 included. Two crawls of a site that has not changed give the same
+  files. Files are written apart and take their place together. Not tried with a
+  disk that is really full.
+- **Waiting for Iván:** the mockup of 4.3 (pull request 18). Its three questions
+  are in `design/change-report/README.md`. Block 4.2 starts after his answer.
+- 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
 
@@ -303,11 +309,10 @@ Left for after phase 3, noticed on the way:
 - With `--no-sitemap`, the report and `pages.csv` say that a URL is not in the
   sitemap, when nobody looked. With `--no-resources`, or without
   `--check-external`, the rules that could not run count as checks that found
-  nothing.
+  nothing. Since 4.1, `rules.not_run` in `crawl.json` has them; the report does
+  not use it yet.
 - A crawl without `[extract]` leaves the `extracted.csv` of an earlier one in the
   folder.
-- The order of the rows in the CSV files changes from one crawl to the next. It
-  matters for phase 4.
 
 3.1 to 3.7 can go in parallel once 3.0 is done.
 
@@ -327,7 +332,10 @@ Goal: answer "what has changed?".
   refused with a clear message.
 - **4.2 Compare.** `crawlroad diff previous current`: new and solved problems,
   changes of status, title, canonical and indexability. `--baseline` so that
-  the CI fails only on new problems.
+  the CI fails only on new problems. The description of pull request 19 has the
+  types to read a crawl, what makes two findings the same one, and when two crawls
+  cannot be compared. To decide here: each crawl replaces the one before in the
+  same folder, so comparing takes two folders or an option that keeps the last one.
 - **4.3 Design of the change report.** Of the same family as the crawl report,
   not a new identity. A mockup with real data first; Iván chooses. It has to
   tell what changed in the site from what changed in the way of looking at it
