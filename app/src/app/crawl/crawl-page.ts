@@ -7,6 +7,7 @@ import { Focus, Heading } from '../core/focus';
 import { Live } from '../core/live';
 import { Notices } from '../core/notices';
 import { OpenCrawl } from '../core/open-crawl';
+import { Place } from '../core/place';
 import { SheetPanel } from '../sheet/sheet-panel';
 import { capital, when } from '../words/dates';
 import { Words } from '../words/words';
@@ -24,6 +25,7 @@ export class CrawlPage {
   readonly id = input.required<string>();
 
   protected readonly open = inject(OpenCrawl);
+  protected readonly place = inject(Place).now;
   private readonly crawls = inject(Crawls);
   private readonly focus = inject(Focus);
   private readonly live = inject(Live);

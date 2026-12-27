@@ -36,6 +36,30 @@
         </div>
       </dd>
     </div>
+    <div>
+      <dt>{{ w().settings.folder }}</dt>
+      <dd>
+        <p>
+          <code class="u">{{ api.about()?.folder }}</code>
+        </p>
+        <p>{{ kept() }}</p>
+        <p>
+          <button type="button" class="btn" (click)="openFolder()">
+            {{ w().settings.openFolder }}
+          </button>
+        </p>
+        <p [appRich]="w().settings.otherFolder"></p>
+      </dd>
+    </div>
+    <div>
+      <dt>Crawlroad {{ api.about()?.version }}</dt>
+      <dd>
+        <p>{{ w().settings.program }}</p>
+        <p>
+          <button type="button" class="btn" (click)="quit()">{{ w().settings.quit }}</button>
+        </p>
+      </dd>
+    </div>
   </dl>
   <p class="ask-do">
     <button type="submit" class="btn is-main" value="">{{ w().settings.done }}</button>

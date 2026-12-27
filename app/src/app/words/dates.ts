@@ -1,4 +1,5 @@
-import { Lang } from '../core/api-types';
+import { KeptCrawl, Lang } from '../core/api-types';
+import type { AppWords } from './words';
 
 const MONTHS: Record<Lang, string[]> = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
@@ -23,6 +24,13 @@ export function when(iso: string, lang: Lang, now = new Date()): string {
 }
 
 export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** What a crawl is called in a list: when it was made, and how it ended when that matters. */
+export function crawlName(crawl: KeptCrawl, w: AppWords, lang: Lang): string {
+  const cut = crawl.truncated ? 'limit' : crawl.interrupted ? 'stopped' : '';
+  const date = capital(when(crawl.started, lang));
+  return w.top.crawlName(date, crawl.summary.internal_urls, cut, crawl.note);
+}
 
 /** "1:05", for a time that goes on. */
 export const clock = (seconds: number): string =>

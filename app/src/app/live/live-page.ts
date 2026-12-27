@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { Router } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 import { Crawls } from '../core/crawls';
 import { Focus } from '../core/focus';
 import { Live } from '../core/live';
@@ -9,7 +9,6 @@ import { OpenCrawl } from '../core/open-crawl';
 import { Place } from '../core/place';
 import { SheetPanel } from '../sheet/sheet-panel';
 import { Words } from '../words/words';
-import { LiveDesk } from './live-desk';
 import { LiveStrip } from './live-strip';
 import { ShutDesk } from './shut-desk';
 
@@ -18,15 +17,15 @@ const SPOKEN_MS = 15_000;
 /** The crawl that runs. When it ends, the page of the kept one takes its place. */
 @Component({
   selector: 'app-live-page',
-  imports: [LiveDesk, LiveStrip, SheetPanel, ShutDesk],
+  imports: [LiveStrip, RouterOutlet, SheetPanel, ShutDesk],
   template: `
     @if (live.job()) {
       <app-live-strip class="holder" />
-      <main class="desk" id="desk" tabindex="-1">
+      <main class="desk" id="desk" tabindex="-1" [class.is-urls]="place().box === 'urls'">
         @if (isShut()) {
           <app-shut-desk />
         } @else {
-          <app-live-desk />
+          <router-outlet />
         }
       </main>
       <app-sheet-panel class="dock" />
@@ -40,7 +39,7 @@ export class LivePage {
   private readonly focus = inject(Focus);
   private readonly notices = inject(Notices);
   private readonly open = inject(OpenCrawl);
-  private readonly place = inject(Place).now;
+  protected readonly place = inject(Place).now;
   private readonly router = inject(Router);
   private readonly words = inject(Words);
 
@@ -93,7 +92,8 @@ export class LivePage {
     }
     this.open.justEnded.set(id);
     this.focus.skipNext();
-    const half = this.place().side === 'desk' ? ['map'] : [];
+    const { box, side } = this.place();
+    const half = side === 'desk' ? [box] : [];
     await this.router.navigate(['/crawl', id, ...half], { replaceUrl: true });
     requestAnimationFrame(() => {
       document.getElementById('desk')?.scrollTo(0, scroll);

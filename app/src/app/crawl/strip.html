@@ -14,6 +14,25 @@
       [heading]="w().strip.crawl"
       [sub]="crawl().named ? w().strip.namedMap : w().strip.map"
     ></li>
+    <li
+      appBox
+      to="urls"
+      draw="posts"
+      [isSeen]="true"
+      [heading]="t().pageHtml.urlsTitle"
+      [sub]="w().strip.urls"
+    ></li>
+    @if (canCompare()) {
+      <li
+        appBox
+        to="changes"
+        draw="fork"
+        [isSeen]="true"
+        [number]="since().number"
+        [heading]="w().strip.changes"
+        [sub]="since().text"
+      ></li>
+    }
   </ol>
   <div class="strip-roll" #roll>
     @for (group of groups(); track group.severity) {
@@ -29,6 +48,7 @@
             [draw]="group.sign"
             [number]="t().num(rule.rows.length)"
             [heading]="rule.title"
+            [sub]="fresh(rule.code)"
             [isSeen]="lookedAt().has(rule.code)"
             [isDone]="lookedAt().has(rule.code)"
           ></li>
@@ -57,4 +77,15 @@
       }
     </ol>
   </div>
+  <ol class="boxes strip-foot">
+    <li
+      appBox
+      to="finish"
+      draw="end"
+      end="last"
+      [isSeen]="isAllSeen()"
+      [heading]="w().strip.finish"
+      [sub]="w().strip.finishText"
+    ></li>
+  </ol>
 </nav>

@@ -4,6 +4,7 @@ import { Api } from '../core/api';
 import { KeptCrawl } from '../core/api-types';
 import { Crawls } from '../core/crawls';
 import { Dialogs } from '../core/dialogs';
+import { Focus } from '../core/focus';
 import { Live } from '../core/live';
 import { Notices } from '../core/notices';
 import { OpenCrawl } from '../core/open-crawl';
@@ -11,7 +12,7 @@ import { Place } from '../core/place';
 import { Start } from '../core/start';
 import { Icon } from '../text/sign';
 import { RichText } from '../text/text';
-import { capital, when } from '../words/dates';
+import { crawlName } from '../words/dates';
 import { Words } from '../words/words';
 import { JobChip } from './job-chip';
 import { Trip } from './trip';
@@ -33,6 +34,7 @@ export class Top {
   protected readonly words = inject(Words);
   protected readonly w = this.words.w;
   protected readonly place = inject(Place).now;
+  private readonly focus = inject(Focus);
   private readonly notices = inject(Notices);
   private readonly router = inject(Router);
 
@@ -47,15 +49,23 @@ export class Top {
     return crawl ? this.crawls.siblings(crawl) : [];
   });
 
-  /** What a crawl is called in a list: when it was made, and how it ended when that matters. */
   protected name(crawl: KeptCrawl): string {
-    const cut = crawl.truncated ? 'limit' : crawl.interrupted ? 'stopped' : '';
-    const date = capital(when(crawl.started, this.words.lang()));
-    return this.w().top.crawlName(date, crawl.summary.internal_urls, cut, crawl.note);
+    return crawlName(crawl, this.w(), this.words.lang());
   }
 
+  /** The other crawl, at the same box if it has it. */
   protected pick(id: string): void {
-    void this.router.navigate(['/crawl', id]);
+    const { box, side } = this.place();
+    const crawl = this.crawls.get(id);
+    const [kind, code] = box.split('/');
+    const hasIt =
+      kind === 'problem'
+        ? crawl?.problems.some((problem) => problem.code === code)
+        : kind !== 'not-run';
+    const half = side === 'strip' ? [] : hasIt ? box.split('/') : ['map'];
+    // The keyboard stays in the list of crawls, to go on through it.
+    this.focus.skipNext();
+    void this.router.navigate(['/crawl', id, ...half]);
   }
 
   protected async connect(): Promise<void> {

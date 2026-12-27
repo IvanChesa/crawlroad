@@ -333,6 +333,13 @@ export const es: AppWords = {
     notRunOther: 'aquí no tenían qué mirar',
     back: 'La tira',
     boxOf: (n, total) => `Casilla ${num(n)} de ${num(total)}`,
+    urls: 'buscar y filtrar',
+    changes: 'Qué ha cambiado',
+    since: (date) => `páginas indexables, desde ${date}`,
+    compare: 'compáralo con otro rastreo',
+    fresh: (n) => count(n, 'nuevo'),
+    finish: 'Entregarlo',
+    finishText: 'informe y archivos',
   },
 
   crawl: {
@@ -362,6 +369,10 @@ export const es: AppWords = {
     copyTask: 'Copiar como tarea',
     taskCopied: 'Copiado: qué es, cómo se arregla y las URL.',
     onMap: 'Ver en el mapa',
+    inTable: 'Ver en la tabla',
+    since: (date, fresh, solved) =>
+      `Desde ${date}: ${[fresh && count(fresh, 'nuevo'), solved && count(solved, 'resuelto')].filter(Boolean).join(', ')}.`,
+    fresh: 'nuevo',
     previousBox: 'Casilla anterior',
     nextBox: 'Casilla siguiente',
     looked: 'Visto, siguiente',
@@ -385,8 +396,165 @@ export const es: AppWords = {
     sites: (n) => count(n, 'sitio'),
     crawls: (n) => count(n, 'rastreo'),
     cutShort: ', a medias',
-    lookedAt: (n, total) => `${num(n)} de ${count(total, 'problema')} vistos`,
+    lookedAt: (n, total) =>
+      `${num(n)} de ${count(total, 'problema')} ${total === 1 ? 'visto' : 'vistos'}`,
     crawlAgain: (site) => `Rastrear ${site} otra vez`,
+    order: 'Orden',
+    orders: {
+      last: 'Los últimos rastreados',
+      errors: 'Los que tienen más errores',
+      name: 'Por nombre',
+    },
+    noneCalled: 'Ningún sitio se llama así.',
+    crawlsOf: (site) => `Rastreos de ${site}`,
+    crawl: 'Rastreo',
+    urls: () => 'URL',
+    problems: 'Problemas',
+    took: 'Duró',
+    onDisk: 'En el disco',
+    actions: 'Acciones',
+    atLimit: (n) => `Paró en su límite de ${num(n)}.`,
+    byHand: 'Detenido a mano.',
+    addNote: 'Añadir una nota',
+    addNoteTo: (crawl) => `Añadir una nota a ${crawl}`,
+    changeNote: 'Cambiar',
+    changeNoteOf: (crawl) => `Cambiar la nota de ${crawl}`,
+    whatChanged: 'Qué cambió',
+    whatChangedIn: (crawl) => `Qué cambió en ${crawl}`,
+    delete: 'Borrar',
+    deleteOne: (crawl) => `Borrar ${crawl}`,
+    add: 'Añadir un rastreo de la línea de comandos',
+    adding: 'Añadiéndolo…',
+    added: 'Añadido a tus sitios.',
+    tooLarge: (size) => `Ese archivo es demasiado grande: el máximo es ${size}.`,
+    pending: (n) => `Leyendo ${count(n, 'rastreo')} que se han copiado a la carpeta…`,
+    unreadable: (n) =>
+      n === 1
+        ? 'Hay una carpeta con un rastreo que no se puede leer. Nadie la ha tocado.'
+        : `Hay ${num(n)} carpetas con rastreos que no se pueden leer. Nadie las ha tocado.`,
+  },
+
+  note: {
+    title: 'Una nota para este rastreo',
+    label: 'Para reconocerlo más adelante',
+    example: 'Antes del rediseño',
+    leave: 'Dejarlo como estaba',
+    save: 'Guardar la nota',
+  },
+
+  delete: {
+    title: '¿Borrar este rastreo?',
+    text: (size) =>
+      `Ocupa ${size}. Va a la papelera, así que todavía se puede recuperar desde allí.`,
+    only: 'Es el único rastreo de este sitio: no habrá con qué comparar el siguiente.',
+    keep: 'Conservarlo',
+    yes: 'Borrar el rastreo',
+    done: 'Rastreo borrado. Está en la papelera.',
+    foreverTitle: '¿Borrarlo para siempre?',
+    foreverYes: 'Borrarlo para siempre',
+    foreverDone: 'Rastreo borrado para siempre.',
+  },
+
+  quit: {
+    title: '¿Salir con un rastreo en marcha?',
+    text: (site) =>
+      `El rastreo de ${site} solo se escribe al terminar. Crawlroad puede hacer las comprobaciones sobre lo que ha pedido hasta ahora, guardarlo y después cerrarse.`,
+    goOn: 'Seguir rastreando',
+    keep: 'Guardarlo y salir',
+    lose: 'Salir y perderlo',
+    closing: 'Crawlroad se cierra cuando haya guardado el rastreo.',
+  },
+
+  table: {
+    filters: 'Filtros de la tabla',
+    columns: 'Columnas',
+    onScreen: 'Columnas a la vista',
+    extra: {
+      size: {
+        label: 'Tamaño',
+        asc: 'las más pequeñas primero',
+        desc: 'las más grandes primero',
+      },
+      words: { label: 'Palabras', asc: 'de menos a más', desc: 'de más a menos' },
+      score: { label: 'Valor', asc: 'de menos a más', desc: 'de más a menos' },
+      desc: { label: 'Descripción', asc: 'de la A a la Z', desc: 'de la Z a la A' },
+      type: { label: 'Tipo', asc: 'de la A a la Z', desc: 'de la Z a la A' },
+    },
+    shown: (n, total) => (n === total ? urls(total) : `${num(n)} de ${urls(total)}`),
+    sortedBy: (column, how) => `por ${column}, ${how}`,
+    asTheyCame: 'en el orden en que llegaron',
+    more: (n) =>
+      `${n === 1 ? 'Ha llegado' : 'Han llegado'} ${num(n)} más: ${n === 1 ? 'verla' : 'verlas'}`,
+    save: 'Guardar esta lista en CSV',
+    fileName: 'lista',
+    help: 'Las flechas arriba y abajo cambian de fila. Intro abre la ficha de la URL.',
+    milliseconds: 'Tiempo (ms)',
+    bytes: 'Tamaño (bytes)',
+  },
+
+  changes: {
+    title: 'Qué ha cambiado',
+    with: 'Comparado con',
+    choose: 'Elige un rastreo',
+    chooseText: 'Elige con qué rastreo se compara este.',
+    reading: 'Comparando los dos rastreos',
+    cannot: 'No se pueden comparar',
+    openReport: 'Abrir el informe de cambios',
+    fresh: 'Lo nuevo',
+    solved: 'Lo resuelto',
+    pages: 'Páginas que se pueden indexar',
+    seeAll: (n) => `Ver las ${num(n)}`,
+    seeProblems: (n) => `Ver los ${count(n, 'problema')}`,
+    fewer: 'Ver menos',
+    inSheet: 'Qué cambió',
+  },
+
+  finish: {
+    title: 'Entregarlo',
+    left: (n, total) =>
+      `${n === 1 ? 'Queda' : 'Quedan'} ${count(n, 'problema')} de ${num(total)} por mirar.`,
+    lookFirst: 'Mirar el primero',
+    allLooked: 'Has mirado todos los problemas.',
+    toSend: 'Para enviar',
+    language: 'Idioma de los informes',
+    toSendText:
+      'Cada uno es un solo archivo: adjúntalo a un mensaje y se abre en cualquier navegador, sin Crawlroad y sin conexión.',
+    open: 'Abrir',
+    save: 'Guardar',
+    openFile: (name) => `Abrir ${name}`,
+    saveFile: (name) => `Guardar ${name}`,
+    report: 'Informe del rastreo',
+    reportText: (errors, warnings, notices) =>
+      `${errors}, ${warnings} y ${notices}, explicados, con el mapa y todas las URL.`,
+    changes: 'Informe de lo que ha cambiado',
+    changesText: (date) => `Desde ${date}: qué se ha resuelto y qué es nuevo.`,
+    spreadsheet: 'Para una hoja de cálculo',
+    issues: 'Problemas',
+    issuesText: 'Una fila por cada problema en cada URL.',
+    pages: 'URL',
+    pagesText: 'Una fila por URL, con todo lo que se sabe de ella.',
+    links: 'Enlaces',
+    linksText: 'Una fila por enlace: desde dónde, hacia dónde y con qué texto.',
+    extracted: 'Campos extraídos',
+    changesTable: 'Lo que ha cambiado',
+    changesTableText: 'Una fila por cada cambio desde el rastreo anterior.',
+    saveAll: 'Guardar todo en una carpeta',
+    saving: (n, total) => `Guardando ${num(n)} de ${num(total)}…`,
+    savedAll: (n, folder) =>
+      `${count(n, 'archivo')} ${n === 1 ? 'guardado' : 'guardados'} en ${folder}.`,
+    machines: 'Para las máquinas',
+    sitemap: 'Sitemap',
+    sitemapText: (n) =>
+      n === 1
+        ? 'La página que se puede indexar, lista para subir.'
+        : `Las ${num(n)} páginas que se pueden indexar, listas para subir.`,
+    sitemapCut: 'No sale de un rastreo a medias: faltarían páginas.',
+    sitemapNamed: 'No sale de un rastreo de una lista o de un sitemap: faltarían páginas.',
+    sitemapEmpty: 'No hay ninguna página que se pueda indexar.',
+    sitemapLarge: (n) =>
+      `Sus ${count(n, 'página')} no caben en un archivo. En la línea de comandos, \`--save-sitemap\` hace varios.`,
+    crawl: 'El rastreo completo',
+    crawlText: 'Lo que guarda Crawlroad. Otra copia de Crawlroad lo puede abrir.',
   },
 
   settings: {
@@ -398,5 +566,12 @@ export const es: AppWords = {
     light: 'Claro',
     dark: 'Oscuro',
     done: 'Hecho',
+    folder: 'Dónde se guardan los rastreos',
+    folderText: (n, size) =>
+      `${count(n, 'rastreo')}, ${size}. Nada de esta carpeta sale del equipo, y Crawlroad no borra nada por su cuenta.`,
+    openFolder: 'Abrir la carpeta',
+    otherFolder: 'Para usar otra carpeta, cierra Crawlroad y ábrelo con `crawlroad ui --folder`.',
+    program: 'Cerrar esta página no cierra el programa. Esto sí:',
+    quit: 'Salir de Crawlroad',
   },
 };

@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { Canonical, UrlRef } from '../core/api-types';
+import { Comparisons } from '../core/comparisons';
 import { OpenCrawl } from '../core/open-crawl';
 import { Place } from '../core/place';
 import {
@@ -16,6 +17,7 @@ import {
   isUnreadable,
   shortUrl,
 } from '../model/crawl';
+import { Pairs } from '../changes/pairs';
 import { Detail } from '../text/detail';
 import { PageButton } from '../text/page-button';
 import { Sign } from '../text/sign';
@@ -29,12 +31,13 @@ const REDIRECTING_MAX = 12;
 /** The inside of the sheet: what is known of a URL, in parts. The same as in the report. */
 @Component({
   selector: 'app-sheet-body',
-  imports: [Detail, NgTemplateOutlet, PageButton, RichText, SaidText, Sign, UrlText],
+  imports: [Detail, NgTemplateOutlet, PageButton, Pairs, RichText, SaidText, Sign, UrlText],
   templateUrl: './sheet-body.html',
 })
 export class SheetBody {
   readonly page = input.required<Page>();
 
+  private readonly comparisons = inject(Comparisons);
   private readonly open = inject(OpenCrawl);
   private readonly place = inject(Place).now;
   private readonly router = inject(Router);
@@ -63,6 +66,12 @@ export class SheetBody {
         hasMore: rule.rows.length > 1 && this.place().box !== `problem/${rule.code}`,
       };
     });
+  });
+
+  /** How it was in the crawl before, if something changed. */
+  protected readonly changed = computed(() => {
+    const url = this.comparisons.before()?.byUrl.get(this.page().u);
+    return url?.k && url.was && url.now ? url : null;
   });
 
   protected readonly isAnswerCompressible = computed(() => {

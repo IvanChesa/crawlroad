@@ -3,11 +3,12 @@ import { Api } from '../core/api';
 import { Drawing } from '../shell/drawing';
 import { RichText } from '../text/text';
 import { Words } from '../words/words';
+import { AddCrawl } from './add-crawl';
 
 /** Before the first crawl: the road ahead, dashed, because nobody has driven it yet. */
 @Component({
   selector: 'app-first-time',
-  imports: [Drawing, RichText],
+  imports: [AddCrawl, Drawing, RichText],
   template: `
     <h2 id="ahead-h">{{ w().home.ahead }}</h2>
     <ol class="boxes ahead-road">
@@ -22,6 +23,7 @@ import { Words } from '../words/words';
       }
     </ol>
     <p class="stays" [appRich]="w().home.stays(about()?.folder ?? '')"></p>
+    <p class="stays"><app-add-crawl /></p>
   `,
   host: { class: 'ahead', role: 'region', 'aria-labelledby': 'ahead-h' },
 })

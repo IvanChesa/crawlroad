@@ -3,7 +3,7 @@ import { Both, Lang } from '../core/api-types';
 import { store } from '../core/store';
 import { en } from './en';
 import { es } from './es';
-import { ReportWords, reportWords } from './report-words';
+import { ChangeWords, ReportWords, changeWords, reportWords } from './report-words';
 
 export type AppWords = typeof en;
 
@@ -17,6 +17,9 @@ export class Words {
   readonly w = computed<AppWords>(() => WORDS[this.lang()]);
   /** The ones that it shares with the reports. */
   readonly t = computed<ReportWords>(() => reportWords(this.lang()));
+
+  /** The ones that it shares with the report of what changed. */
+  readonly c = computed<ChangeWords>(() => changeWords(this.lang()));
 
   constructor() {
     effect(() => {

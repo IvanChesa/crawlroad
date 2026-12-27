@@ -1,0 +1,67 @@
+<table class="crawls">
+  <caption class="vh">
+    {{
+      w().sites.crawlsOf(site().name)
+    }}
+  </caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ w().sites.crawl }}</th>
+      <th scope="col" class="num">{{ w().sites.urls(2) }}</th>
+      <th scope="col">{{ w().sites.problems }}</th>
+      <th scope="col" class="num wide">{{ w().sites.took }}</th>
+      <th scope="col" class="num wide">{{ w().sites.onDisk }}</th>
+      <th scope="col">
+        <span class="vh">{{ w().sites.actions }}</span>
+      </th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (crawl of site().crawls; track crawl.id) {
+      @let called = name(crawl);
+      <tr>
+        <th scope="row">
+          <a class="url" [routerLink]="['/crawl', crawl.id]">{{ called }}</a>
+          <span class="sub">
+            {{ howItEnded(crawl) }} {{ crawl.note }}
+            <button
+              type="button"
+              class="linkbtn"
+              [attr.aria-label]="
+                crawl.note ? w().sites.changeNoteOf(called) : w().sites.addNoteTo(called)
+              "
+              (click)="dialogs.ask({ kind: 'note', crawl })"
+            >
+              {{ crawl.note ? w().sites.changeNote : w().sites.addNote }}
+            </button>
+          </span>
+        </th>
+        <td class="num">
+          {{ t().num(crawl.summary.internal_urls)
+          }}<span class="unit"> {{ w().sites.urls(crawl.summary.internal_urls) }}</span>
+        </td>
+        <td><app-tally [of]="crawl.summary" /></td>
+        <td class="num wide">{{ t().duration(crawl.duration_ms / 1000) }}</td>
+        <td class="num wide">{{ t().bytes(crawl.bytes) }}</td>
+        <td class="row-do">
+          @if (crawl.previous) {
+            <a
+              class="btn is-small"
+              [routerLink]="['/crawl', crawl.id, 'changes']"
+              [attr.aria-label]="w().sites.whatChangedIn(called)"
+              >{{ w().sites.whatChanged }}</a
+            >
+          }
+          <button
+            type="button"
+            class="btn is-small"
+            [attr.aria-label]="w().sites.deleteOne(called)"
+            (click)="dialogs.ask({ kind: 'delete', crawl })"
+          >
+            {{ w().sites.delete }}
+          </button>
+        </td>
+      </tr>
+    }
+  </tbody>
+</table>

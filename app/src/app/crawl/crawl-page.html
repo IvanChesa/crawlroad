@@ -1,6 +1,6 @@
 @if (isReady()) {
   <app-strip />
-  <main class="desk" id="desk" tabindex="-1">
+  <main class="desk" id="desk" tabindex="-1" [class.is-urls]="place().box === 'urls'">
     <router-outlet />
   </main>
   <app-sheet-panel class="dock" />

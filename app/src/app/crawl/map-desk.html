@@ -37,6 +37,9 @@
   } @else if (!crawl().found.length) {
     <p class="big">{{ w().crawl.clean }}</p>
     <p class="row">
+      <a class="btn is-main" [routerLink]="['/crawl', crawl().id, 'finish']">{{
+        w().strip.finish
+      }}</a>
       <a class="btn" [routerLink]="['/crawl', crawl().id, 'quiet']">{{
         w().crawl.seeChecks(crawl().quiet.length)
       }}</a>

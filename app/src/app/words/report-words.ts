@@ -1,4 +1,6 @@
 import { Lang } from '../core/api-types';
+import enChanges from './report/changes.en';
+import esChanges from './report/changes.es';
 import enWords from './report/en';
 import esWords from './report/es';
 
@@ -44,3 +46,13 @@ export type ReportWords = Told;
 const ALL: Record<Lang, ReportWords> = { en: adapted('en'), es: adapted('es') };
 
 export const reportWords = (lang: Lang): ReportWords => ALL[lang];
+
+export type ChangeWords = typeof enChanges;
+
+const CHANGES: Record<Lang, ChangeWords> = {
+  en: enChanges,
+  es: esChanges as unknown as ChangeWords,
+};
+
+/** The words of the report of what changed. */
+export const changeWords = (lang: Lang): ChangeWords => CHANGES[lang];

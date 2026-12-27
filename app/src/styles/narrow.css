@@ -361,6 +361,11 @@
   .tickbox {
     padding-block: 0.7rem;
   }
+  /* In a line of text only an inline block has a height. */
+  a.linkbtn,
+  .crawls .url {
+    display: inline-block;
+  }
   .detail .url,
   .pairs .url {
     padding-block: 0;

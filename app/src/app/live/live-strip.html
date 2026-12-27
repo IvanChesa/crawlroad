@@ -15,6 +15,16 @@
           : w().shut.strip
       "
     ></li>
+    @if (live.isRunning()) {
+      <li
+        appBox
+        to="urls"
+        draw="posts"
+        [isSeen]="true"
+        [heading]="t().pageHtml.urlsTitle"
+        [sub]="w().live.soFarOnly"
+      ></li>
+    }
   </ol>
   <div class="strip-roll">
     @if (live.isRunning()) {
@@ -34,4 +44,9 @@
       </ol>
     }
   </div>
+  @if (live.isRunning()) {
+    <ol class="boxes strip-foot">
+      <li appBox draw="end" end="last" [heading]="w().strip.finish" [sub]="w().live.handOver"></li>
+    </ol>
+  }
 </nav>

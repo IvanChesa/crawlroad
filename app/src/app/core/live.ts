@@ -86,6 +86,11 @@ export class Live {
     if (job) await this.api.post('/api/job/stop', { job: job.id, keep });
   }
 
+  /** Close the program. With a crawl running it has to be said what happens to it. */
+  async quit(crawl?: 'keep' | 'throw_away'): Promise<void> {
+    await this.api.post('/api/quit', crawl ? { crawl } : {});
+  }
+
   /** Try now, without waiting for the next time. */
   reconnect(): Promise<void> {
     this.line.set('opening');
