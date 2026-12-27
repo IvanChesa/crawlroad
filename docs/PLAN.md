@@ -89,8 +89,10 @@ Status on 2026-12-27:
   files of 0.1.0 included. Two crawls of a site that has not changed give the same
   files. Files are written apart and take their place together. Not tried with a
   disk that is really full.
-- **Waiting for Iván:** the mockup of 4.3 (pull request 18). Its three questions
-  are in `design/change-report/README.md`. Block 4.2 starts after his answer.
+- **Block 4.3, merged** (pull request 18) on 2026-12-27: the mockup of the change
+  report. Iván chose the same day: the road goes ahead, with the verdict at the
+  top, and redirects do not count as lost pages.
+- **In progress:** 4.2.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -334,8 +336,14 @@ Goal: answer "what has changed?".
   changes of status, title, canonical and indexability. `--baseline` so that
   the CI fails only on new problems. The description of pull request 19 has the
   types to read a crawl, what makes two findings the same one, and when two crawls
-  cannot be compared. To decide here: each crawl replaces the one before in the
-  same folder, so comparing takes two folders or an option that keeps the last one.
+  cannot be compared.
+  - The baseline is read before anything is written, so `--baseline` can be the
+    same folder as `--output`: compare with the last crawl, and take its place.
+    No history of crawls is kept.
+  - With `--baseline`, `--fail-on` looks only at the new problems. The ones that
+    cannot be compared are told and do not fail.
+  - The result is told on screen, in a report like the mockup of 4.3 (in both
+    languages, one file, offline) and in a CSV file.
 - **4.3 Design of the change report.** Of the same family as the crawl report,
   not a new identity. A mockup with real data first; Iván chooses. It has to
   tell what changed in the site from what changed in the way of looking at it
