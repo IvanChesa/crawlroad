@@ -12,6 +12,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use anyhow::{Result, bail};
+use chrono::DateTime;
 use url::Url;
 
 use crate::NAME;
@@ -347,6 +348,8 @@ pub struct Problem<'a> {
 /// Something that the two crawls did differently.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Difference {
+    /// The first crawl started after the second one.
+    Order,
     /// That crawl ended before the end, by its limit of URLs if there is one.
     Cut {
         which: Which,
@@ -449,6 +452,11 @@ impl<'a> Diff<'a> {
 
     pub fn with(&self, outcome: Outcome) -> impl Iterator<Item = &Problem<'a>> {
         self.problems.iter().filter(move |p| p.outcome == outcome)
+    }
+
+    /// Whether the two crawls looked at the site in the same way.
+    pub fn looked_alike(&self) -> bool {
+        self.differences.iter().all(|d| *d == Difference::Order)
     }
 
     /// The most serious of the new problems.
@@ -1044,6 +1052,13 @@ fn differences(looks: &Looks, pairs: &[Pair]) -> Vec<Difference> {
     let Looks { was, now, .. } = *looks;
     let sides = [(Which::First, was), (Which::Second, now)];
     let mut found = Vec::new();
+    // Instants, and not texts: each one can have its own time zone.
+    let started = |side: &Side| DateTime::parse_from_rfc3339(&side.crawl().started).ok();
+    if let (Some(was), Some(now)) = (started(was), started(now))
+        && was > now
+    {
+        found.push(Difference::Order);
+    }
     for (which, side) in sides {
         if side.is_cut() {
             let limit = side.stopped_at();
@@ -1847,6 +1862,34 @@ mod tests {
             problem.starts_with("they are crawls of two different sites, https://a.com/ and"),
             "{problem}"
         );
+    }
+
+    #[test]
+    fn two_crawls_in_the_wrong_order() {
+        let noon = "2026-12-27T12:00:00+01:00";
+        for (was, now, wrong) in [
+            (noon, "2026-12-27T12:00:01+01:00", false),
+            ("2026-12-27T12:00:01+01:00", noon, true),
+            (noon, noon, false),
+            // The same instant, and one hour after and before, in other zones.
+            (noon, "2026-12-27T11:00:00Z", false),
+            (noon, "2026-12-27T07:00:00-05:00", false),
+            (noon, "2026-12-27T15:00:00+05:00", true),
+            // It is not known.
+            ("later", "2026-12-27T11:00:00Z", false),
+            (noon, "", false),
+        ] {
+            let (mut first, mut second) = (site(vec![page("/a")]), site(vec![]));
+            first.started = was.into();
+            second.started = now.into();
+            compared(&first, &second, |diff| {
+                let told = diff.differences.contains(&Difference::Order);
+                assert_eq!(told, wrong, "{was} {now}");
+                // It does not change what is compared, nor how.
+                assert!(diff.looked_alike());
+                assert_eq!(diff.verdict, Verdict::Worse);
+            });
+        }
     }
 
     #[test]

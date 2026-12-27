@@ -90,7 +90,7 @@ impl Words {
                 "Algo ha cambiado, pero no se ha roto nada",
             ),
         };
-        let part = if diff.differences.is_empty() {
+        let part = if diff.looked_alike() {
             ""
         } else {
             self.pick(
@@ -213,7 +213,7 @@ impl Words {
 
     fn the_same(self, diff: &Diff) -> String {
         let urls = self.urls(diff.counts.compared);
-        if !diff.differences.is_empty() {
+        if !diff.looked_alike() {
             return self.pick(
                 format!(
                     "The {urls} that both crawls have give the same answer and have the same \
@@ -594,6 +594,20 @@ impl Words {
         }
     }
 
+    /// The heading of how the crawls differ.
+    pub fn apart(self, diff: &Diff) -> &'static str {
+        if diff.looked_alike() {
+            return self.pick(
+                "Look at the order of the two crawls",
+                "Mira el orden de los dos rastreos",
+            );
+        }
+        self.pick(
+            "The two crawls did not look at the site in the same way",
+            "Los dos rastreos no miraron la web de la misma manera",
+        )
+    }
+
     /// How the crawls differ, and what is done about it.
     pub fn differences(self, diff: &Diff) -> Vec<Told> {
         let mut tally = Tally::new(diff);
@@ -614,6 +628,20 @@ impl Words {
             row: None,
         };
         match difference {
+            Difference::Order => told(
+                self.pick(
+                    "The first crawl is the later one.",
+                    "El primer rastreo es el más reciente.",
+                )
+                .into(),
+                self.pick(
+                    "They are compared as they were given. To see what has changed since the \
+                     older one, give them the other way round.",
+                    "Se comparan como se han dado. Para ver qué ha cambiado desde el más antiguo, \
+                     ponlos al revés.",
+                )
+                .into(),
+            ),
             Difference::Cut { which, limit } => {
                 let nth = ordinal(*which);
                 let limit = limit.map(|limit| self.urls(limit));

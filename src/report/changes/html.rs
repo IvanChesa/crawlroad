@@ -70,7 +70,8 @@ struct Data<'a> {
     verdict: &'static str,
     says: String,
     facts: String,
-    /// How the crawls differ.
+    /// How the crawls differ, and the heading of that.
+    apart: &'static str,
     differs: Vec<DifferenceRow>,
     counts: CountRow,
     steps: Vec<StepRow>,
@@ -313,6 +314,7 @@ fn field_key(field: Field) -> &'static str {
 
 fn difference_key(difference: &Difference) -> &'static str {
     match difference {
+        Difference::Order => "order",
         Difference::Cut { .. } => "end",
         Difference::Sitemaps { .. } => "sitemap",
         Difference::Rules { .. } => "checks",
@@ -474,6 +476,7 @@ impl<'a> Data<'a> {
             },
             says: words.verdict(diff),
             facts: words.facts(diff),
+            apart: words.apart(diff),
             differs: diff
                 .differences
                 .iter()
@@ -605,6 +608,13 @@ mod tests {
                 assert!(!piece.to_lowercase().contains(NAME));
             }
         }
+    }
+
+    /// The code of a rule comes from a file that anyone can have written.
+    #[test]
+    fn the_code_of_a_rule_is_not_markup() {
+        assert!(SCRIPT.contains("${esc(R.rules[r].code)}"));
+        assert!(!SCRIPT.contains(".code}"));
     }
 
     /// A word that is missing in one language would be an `undefined` in the

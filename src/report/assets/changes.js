@@ -4,7 +4,8 @@
 // and shared.js has what is the same as in the report of a crawl.
 //
 // Crawled text is always escaped: whatever goes into innerHTML passes through
-// esc(), detailHtml() or brk().
+// esc(), detailHtml() or brk(). So is what a crawl.json says of itself, such as
+// the codes of its rules: anyone can have written it.
 (() => {
 'use strict';
 
@@ -153,7 +154,7 @@ function renderMast() {
   if (sizeOf('gone')) byRule.splice(byRule.filter(([r]) => R.rules[r].sev === 'error').length, 0, null);
   for (const g of byRule) {
     if (!g) first.push(['blocked', '#leg-gone', titleOf('gone'), named(R.lists.gone)]);
-    else first.push([SEV_SIGN[R.rules[g[0]].sev], `#new-${R.rules[g[0]].code}`, `${TEXT.urls(g[1].length)}: ${R.rules[g[0]].title}`, named(g[1].map(([, i]) => i))]);
+    else first.push([SEV_SIGN[R.rules[g[0]].sev], `#new-${g[0]}`, `${TEXT.urls(g[1].length)}: ${R.rules[g[0]].title}`, named(g[1].map(([, i]) => i))]);
   }
   const box = $('#m-first');
   box.hidden = !first.length;
@@ -172,7 +173,7 @@ function groups(rows) {
 function renderFar() {
   const box = $('#m-far');
   box.hidden = !R.differs.length;
-  box.innerHTML = `<h2>${TEXT.farTitle}</h2><ul>${R.differs.map((d) => `<li><b>${esc(d.what)}</b> ${esc(d.so)}</li>`).join('')}</ul>`;
+  box.innerHTML = `<h2>${esc(R.apart)}</h2><ul>${R.differs.map((d) => `<li><b>${esc(d.what)}</b> ${esc(d.so)}</li>`).join('')}</ul>`;
 }
 
 // ------------------------------------------------------------ the road
@@ -251,7 +252,7 @@ function tagOf(i, fate) {
     : fate === 'left' ? (kind === 'gone' || kind === 'besideGone' ? TEXT.tagGone : TEXT.tagLost) : '';
   return text ? ` <span class="tag">${text}</span>` : '';
 }
-const ruleSummary = (r, count, where = '') => `<summary><span class="rule-title">${sign(SEV_SIGN[R.rules[r].sev])}${titleHtml(R.rules[r].title)}<span class="vh"> (${TEXT.severity[R.rules[r].sev].one})</span>${where ? `<small class="rule-where">${esc(where)}</small>` : ''}</span><span class="rule-count">${count}</span><code class="rule-code">${R.rules[r].code}</code></summary>`;
+const ruleSummary = (r, count, where = '') => `<summary><span class="rule-title">${sign(SEV_SIGN[R.rules[r].sev])}${titleHtml(R.rules[r].title)}<span class="vh"> (${TEXT.severity[R.rules[r].sev].one})</span>${where ? `<small class="rule-where">${esc(where)}</small>` : ''}</span><span class="rule-count">${count}</span><code class="rule-code">${esc(R.rules[r].code)}</code></summary>`;
 const ruleRow = ([r, rows], fate, id = '') => `<details class="rule"${id ? ` id="${id}"` : ''} data-rule="${r}" data-fate="${fate}">${ruleSummary(r, TEXT.urls(rows.length), fate === 'left' ? '' : named(rows.map(([, i]) => i)))}<div class="rule-body"></div></details>`;
 const perSev = (rows) => TEXT.list(SEV.map((s) => [s, R.sevOf(rows, s)]).filter(([, n]) => n).map(([s, n]) => TEXT.sev(n, s)));
 
@@ -265,7 +266,7 @@ function renderProblems() {
   }) : TEXT.noProblems;
   const out = [];
   const head = (title, text) => `<div class="fate-head"><h3>${title}</h3>${text ? `<p>${text}</p>` : ''}</div>`;
-  out.push(`<div class="fate" id="new">${head(TEXT.fate.new.title, F.new.length ? `${perSev(F.new)}.` : TEXT.fate.new.none)}${groups(F.new).map((g) => ruleRow(g, 'new', `new-${R.rules[g[0]].code}`)).join('')}</div>`);
+  out.push(`<div class="fate" id="new">${head(TEXT.fate.new.title, F.new.length ? `${perSev(F.new)}.` : TEXT.fate.new.none)}${groups(F.new).map((g) => ruleRow(g, 'new', `new-${g[0]}`)).join('')}</div>`);
   const fold = (id, title, text, inside) => `<details class="rule fold" id="${id}"><summary><span class="rule-title">${title}</span></summary><div class="fold-in"><p>${text}</p>${inside}</div></details>`;
   out.push(`<div class="fate" id="solved">${head(TEXT.fate.solved.title, F.solved.length ? `${perSev(F.solved)}.` : TEXT.fate.solved.none)}${groups(F.solved).map((g) => ruleRow(g, 'solved')).join('')}</div>`);
   if (F.unsure.length) {
@@ -361,7 +362,7 @@ function renderAbout() {
   const row = (key, label, x, y) => `<tr${differs.has(key) ? ' class="is-diff"' : ''}><th scope="row">${label}${differs.has(key) ? ` <span class="tag">${W.different}</span>` : ''}</th><td>${x}</td><td>${y}</td></tr>`;
   const found = (s) => TEXT.list(SEV.map((sev, i) => TEXT.sev(s.found[i], sev)));
   $('#two').innerHTML = `<table class="twin"><caption class="vh">${TEXT.pageHtml.aboutTitle}</caption><colgroup><col><col><col></colgroup><thead><tr><td></td><th scope="col">${W.first}</th><th scope="col">${W.second}</th></tr></thead><tbody>`
-    + row('', W.started, R.from, R.to) + row('', W.took, TEXT.duration(a.duration), TEXT.duration(b.duration))
+    + row('order', W.started, R.from, R.to) + row('', W.took, TEXT.duration(a.duration), TEXT.duration(b.duration))
     + row('end', W.end, a.cut ? W.cut(a.limit) : W.yes, b.cut ? W.cut(b.limit) : W.yes)
     + row('checks', W.checks, num(a.checks), num(b.checks))
     + R.differs.filter((d) => d.row).map((d) => row('own', ...d.row.map(brk))).join('')

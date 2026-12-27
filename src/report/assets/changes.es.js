@@ -63,7 +63,6 @@ const TEXT = (() => {
 
     // ---------------------------------------------------------- masthead
     firstTitle: 'Mira primero',
-    farTitle: 'Los dos rastreos no miraron la web de la misma manera',
     scoreCaption: 'Problemas encontrados, por gravedad',
     scoreHeads: ['Nuevos', 'Resueltos', 'Siguen ahí'],
     scoreCell: (n, sev, column) => {

@@ -469,6 +469,8 @@ What counts:
   sizes nor the rest of the text, which change every time.
 - A redirect is not a lost page, and it does not make a site worse. What does is a page
   that can no longer be indexed or a new error.
+- They are compared as they are given. If the first one is the later one, it says so:
+  what it tells as new was there before.
 - Two crawls of different sites are refused, with exit status 2. `example.com` and
   `www.example.com`, or `http` and `https`, are the same site, but their URLs are not
   the same URLs.

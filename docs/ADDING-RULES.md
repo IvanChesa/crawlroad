@@ -14,7 +14,9 @@ texts are in the file with the same name in `src/explanations/`.
    language is missing, it does not compile.
 2. **The rule.** In `src/checks/<family>.rs`, a row in `FAMILY.rules`:
    `rule("my-rule", Severity::Warning, &texts::MY_RULE, ONLY_THE_PAGE)`. The last
-   one is what the rule looks at besides the page: see "What a rule needs".
+   one is what the rule looks at besides the page: see "What a rule needs". A code
+   has only lowercase letters, digits and hyphens: a `crawl.json` with any other is
+   refused.
 3. **Its logic**, in `check`, which ends in
    `issues.add("my-rule", &page.url, detail)`. `Site` has the crawl and what
    most rules ask for: `html_pages()`, `indexable_pages()`, `inlinks()`,

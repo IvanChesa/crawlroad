@@ -69,7 +69,6 @@ const TEXT = (() => {
 
     // ---------------------------------------------------------- masthead
     firstTitle: 'Look first at',
-    farTitle: 'The two crawls did not look at the site in the same way',
     scoreCaption: 'Problems found, by severity',
     scoreHeads: ['New', 'Solved', 'Still there'],
     /** What the number of a cell says to those who hear it on its own. */

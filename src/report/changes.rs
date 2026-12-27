@@ -140,11 +140,7 @@ fn write_summary(out: &mut impl Write, diff: &Diff, examples: usize, lang: Lang)
 
     let differences = words.differences(diff);
     if !differences.is_empty() {
-        let heading = of(
-            "The two crawls did not look at the site in the same way",
-            "Los dos rastreos no miraron la web de la misma manera",
-        );
-        writeln!(out, "\n{BOLD}{heading}{BOLD:#}")?;
+        writeln!(out, "\n{BOLD}{}{BOLD:#}", words.apart(diff))?;
         for told in differences {
             let text = format!("{} {}", told.what, told.so);
             for (i, line) in super::wrap(text.trim_end(), 74).iter().enumerate() {

@@ -158,7 +158,8 @@ a public interface: any change to them is listed here.
   longer be indexed and the ones that can now, the problems that are new, solved or gone
   with their page, and what changed on each URL. Something is new, solved or gone only if
   both crawls could have seen it. Otherwise it is told apart, with the reason. The files of
-  0.1.0 can be compared. It has `--output`, `--lang` and `--fail-on`.
+  0.1.0 can be compared. If the first crawl is the later one, it says so. It has
+  `--output`, `--lang` and `--fail-on`.
 - `--baseline FILE_OR_DIR`, in a crawl, compares it with an earlier one when it ends. It can
   be the one in the folder of `--output`. With it, `--fail-on` only looks at new problems.
 - Two new files in the folder of `--output`, written by `crawlroad diff` and with

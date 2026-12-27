@@ -362,6 +362,95 @@ async fn a_stopped_crawl_leaves_its_baseline() {
     assert!(files(&elsewhere).contains_key("changes.html"));
 }
 
+/// The two crawls the other way round: they are compared so, and it says it.
+#[tokio::test]
+async fn the_wrong_order_is_told() {
+    let (_site, was, now) = two_crawls("order").await;
+    let dir = folder("order-changes");
+    let output = dir.to_str().unwrap();
+    // They can be of the same second, so one of them is moved, to a time that
+    // is earlier although its text is not.
+    let file = Path::new(&was).join("crawl.json");
+    let mut json: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    json["crawl"]["started"] = "2020-01-01T10:00:00+05:00".into();
+    fs::write(&file, json.to_string()).unwrap();
+
+    for (lang, told, heading) in [
+        (
+            "en",
+            "The first crawl is the later one.",
+            "Look at the order",
+        ),
+        (
+            "es",
+            "El primer rastreo es el más reciente.",
+            "Mira el orden",
+        ),
+    ] {
+        let end = ["--output", output, "--lang", lang];
+        let ran = run(&[&["diff", &now, &was][..], &end].concat()).await;
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        assert!(ran.out.contains(told), "{}", ran.out);
+        assert!(ran.out.contains(heading), "{}", ran.out);
+        let page = data(&files(&dir)["changes.html"]);
+        assert_eq!(page["differs"][0]["k"], "order");
+        assert_eq!(page["differs"][0]["what"], told);
+        // As they were given: what is an error in the later one is solved.
+        assert_eq!(page["now"]["started"], "2020-01-01T10:00:00+05:00");
+
+        let ran = run(&[&["diff", &was, &now][..], &end].concat()).await;
+        assert!(!ran.out.contains(told), "{}", ran.out);
+        let page = data(&files(&dir)["changes.html"]);
+        assert_eq!(page["differs"].as_array().unwrap().len(), 0);
+    }
+}
+
+/// A `crawl.json` that nobody crawled: its names are refused, and the rest of
+/// what it says of itself is text.
+#[tokio::test]
+async fn a_hostile_file_cannot_get_out_of_the_data() {
+    const BAD: &str = "x\"><h1 id=INJECTED>hacked</h1><img src=x onerror=alert(1)></script>";
+    let (_site, was, now) = two_crawls("file").await;
+    let dir = folder("file-changes");
+    let output = dir.to_str().unwrap();
+    let file = Path::new(&now).join("crawl.json");
+    let good: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+
+    let mut json = good.clone();
+    json["rules"]["run"][BAD] = 1.into();
+    json["issues"][0]["code"] = BAD.into();
+    fs::write(&file, json.to_string()).unwrap();
+    for args in [["diff", &was, &now], ["diff", &now, &was]] {
+        let ran = run(&[&args[..], &["--output", output]].concat()).await;
+        assert_eq!(ran.code, 2, "{}", ran.out);
+        assert!(ran.err.contains("is not the code of a rule"), "{}", ran.err);
+    }
+    assert!(files(&dir).is_empty());
+
+    let mut json = good;
+    json["version"] = BAD.into();
+    json["crawl"]["started"] = BAD.into();
+    json["crawl"]["command"] = BAD.into();
+    json["crawl"]["settings"]["user_agent"] = BAD.into();
+    json["crawl"]["settings"]["exclude"] = vec![BAD].into();
+    for page in json["crawl"]["pages"].as_array_mut().unwrap() {
+        page["error"] = BAD.into();
+        if page["html"].is_object() {
+            page["html"]["lang"] = BAD.into();
+        }
+    }
+    json["issues"][0]["detail"] = BAD.into();
+    json["issues"][0]["data"] = serde_json::json!({ "kind": BAD });
+    fs::write(&file, json.to_string()).unwrap();
+    let ran = run(&["diff", &was, &now, "--output", output]).await;
+    assert_eq!(ran.code, 0, "{}", ran.err);
+    let page = &files(&dir)["changes.html"];
+    assert_eq!(page.matches("<script").count(), 4);
+    assert_eq!(page.matches("</script").count(), 4);
+    assert!(!page.contains("<h1 id=INJECTED"));
+    assert_eq!(data(page)["now"]["version"], BAD);
+}
+
 /// Text that tries to break the page, in either crawl.
 #[tokio::test]
 async fn a_hostile_page_cannot_get_out_of_the_data() {
