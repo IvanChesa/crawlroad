@@ -354,6 +354,7 @@ It has four parts:
 
 - **Depth map**: one mark per URL, in rows by how many clicks it is from the
   start page. The marks show what each URL answered or what needs fixing on it.
+  With `--list` and `--sitemap-only` there are no clicks to count: it is one row.
 - **What to fix**: the rules that found something, errors first. Each one says
   what it means, why it matters, how to fix it and on which URLs.
 - **All URLs**: a table to search, filter and sort. Any URL, here or on the
