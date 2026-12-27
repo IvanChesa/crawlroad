@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::config::Settings;
+use crate::json_ld::{InvalidBlock, Items};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -131,6 +132,18 @@ pub struct HtmlData {
     pub image_count: usize,
     pub images_missing_alt: usize,
     pub json_ld_count: usize,
+    /// The types in the JSON-LD, without repeating them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub json_ld_types: Vec<String>,
+    /// The JSON-LD blocks that cannot be read, up to 20.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub json_ld_invalid: Vec<InvalidBlock>,
+    /// The ones that are too large or too deep to be checked.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub json_ld_unchecked: usize,
+    /// What the rules look at.
+    #[serde(skip)]
+    pub json_ld_items: Items,
     pub has_open_graph: bool,
     /// `http://` resources loaded by an `https://` page.
     pub mixed_content: usize,
@@ -142,6 +155,10 @@ pub struct HtmlData {
     /// Moved into [`Edge`]s by the crawler.
     #[serde(skip)]
     pub links: Vec<Link>,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 /// One URL the crawler knows about.

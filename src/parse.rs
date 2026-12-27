@@ -10,6 +10,7 @@ use regex::bytes::Regex as BytesRegex;
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
+use crate::json_ld;
 use crate::model::{Hreflang, HtmlData, Link, LinkKind, add_name};
 use crate::urls;
 
@@ -269,7 +270,14 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
         .filter(|lang| !lang.is_empty());
     data.has_viewport = doc.select(&VIEWPORT).next().is_some();
     data.has_open_graph = doc.select(&OPEN_GRAPH).next().is_some();
-    data.json_ld_count = doc.select(&JSON_LD).count();
+
+    let blocks: Vec<String> = doc.select(&JSON_LD).map(|el| el.text().collect()).collect();
+    let json_ld = json_ld::read(&blocks, &base);
+    data.json_ld_count = blocks.len();
+    data.json_ld_types = json_ld.types;
+    data.json_ld_invalid = json_ld.invalid;
+    data.json_ld_unchecked = json_ld.unchecked;
+    data.json_ld_items = json_ld.items;
 
     data.h1 = doc
         .select(&H1)
@@ -403,6 +411,7 @@ mod tests {
         assert!(d.has_viewport);
         assert!(d.has_open_graph);
         assert_eq!(d.json_ld_count, 1);
+        assert_eq!(d.json_ld_types, ["Product"]);
         assert_eq!(d.hreflang.len(), 1);
         assert_eq!(d.hreflang[0].lang, "en");
     }

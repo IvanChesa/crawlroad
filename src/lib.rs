@@ -8,6 +8,7 @@
 //! 3. [`report`] prints the summary and writes the HTML, CSV and JSON files.
 //!
 //! [`link_graph`] joins the pages by their links, and has the link score.
+//! [`json_ld`] reads the structured data of a page.
 //!
 //! [`config`] has the settings of a crawl, which can come from a file
 //! ([`config_file`]). [`explanations`] says what each rule means and how to fix
@@ -19,6 +20,7 @@ pub mod config_file;
 pub mod crawler;
 pub mod detail;
 pub mod explanations;
+pub mod json_ld;
 pub mod limits;
 pub mod link_graph;
 pub mod model;

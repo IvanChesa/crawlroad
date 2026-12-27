@@ -373,6 +373,8 @@ async fn a_hostile_page_cannot_get_out_of_the_data() {
                         <link rel="canonical" href="javascript:alert('canonical')">
                         <link rel="alternate" hreflang="</script><script>alert(7)</script>" href="/x">
                         <link rel="alternate" hreflang="es" href="javascript:alert(8)">
+                        <script type="application/ld+json">{{"@type":"<img src=x onerror=alert(9)>"}}</script>
+                        <script type="application/ld+json">{{"a":"<!--<img src=x>" "\u2028"}}</script>
                         </head><body><h1>{title}</h1>
                         <a href="javascript:alert(document.domain)">run</a>
                         <a href="data:text/html,<script>alert(4)</script>">data</a>
@@ -414,6 +416,8 @@ async fn a_hostile_page_cannot_get_out_of_the_data() {
     let versions = home["hl"].as_array().unwrap();
     assert_eq!(versions.len(), 2, "{versions:?}");
     assert_eq!(versions[0][0], "</script><script>alert(7)</script>");
+    assert_eq!(home["h"]["lt"][0], "<img src=x onerror=alert(9)>");
+    assert_eq!(home["h"]["lx"], 1);
 
     // Scripts are not addresses: none is a URL of the crawl.
     for page in data["pages"].as_array().unwrap() {
@@ -601,4 +605,61 @@ async fn the_report_has_the_versions_of_each_page() {
             {"lang": "es", "href": site.url("/es")},
         ])
     );
+}
+
+/// The sheet of a URL has the types of its structured data. A page without any
+/// is written as it always was.
+#[tokio::test]
+async fn the_report_has_the_types_of_each_page() {
+    let site = serve(|_| {
+        let shoe = r#"<script type="application/ld+json">{"@context":"https://schema.org",
+            "@type":"Product","name":"Shoe","offers":{"@type":"Offer"}}</script>
+            <script type="application/ld+json">{"@type":"Event",}</script>"#;
+        HashMap::from([
+            (
+                "/",
+                html(
+                    "The start page of the shop",
+                    "",
+                    r#"<a href="/shoe">Shoe</a>"#,
+                ),
+            ),
+            ("/shoe", html("The page of one shoe", shoe, "")),
+        ])
+    })
+    .await;
+    let (_, files) = crawl_to("types", &[&site.url("/"), "--lang", "es"]).await;
+    let data = data(&files["report.html"]);
+    let shoe = &row(&data, &site.url("/shoe"))["h"];
+    assert_eq!(shoe["lt"], serde_json::json!(["Product", "Offer"]));
+    assert_eq!((&shoe["ld"], &shoe["lx"]), (&2.into(), &1.into()));
+    let home = row(&data, &site.url("/"))["h"].as_object().unwrap();
+    assert!(
+        !["ld", "lx", "lu", "lt"]
+            .iter()
+            .any(|key| home.contains_key(*key))
+    );
+
+    let json: Value = serde_json::from_str(&files["crawl.json"]).unwrap();
+    let html = |path: &str| {
+        let pages = json["crawl"]["pages"].as_array().unwrap();
+        let page = pages.iter().find(|page| page["url"] == site.url(path));
+        page.unwrap()["html"].as_object().unwrap().clone()
+    };
+    let new = ["json_ld_types", "json_ld_invalid", "json_ld_unchecked"];
+    let home = html("/");
+    assert_eq!(home["json_ld_count"], 0);
+    assert!(!new.iter().any(|key| home.contains_key(*key)));
+    let shoe = html("/shoe");
+    assert_eq!(
+        shoe["json_ld_types"],
+        serde_json::json!(["Product", "Offer"])
+    );
+    assert_eq!(
+        shoe["json_ld_invalid"],
+        serde_json::json!([{"block": 2, "line": 1, "column": 18, "problem": "trailing_comma",
+            "near": "{\"@type\":\"Event\",}"}])
+    );
+    // What the rules look at stays inside.
+    assert!(!shoe.contains_key("json_ld_items"));
 }

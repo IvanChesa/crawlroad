@@ -20,6 +20,7 @@ use serde::Serialize;
 
 use crate::checks::{
     content, hreflang, indexing, links, metadata, redirects, resources, responses, sitemaps,
+    structured_data,
 };
 use crate::explanations::Lang;
 use crate::model::Page;
@@ -125,6 +126,7 @@ pub enum Detail {
     Resources(resources::Finding),
     Responses(responses::Finding),
     Sitemaps(sitemaps::Finding),
+    StructuredData(structured_data::Finding),
 }
 
 /// A piece of a phrase.
@@ -150,6 +152,7 @@ impl Detail {
             Detail::Resources(finding) => finding.parts(lang),
             Detail::Responses(finding) => finding.parts(lang),
             Detail::Sitemaps(finding) => finding.parts(lang),
+            Detail::StructuredData(finding) => finding.parts(lang),
             shared => match lang {
                 Lang::En => english(shared),
                 Lang::Es => spanish(shared),
