@@ -279,6 +279,10 @@ Goal: cover what a technical SEO expects to find.
   are only in the sitemap or in hreflang, so `orphan-page` never fires: with
   `crawlroad.toml` that can become permanent for a site.
 
+Left from 3.3, for after phase 3: no rule warns when robots.txt blocks a style
+sheet or a script that the pages need. The crawl records it, but nothing says
+it.
+
 3.1 to 3.7 can go in parallel once 3.0 is done.
 
 Done when: every new rule has a test, an explanation in both languages and
