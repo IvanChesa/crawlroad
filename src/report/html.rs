@@ -17,7 +17,7 @@ use crate::BRAND;
 use crate::checks::links::DEEP_CLICKS;
 use crate::checks::metadata::{DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN};
 use crate::checks::responses::SLOW_MS;
-use crate::checks::{Issue, rules_in};
+use crate::checks::{Issue, Rule, rules_in};
 use crate::config::{LIST_FILE, Mode, Settings};
 use crate::config_file::CONFIG_FILE;
 use crate::detail::failure;
@@ -26,6 +26,7 @@ use crate::model::{
     CrawlResult, HreflangSource, HtmlData, LinkKind, LoadKind, Page, RobotsInfo, SitemapFile,
 };
 use crate::own_headers::HEADERS_FILE;
+use crate::saved::Saved;
 
 const PAGE: &str = include_str!("assets/report.html");
 const SCRIPT: &str = include_str!("assets/report.js");
@@ -51,20 +52,23 @@ fn words(lang: Lang) -> &'static str {
     }
 }
 
-/// Write the report of `crawl` to `out`.
-pub fn write(
-    out: &mut impl Write,
-    crawl: &CrawlResult,
-    issues: &[Issue],
-    lang: Lang,
-) -> io::Result<()> {
+/// Write the report of a crawl to `out`.
+pub fn write(out: &mut impl Write, saved: &Saved, lang: Lang) -> io::Result<()> {
     page::fill(out, PAGE, lang, |marker, out| match marker {
         "css" => out.write_all(CSS.as_bytes()),
         "text" => out.write_all(words(lang).as_bytes()),
         "script" => out.write_all(SCRIPT.as_bytes()),
-        "data" => page::write_data(out, &Data::new(crawl, issues, lang)),
+        "data" => page::write_data(out, &Data::new(saved, lang)),
         _ => unreachable!("unknown marker {marker}"),
     })
+}
+
+/// The data of the report on its own, for whoever draws it in another way. It
+/// also has the rules that could not look.
+pub fn write_data(out: &mut impl Write, saved: &Saved, lang: Lang) -> io::Result<()> {
+    let mut data = Data::new(saved, lang);
+    data.not_run = Some(&saved.rules.not_run);
+    page::write_data(out, &data)
 }
 
 // ---------------------------------------------------------------- the data
@@ -78,7 +82,7 @@ pub fn write(
 struct Data<'a> {
     v: u32,
     tool: &'static str,
-    version: &'static str,
+    version: &'a str,
     seed: &'a str,
     started: &'a str,
     command: String,
@@ -102,7 +106,10 @@ struct Data<'a> {
     limits: Limits,
     /// Code, severity, title, what it means, why it matters, how to fix it. Only
     /// the rules that ran.
-    rules: Vec<[Cow<'static, str>; 6]>,
+    rules: Vec<[Cow<'a, str>; 6]>,
+    /// The codes of the ones that could not look. Not in the report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    not_run: Option<&'a [Cow<'static, str>]>,
     pages: Vec<PageRow<'a>>,
     issues: Vec<IssueRow<'a>>,
 }
@@ -323,7 +330,9 @@ enum IssueRow<'a> {
 }
 
 impl<'a> Data<'a> {
-    fn new(crawl: &'a CrawlResult, issues: &'a [Issue], lang: Lang) -> Self {
+    fn new(saved: &'a Saved, lang: Lang) -> Self {
+        let crawl: &CrawlResult = &saved.crawl;
+        let issues: &[Issue] = &saved.issues;
         let index: HashMap<&str, usize> = crawl
             .pages
             .iter()
@@ -331,7 +340,25 @@ impl<'a> Data<'a> {
             .map(|(i, page)| (page.url.as_str(), i))
             .collect();
         let limits = &crawl.settings.limits;
-        let rules = rules_in(&crawl.settings)
+        // What another version found may have no rule here, and what this one
+        // has learnt since was not looked for.
+        let used = &saved.rules;
+        let looked = |rule: &&Rule| {
+            used.run.contains_key(rule.code) || used.not_run.iter().any(|code| code == rule.code)
+        };
+        let known = rules_in(&crawl.settings).filter(looked);
+        let known: Vec<&Rule> = known.collect();
+        let mut strange: Vec<&Issue> = Vec::new();
+        for issue in issues {
+            let has_code = |code: &str| code == issue.code;
+            if !known.iter().any(|rule| has_code(rule.code))
+                && !strange.iter().any(|other| has_code(&other.code))
+            {
+                strange.push(issue);
+            }
+        }
+        let rules: Vec<[Cow<'a, str>; 6]> = known
+            .into_iter()
             .map(|rule| {
                 let texts = explanation_for(rule, lang, limits);
                 [
@@ -343,11 +370,17 @@ impl<'a> Data<'a> {
                     texts.fix,
                 ]
             })
+            .chain(strange.into_iter().map(|issue| {
+                let [meaning, why, fix] = of_another_version(lang).map(Cow::from);
+                let code: Cow<'a, str> = Cow::Borrowed(&issue.code);
+                let severity = issue.severity.as_str().into();
+                [code.clone(), severity, code, meaning, why, fix]
+            }))
             .collect();
         Self {
             v: DATA_VERSION,
             tool: BRAND,
-            version: env!("CARGO_PKG_VERSION"),
+            version: &saved.version,
             seed: &crawl.seed,
             started: &crawl.started,
             command: command(crawl, lang),
@@ -368,10 +401,27 @@ impl<'a> Data<'a> {
                 slow_ms: limits.get(&SLOW_MS),
                 deep_clicks: limits.get(&DEEP_CLICKS),
             },
+            issues: issue_rows(issues, &rules, &index, lang),
             rules,
+            not_run: None,
             pages: page_rows(crawl, &index, lang),
-            issues: issue_rows(crawl, issues, &index, lang),
         }
+    }
+}
+
+/// What is said of a problem when its rule is not one of this version.
+fn of_another_version(lang: Lang) -> [&'static str; 3] {
+    match lang {
+        Lang::En => [
+            "Another version of Crawlroad found this, and this one does not have its explanation.",
+            "It counts like the others.",
+            "Open the crawl with the version that made it, or with a later one.",
+        ],
+        Lang::Es => [
+            "Esto lo encontró otra versión de Crawlroad, y esta no tiene su explicación.",
+            "Cuenta como los demás.",
+            "Abre el rastreo con la versión que lo hizo o con una posterior.",
+        ],
     }
 }
 
@@ -638,15 +688,13 @@ fn html_row<'a>(page: &'a Page, html: &'a HtmlData, index: &HashMap<&str, usize>
 }
 
 fn issue_rows<'a>(
-    crawl: &CrawlResult,
     issues: &'a [Issue],
+    rules: &[[Cow<str>; 6]],
     index: &HashMap<&str, usize>,
     lang: Lang,
 ) -> Vec<IssueRow<'a>> {
-    let rules: HashMap<&str, usize> = rules_in(&crawl.settings)
-        .enumerate()
-        .map(|(i, rule)| (rule.code, i))
-        .collect();
+    let rules = rules.iter().enumerate();
+    let rules: HashMap<&str, usize> = rules.map(|(i, rule)| (&*rule[0], i)).collect();
     issues
         .iter()
         .map(|issue| {

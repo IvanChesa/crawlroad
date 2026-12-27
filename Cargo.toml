@@ -7,7 +7,7 @@ description = "Crawlroad is a fast, polite SEO crawler for the command line: bro
 # src/report/assets/fonts/OFL.txt.
 license = "MIT AND OFL-1.1"
 repository = "https://github.com/IvanChesa/crawlroad"
-rust-version = "1.88"
+rust-version = "1.89"
 readme = "README.md"
 keywords = ["seo", "crawler", "audit", "spider", "cli"]
 categories = ["command-line-utilities", "web-programming"]
@@ -19,12 +19,17 @@ anstyle = "1.0.15"
 anyhow = "1.0.105"
 base64 = "0.23.1"
 brotli-decompressor = "6.4.2"
+bytes = "1.12"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 clap = { version = "4.6.10", features = ["derive"] }
 csv = "1.4.0"
 ego-tree = "0.11"
 encoding_rs = "0.8.44"
 flate2 = "1.1.11"
+getrandom = "0.4.4"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["tokio"] }
 idna = "1.1.0"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["gzip", "brotli", "deflate", "http2"] }

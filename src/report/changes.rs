@@ -20,6 +20,8 @@ mod words;
 
 use words::Words;
 
+pub use html::{write as write_page, write_data};
+
 /// The names of the files in the folder of `--output`.
 pub const PAGE: &str = "changes.html";
 pub const TABLE: &str = "changes.csv";
@@ -34,7 +36,7 @@ pub fn write_files(dir: &Path, diff: &Diff, lang: Lang) -> Result<()> {
 }
 
 pub(super) fn add_files(files: &mut Batch, dir: &Path, diff: &Diff, lang: Lang) -> Result<()> {
-    files.write(&dir.join(PAGE), |out| Ok(html::write(out, diff, lang)?))?;
+    files.write(&dir.join(PAGE), |out| Ok(write_page(out, diff, lang)?))?;
     files.write(&dir.join(TABLE), |out| write_table(out, diff))
 }
 
@@ -281,7 +283,8 @@ fn write_summary(out: &mut impl Write, diff: &Diff, examples: usize, lang: Lang)
 // ---------------------------------------------------------------- the table
 
 /// One row for each thing that changed: the names in it are a public interface.
-fn write_table(out: &mut impl Write, diff: &Diff) -> Result<()> {
+/// Write `changes.csv` to `out`.
+pub fn write_table(out: &mut impl Write, diff: &Diff) -> Result<()> {
     let mut csv = csv::Writer::from_writer(out);
     csv.write_record([
         "change",

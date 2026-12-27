@@ -46,6 +46,7 @@ pub mod parse;
 pub mod report;
 pub mod robots;
 pub mod saved;
+pub mod server;
 pub mod similar;
 pub mod sitemap;
 pub mod suggest;

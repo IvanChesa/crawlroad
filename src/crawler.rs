@@ -49,6 +49,8 @@ struct Task {
     follow: bool,
     /// What it is, when it is asked for because a page loads it.
     load: Option<LoadKind>,
+    /// The page where it was found, if a link or a redirect led to it.
+    found_on: Option<Arc<str>>,
 }
 
 /// What came back from a request.
@@ -82,11 +84,26 @@ impl Fetched {
     }
 }
 
+/// What a crawl is asking for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// The start URL and what its links lead to, or the ones of a list or of a
+    /// sitemap.
+    Pages,
+    /// The ones that no page links to.
+    Unlinked,
+    /// The style sheets, the scripts and the fonts.
+    Resources,
+}
+
 /// Reported as every answer arrives.
 pub struct Progress<'a> {
     pub done: usize,
     pub queued: usize,
     pub page: &'a Page,
+    pub phase: Phase,
+    /// The page where it was found, if a link or a redirect led to it.
+    pub found_on: Option<&'a str>,
 }
 
 #[derive(Default)]
@@ -113,6 +130,7 @@ impl Frontier {
                 internal: true,
                 follow: false,
                 load: None,
+                found_on: None,
             });
         }
     }
@@ -143,6 +161,7 @@ impl Frontier {
                 internal,
                 follow: false,
                 load: Some(kind),
+                found_on: None,
             });
         }
     }
@@ -167,6 +186,7 @@ impl Frontier {
                     internal: false,
                     follow: false,
                     load: parent.load.filter(|_| via_redirect),
+                    found_on: Some(parent.url.as_str().into()),
                 });
             }
             return;
@@ -179,6 +199,7 @@ impl Frontier {
                 internal: true,
                 follow: parent.follow,
                 load: parent.load,
+                found_on: Some(parent.url.as_str().into()),
             });
             return;
         }
@@ -200,6 +221,7 @@ impl Frontier {
             internal: true,
             follow: true,
             load: None,
+            found_on: Some(parent.url.as_str().into()),
         });
     }
 }
@@ -521,6 +543,7 @@ async fn fetch_missing_page(
         internal: true,
         follow: false,
         load: None,
+        found_on: None,
     };
     let mut page = fetch(client, &task, cfg).await.page;
     if let Some(html) = &mut page.html {
@@ -781,6 +804,7 @@ where
             internal: true,
             follow: true,
             load: None,
+            found_on: None,
         }),
         // What the list says goes before what the filters do.
         Mode::List => cfg.list.iter().for_each(|url| {
@@ -790,6 +814,7 @@ where
                 internal: true,
                 follow: false,
                 load: None,
+                found_on: None,
             });
         }),
         Mode::Sitemap => only_in_sitemaps(&sitemaps, &cfg)?
@@ -829,6 +854,7 @@ where
     let mut sitemap_pass_done = false;
     // The first URL in `pages` that is there only because a page loads it.
     let mut first_load = None;
+    let mut phase = Phase::Pages;
     tokio::pin!(stop);
 
     loop {
@@ -859,6 +885,8 @@ where
                             done: record.pages.len() + waiting.len() + 1,
                             queued: record.frontier.queue.len() + running.len(),
                             page: &fetched.page,
+                            phase,
+                            found_on: task.found_on.as_deref(),
                         });
                         waiting.insert(asked, Some((task, fetched)));
                         asked += 1;
@@ -910,6 +938,7 @@ where
                         .for_each(|url| frontier.push_unlinked(url, &cfg));
                 }
                 if !frontier.queue.is_empty() {
+                    phase = Phase::Unlinked;
                     continue;
                 }
             }
@@ -922,6 +951,7 @@ where
                     frontier.push_load(&url, kind, depth, &cfg, &scope);
                 }
                 if !frontier.queue.is_empty() {
+                    phase = Phase::Resources;
                     continue;
                 }
             }
@@ -942,11 +972,13 @@ where
             None => continue,
         };
         let turn = turns.remove(&id).expect("every request has its turn");
-        if let Some((_, fetched)) = &done {
+        if let Some((task, fetched)) = &done {
             on_progress(Progress {
                 done: record.pages.len() + waiting.len() + 1,
                 queued: record.frontier.queue.len() + running.len(),
                 page: &fetched.page,
+                phase,
+                found_on: task.found_on.as_deref(),
             });
         }
         waiting.insert(turn, done);

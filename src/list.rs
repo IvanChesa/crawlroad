@@ -31,6 +31,29 @@ pub fn read(path: &Path, seed: &Url, include_subdomains: bool) -> Result<Vec<Url
     })
 }
 
+/// A line of a list that cannot be crawled.
+#[derive(Debug)]
+pub struct BadLine {
+    pub number: usize,
+    /// It is a URL, but of another site.
+    pub is_elsewhere: bool,
+    text: String,
+}
+
+impl std::fmt::Display for BadLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "line {}: {}", self.number, self.text)
+    }
+}
+
+impl std::error::Error for BadLine {}
+
+/// The URLs in the text of a list. The error is a [`BadLine`], or that there is
+/// nothing in it.
+pub fn from_text(text: &str, seed: &Url, include_subdomains: bool) -> Result<Vec<Url>> {
+    parse(text, seed, &Scope::new(seed, include_subdomains))
+}
+
 /// The URLs in `text`, once each. Anything else in it is an error: an address
 /// that is skipped without a word would look like one that was checked.
 fn parse(text: &str, seed: &Url, scope: &Scope) -> Result<Vec<Url>> {
@@ -43,19 +66,29 @@ fn parse(text: &str, seed: &Url, scope: &Scope) -> Result<Vec<Url>> {
             Url::parse(line).ok()
         };
         let Some(url) = url.filter(|url| matches!(url.scheme(), "http" | "https")) else {
-            bail!(
-                "line {number}: '{line}' is not a URL such as {}about, nor a path such as /about",
+            let text = format!(
+                "'{line}' is not a URL such as {}about, nor a path such as /about",
                 urls::normalize(seed.join("/").unwrap_or(seed.clone()))
             );
+            bail!(BadLine {
+                number,
+                is_elsewhere: false,
+                text,
+            });
         };
         if !scope.contains(&url) {
-            bail!(
-                "line {number}: {} is not on {}. A list is for one site: take it out, or \
+            let text = format!(
+                "{} is not on {}. A list is for one site: take it out, or \
                  crawl that site apart. For the subdomains of a site there is \
                  --include-subdomains",
                 urls::normalize(url),
                 seed.host_str().unwrap_or_default()
             );
+            bail!(BadLine {
+                number,
+                is_elsewhere: true,
+                text,
+            });
         }
         let url = urls::normalize(url);
         if seen.insert(url.clone()) {

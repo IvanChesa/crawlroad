@@ -13,7 +13,7 @@ problem.
 For anything bigger than a small fix, open an issue first: the
 [plan](docs/PLAN.md) may already cover it, or rule it out.
 
-1. Install [Rust](https://rustup.rs) 1.88 or newer.
+1. Install [Rust](https://rustup.rs) 1.89 or newer.
 2. Make the change, with a test. `tests/crawl.rs` crawls a small site served
    from your own machine; add a page there when a check needs one.
 3. Run what the CI runs:

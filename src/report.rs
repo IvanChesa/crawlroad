@@ -115,6 +115,54 @@ pub fn print_output(dir: Option<&Path>, crawl: &CrawlResult, lang: Lang) {
     let _ = writeln!(anstream::stdout().lock(), "{text}");
 }
 
+/// One of the files of `--output`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum File {
+    Report,
+    Pages,
+    Links,
+    /// Only when there are fields to extract.
+    Extracted,
+    Issues,
+    Crawl,
+}
+
+impl File {
+    pub const ALL: [File; 6] = [
+        File::Report,
+        File::Pages,
+        File::Links,
+        File::Extracted,
+        File::Issues,
+        File::Crawl,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            File::Report => "report.html",
+            File::Pages => "pages.csv",
+            File::Links => "links.csv",
+            File::Extracted => "extracted.csv",
+            File::Issues => "issues.csv",
+            File::Crawl => saved::FILE,
+        }
+    }
+
+    /// Only the report depends on the language: the others are data.
+    pub fn write(self, out: &mut impl Write, saved: &Saved, lang: Lang) -> Result<()> {
+        match self {
+            File::Report => Ok(html::write(out, saved, lang)?),
+            File::Pages => write_pages(out, &saved.crawl),
+            File::Links => write_links(out, &saved.crawl),
+            File::Extracted => write_extracted(out, &saved.crawl),
+            File::Issues => write_issues(out, &saved.issues),
+            File::Crawl => Ok(saved.write(out)?),
+        }
+    }
+}
+
+pub use html::write_data;
+
 /// Write a sitemap with the pages of the crawl to `path`, and say it.
 pub fn save_sitemap(path: &Path, crawl: &CrawlResult, lang: Lang) -> Result<()> {
     let saved = sitemap_xml::save(path, crawl)?;
@@ -423,21 +471,13 @@ pub fn write_files(
 ) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
 
+    let saved = Saved::new(crawl, issues);
     let mut files = Batch::default();
-    files.write(&dir.join("report.html"), |out| {
-        Ok(html::write(out, crawl, issues, lang)?)
-    })?;
-    files.write(&dir.join("pages.csv"), |out| write_pages(out, crawl))?;
-    files.write(&dir.join("links.csv"), |out| write_links(out, crawl))?;
-    if !crawl.settings.extract.is_empty() {
-        files.write(&dir.join("extracted.csv"), |out| {
-            write_extracted(out, crawl)
-        })?;
+    for file in File::ALL {
+        if file != File::Extracted || !crawl.settings.extract.is_empty() {
+            files.write(&dir.join(file.name()), |out| file.write(out, &saved, lang))?;
+        }
     }
-    files.write(&dir.join("issues.csv"), |out| write_issues(out, issues))?;
-    files.write(&dir.join(saved::FILE), |out| {
-        Ok(Saved::new(crawl, issues).write(out)?)
-    })?;
     if let Some(diff) = diff {
         changes::add_files(&mut files, dir, diff, lang)?;
     }

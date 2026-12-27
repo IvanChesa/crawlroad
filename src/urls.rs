@@ -1,5 +1,6 @@
 //! URL normalisation and scope.
 
+use anyhow::{Context, Result, bail};
 use url::{Host, Url};
 
 /// Canonical form used to tell whether two URLs are the same resource:
@@ -148,9 +149,38 @@ impl Scope {
     }
 }
 
+/// The start URL as a person writes it, which can leave out the `https://`.
+pub fn parse_start(input: &str) -> Result<Url> {
+    let input = input.trim();
+    let with_scheme = if input.contains("://") {
+        input.to_string()
+    } else {
+        format!("https://{input}")
+    };
+    let url = Url::parse(&with_scheme).with_context(|| format!("'{input}' is not a valid URL"))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        bail!("'{input}' is not an http(s) URL");
+    }
+    Ok(url)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seed_gets_https_by_default() {
+        assert_eq!(
+            parse_start("example.com").unwrap().as_str(),
+            "https://example.com/"
+        );
+        assert_eq!(
+            parse_start(" http://example.com/a ").unwrap().as_str(),
+            "http://example.com/a"
+        );
+        assert!(parse_start("ftp://example.com").is_err());
+        assert!(parse_start("").is_err());
+    }
 
     fn u(s: &str) -> Url {
         Url::parse(s).unwrap()

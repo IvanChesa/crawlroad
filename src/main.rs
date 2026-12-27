@@ -10,18 +10,21 @@ use clap::{Parser, Subcommand, ValueEnum};
 use regex::Regex;
 use url::Url;
 
-use crawlroad::NAME;
 use crawlroad::checks::{self, RULES, Severity};
 use crawlroad::config::{Config, Mode};
 use crawlroad::config_file::ConfigFile;
 use crawlroad::crawler::{self, Progress};
 use crawlroad::diff::{self, Diff, Side};
 use crawlroad::explanations::Lang;
+use crawlroad::kept::Kept;
 use crawlroad::list;
 use crawlroad::own_headers::OwnHeaders;
 use crawlroad::report::{self, changes};
 use crawlroad::saved::{self, Saved};
+use crawlroad::server::{self, Started};
 use crawlroad::suggest::did_you_mean;
+use crawlroad::urls;
+use crawlroad::{BRAND, NAME};
 
 // The parts of `--help`.
 const WHAT: &str = "What to crawl";
@@ -190,6 +193,28 @@ enum Command {
         #[arg(long, value_enum, value_name = "LEVEL")]
         fail_on: Option<FailOn>,
     },
+
+    /// Open the application in the browser of this computer
+    // It is not ready: the server is there, and the application is not.
+    #[command(hide = true)]
+    Ui {
+        /// Port of this computer to use. By default 7623, or any other if it is
+        /// taken
+        #[arg(long, value_name = "PORT", value_parser = clap::value_parser!(u16).range(1..))]
+        port: Option<u16>,
+
+        /// Folder for the crawls. By default Crawlroad, in the one of the user
+        #[arg(long, value_name = "DIR")]
+        folder: Option<PathBuf>,
+
+        /// Print the address instead of opening the browser
+        #[arg(long)]
+        no_browser: bool,
+
+        /// Where to say that this program is open, for the next one to know it
+        #[arg(long, value_name = "DIR", hide = true)]
+        state: Option<PathBuf>,
+    },
 }
 
 fn lang_parser() -> impl TypedValueParser<Value = Lang> {
@@ -212,20 +237,6 @@ impl FailOn {
             FailOn::Notice => Severity::Notice,
         }
     }
-}
-
-fn parse_seed(input: &str) -> Result<Url> {
-    let input = input.trim();
-    let with_scheme = if input.contains("://") {
-        input.to_string()
-    } else {
-        format!("https://{input}")
-    };
-    let url = Url::parse(&with_scheme).with_context(|| format!("'{input}' is not a valid URL"))?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        bail!("'{input}' is not an http(s) URL");
-    }
-    Ok(url)
 }
 
 /// One line that keeps rewriting itself while the crawl runs.
@@ -325,10 +336,16 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             lang,
             fail_on,
         }) => return compare(previous, current, output.as_deref(), *lang, *fail_on),
+        Some(Command::Ui {
+            port,
+            folder,
+            no_browser,
+            state,
+        }) => return ui(*port, folder.as_deref(), state.as_deref(), !no_browser).await,
         None => {}
     }
     let url = cli.url.as_deref().context("the URL is missing")?;
-    let mut cfg = Config::new(parse_seed(url)?);
+    let mut cfg = Config::new(urls::parse_start(url)?);
     // First the settings file: what the command line says goes on top.
     if let Some(file) = ConfigFile::load(cli.config.as_deref())? {
         file.apply(&mut cfg);
@@ -433,6 +450,76 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     Ok(exit_code(failed))
 }
 
+/// Serve the application until it is closed, from the page or with Ctrl+C.
+async fn ui(
+    port: Option<u16>,
+    folder: Option<&Path>,
+    state: Option<&Path>,
+    open: bool,
+) -> Result<ExitCode> {
+    let folder = folder.map(Path::to_path_buf).or_else(Kept::default_folder);
+    let folder = folder.context("the folder of the user is not known: say one with --folder")?;
+    let folder = std::path::absolute(folder)?;
+    let state = state.map(Path::to_path_buf).or_else(server::default_state);
+    let options = server::Options {
+        kept: Kept::new(&folder),
+        port,
+        state: state.context("the folder of the user is not known")?,
+        pace: server::Pace::default(),
+    };
+    // The address has a ticket in it: it is only shown if somebody has to open
+    // it by hand.
+    let show = |address: &str| {
+        if !open || server::open_browser(address).is_err() {
+            println!("Open this address in your browser. It works once:\n  {address}");
+        }
+    };
+    let server = match server::start(options).await? {
+        Started::Here(server) => server,
+        Started::Elsewhere(address) => {
+            println!("{BRAND} was already open with {}.", folder.display());
+            show(&address);
+            return Ok(ExitCode::SUCCESS);
+        }
+    };
+    println!("{BRAND} is open at {}", server.address());
+    println!("The crawls are kept in {}", folder.display());
+    println!("To close it: in the page, or with Ctrl+C here.");
+    show(&server.new_page());
+
+    let closer = server.closer();
+    tokio::spawn(async move {
+        asked_to_end().await;
+        if closer.is_crawling() {
+            eprintln!("Stopping the crawl to keep it. Again to lose it.");
+        }
+        closer.close();
+        asked_to_end().await;
+        std::process::exit(130);
+    });
+    server.run().await;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Ctrl+C, or what a Unix system says to a program to end.
+async fn asked_to_end() {
+    let interrupted = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    if let Ok(mut ended) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        tokio::select! {
+            () = interrupted => {}
+            _ = ended.recv() => {}
+        }
+        return;
+    }
+    interrupted.await;
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     match run(Cli::parse()).await {
@@ -530,6 +617,7 @@ mod tests {
             let cli = Cli::try_parse_from(format!("{NAME} {args}").split(' ')).ok()?;
             Some(match cli.command {
                 Some(Command::Explain { lang, .. } | Command::Diff { lang, .. }) => lang,
+                Some(Command::Ui { .. }) => return None,
                 None => cli.lang,
             })
         };
@@ -539,19 +627,5 @@ mod tests {
         assert_eq!(lang("explain noindex --lang es"), Some(Lang::Es));
         assert_eq!(lang("explain --lang es"), Some(Lang::Es));
         assert_eq!(lang("example.com --lang fr"), None);
-    }
-
-    #[test]
-    fn seed_gets_https_by_default() {
-        assert_eq!(
-            parse_seed("example.com").unwrap().as_str(),
-            "https://example.com/"
-        );
-        assert_eq!(
-            parse_seed(" http://example.com/a ").unwrap().as_str(),
-            "http://example.com/a"
-        );
-        assert!(parse_seed("ftp://example.com").is_err());
-        assert!(parse_seed("").is_err());
     }
 }
