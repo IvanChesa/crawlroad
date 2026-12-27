@@ -22,7 +22,7 @@ mod stream;
 
 use std::convert::Infallible;
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -43,7 +43,7 @@ use links::Links;
 use reply::Refusal;
 use secret::{Door, Secret};
 
-pub use browser::open as open_browser;
+pub use browser::{open as open_browser, open_folder};
 pub use instance::default_state;
 pub use reply::ERRORS;
 pub use stream::Pace;
@@ -66,6 +66,8 @@ pub struct Options {
     /// The private folder of [`default_state`].
     pub state: PathBuf,
     pub pace: Pace,
+    /// How the folder of the crawls is shown to the person: [`open_folder`].
+    pub open_folder: fn(&Path) -> Result<()>,
 }
 
 pub enum Started {
@@ -88,6 +90,7 @@ struct App {
     host: String,
     origin: String,
     pace: Pace,
+    open_folder: fn(&Path) -> Result<()>,
     door: Mutex<Door>,
     /// For a second program, that only asks for tickets.
     helper: Secret,
@@ -138,6 +141,7 @@ pub async fn start(options: Options) -> Result<Started> {
         origin: format!("http://{host}"),
         host,
         pace: options.pace,
+        open_folder: options.open_folder,
         door: Mutex::default(),
         helper: Secret::new(),
         links: Mutex::default(),

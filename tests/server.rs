@@ -51,6 +51,14 @@ fn no_bin(_: &Path) -> anyhow::Result<()> {
     bail!("this disk has none")
 }
 
+/// Something in the place of the window of the system: it writes down what it
+/// was asked to open.
+fn opened(path: &Path) -> anyhow::Result<()> {
+    let list = path.with_extension("opened");
+    let before = fs::read_to_string(&list).unwrap_or_default();
+    Ok(fs::write(list, format!("{before}{}\n", path.display()))?)
+}
+
 /// The usual one is for people: here everything is faster.
 fn pace() -> Pace {
     Pace {
@@ -82,6 +90,7 @@ async fn app_with(name: &str, pace: Pace, bin: fn(&Path) -> anyhow::Result<()>) 
         port: Some(0),
         state: dir.join("state"),
         pace,
+        open_folder: opened,
     };
     let Started::Here(server) = server::start(options).await.unwrap() else {
         panic!("nobody else has this folder");
@@ -1036,6 +1045,98 @@ async fn a_path_is_never_the_one_of_a_file() {
     }
     assert!(app.dir.join("private.txt").is_file());
     assert!(app.dir.join("crawls/private.csv").is_file());
+    app.close().await;
+}
+
+/// To open a folder is an order to the computer: there is one, and nobody says
+/// which.
+#[tokio::test]
+async fn it_only_opens_its_own_folder() {
+    let app = app("open-folder").await;
+    let path = "/api/open-folder";
+    let list = app.dir.join("crawls.opened");
+    let elsewhere = app.dir.to_string_lossy().into_owned();
+    for asked in [
+        json!({"folder": elsewhere}),
+        json!({"path": ".."}),
+        json!({"crawl": "../.."}),
+    ] {
+        let refused = app.refused(Method::POST, path, asked.clone()).await;
+        assert_eq!(refused, (400, "bad_request".into()), "{asked}");
+    }
+    let host = app.base.strip_prefix("http://").unwrap().to_string();
+    let key = format!("Bearer {}", app.key);
+    let kind = ("Content-Type", "application/json");
+    let post = format!("POST {path}");
+    for (first, headers, wanted) in [
+        (&*post, vec![("Host", &*host), kind], 401),
+        (
+            &post,
+            vec![
+                ("Host", &host),
+                kind,
+                ("Authorization", &key),
+                ("Origin", "https://evil.example"),
+            ],
+            403,
+        ),
+        (
+            &post,
+            vec![
+                ("Host", &host),
+                ("Content-Type", "text/plain"),
+                ("Authorization", &key),
+            ],
+            415,
+        ),
+        (
+            "GET /api/open-folder",
+            vec![("Host", &*host), ("Authorization", &key)],
+            405,
+        ),
+    ] {
+        let (status, _) = attack(&app, first, &headers, "{}").await;
+        assert_eq!(status, wanted, "{first} {headers:?}");
+    }
+    assert!(!list.exists());
+
+    let done = app.post(path, json!({})).await;
+    assert_eq!(done, json!({"opened": true}));
+    let root = app.dir.join("crawls");
+    assert_eq!(
+        fs::read_to_string(list).unwrap(),
+        format!("{}\n", root.display())
+    );
+    app.close().await;
+}
+
+/// The same rules as `--save-sitemap`: half a site has none.
+#[tokio::test]
+async fn a_sitemap_comes_from_a_whole_site() {
+    let site = small().await;
+    let app = app("sitemap").await;
+    let whole = app.kept(json!({"address": site.url("/")})).await;
+    let link = app.link(json!({"crawl": whole, "file": "sitemap"})).await;
+    let url = link["url"].as_str().unwrap();
+    assert!(url.ends_with("/sitemap.xml"), "{link}");
+    let answer = app.open(url).await;
+    let header = |name| answer.headers()[name].to_str().unwrap().to_string();
+    assert_eq!(header("content-type"), "application/xml; charset=utf-8");
+    assert!(header("content-disposition").starts_with("attachment; "));
+    let text = answer.text().await.unwrap();
+    let home = format!("<loc>{}</loc>", site.url("/"));
+    assert!(text.starts_with("<?xml ") && text.contains(&home), "{text}");
+
+    for other in [
+        json!({"address": site.url("/"), "max_urls": 1}),
+        json!({"address": site.url("/"), "max_depth": 1}),
+        json!({"address": site.url("/"), "what": "list", "list": "/"}),
+    ] {
+        let id = app.kept(other.clone()).await;
+        let asked = json!({"crawl": id, "file": "sitemap"});
+        let refused = app.refused(Method::POST, "/api/files", asked).await;
+        assert_eq!(refused, (422, "no_sitemap".into()), "{other}");
+    }
     app.close().await;
 }
 

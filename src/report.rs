@@ -27,7 +27,7 @@ mod screen;
 mod sitemap_xml;
 
 use screen::Words;
-pub use sitemap_xml::check_path as check_sitemap_path;
+pub use sitemap_xml::{check_path as check_sitemap_path, one_file as sitemap};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Summary {

@@ -466,6 +466,7 @@ async fn ui(
         port,
         state: state.context("the folder of the user is not known")?,
         pace: server::Pace::default(),
+        open_folder: server::open_folder,
     };
     // The address has a ticket in it: it is only shown if somebody has to open
     // it by hand.

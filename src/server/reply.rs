@@ -53,6 +53,8 @@ pub const ERRORS: &[(&str, u16, &str, &str)] = &[
     ("nothing_before", 422, "There is no earlier crawl of this site to compare with.", "No hay ningún rastreo anterior de este sitio con el que comparar."),
     ("other_site", 422, "They are crawls of two different sites, and only two of the same one can be compared.", "Son rastreos de dos sitios distintos, y solo se pueden comparar dos del mismo."),
     ("nothing_extracted", 422, "This crawl did not take any field from the pages.", "Este rastreo no sacó ningún campo de las páginas."),
+    ("no_sitemap", 422, "A sitemap only comes from a crawl of the whole site, that found pages that can be indexed, and 50,000 at most.", "Un sitemap solo sale de un rastreo del sitio entero que haya encontrado páginas que se pueden indexar, y como mucho 50.000."),
+    ("no_folder", 500, "The folder could not be opened.", "No se ha podido abrir la carpeta."),
     ("failed", 500, "Something has gone wrong.", "Algo ha ido mal."),
     ("closing", 503, "Crawlroad is closing.", "Crawlroad se está cerrando."),
 ];
