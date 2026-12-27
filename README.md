@@ -398,7 +398,8 @@ What makes it possible to compare two:
 [`crawlroad diff`](#what-has-changed-crawlroad-diff-and---baseline) does it with all of that.
 
 It is not small: 10,000 pages with 100 links each are 300 MB, which Crawlroad reads in
-a second or two. Compressed with gzip they are 8 MB.
+a second or two. Compressed with gzip, as `crawl.json.gz`, they are 8 MB, and
+`crawlroad diff` and `--baseline` read it just the same.
 
 ### The report
 

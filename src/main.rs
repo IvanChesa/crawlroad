@@ -307,12 +307,12 @@ fn read_baseline(path: &Path, seed: &Url) -> Result<Side<'static>> {
 /// Whether the crawl at `path` is the one that `--output` replaces.
 fn is_in(path: &Path, output: &Path) -> bool {
     let file = if path.is_dir() {
-        path.join(saved::FILE)
+        saved::file_in(path)
     } else {
         path.to_path_buf()
     };
     let place = |path: &Path| fs::canonicalize(path).ok();
-    place(&file).is_some_and(|file| place(&output.join(saved::FILE)) == Some(file))
+    place(&file).is_some_and(|file| place(&saved::file_in(output)) == Some(file))
 }
 
 async fn run(cli: Cli) -> Result<ExitCode> {

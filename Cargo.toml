@@ -25,6 +25,7 @@ csv = "1.4.0"
 ego-tree = "0.11"
 encoding_rs = "0.8.44"
 flate2 = "1.1.11"
+idna = "1.1.0"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["gzip", "brotli", "deflate", "http2"] }
 scraper = "0.29.0"
@@ -34,6 +35,7 @@ strsim = "0.11"
 texting_robots = "0.2.2"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "net", "io-util"] }
 toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse", "display", "preserve_order"] }
+trash = "5.4.2"
 url = "2.5.9"
 
 # TLS: the system library on Windows (no C compiler needed to build),

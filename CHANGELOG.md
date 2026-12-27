@@ -168,6 +168,10 @@ a public interface: any change to them is listed here.
   `not_compared_because`.
 - In the library, `diff::compare` compares two crawls that have been read with
   `saved::read`, or a crawl that has just been made.
+- `crawlroad diff` and `--baseline` also read a `crawl.json` compressed with gzip, and a
+  folder that has `crawl.json.gz` and no `crawl.json`.
+- In the library, and only for what comes later: `kept`, a folder with the crawls that are
+  kept, by site and date, each one with its notes. No command uses it yet.
 
 ### Changed
 

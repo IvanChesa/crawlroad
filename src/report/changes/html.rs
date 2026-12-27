@@ -14,8 +14,7 @@ use super::{DOUBTS, found_in, is_same_kind, looked_everywhere, title};
 use crate::checks::{Issue, rule_for};
 use crate::detail::failure;
 use crate::diff::{
-    Counts, Diff, Difference, Doubt, Fate, Field, Outcome, Pair, Problem, Side, Step, Unseen,
-    Verdict, Which,
+    Counts, Diff, Difference, Doubt, Fate, Field, Outcome, Pair, Problem, Side, Step, Unseen, Which,
 };
 use crate::explanations::{Lang, explanation_for};
 use crate::model::Page;
@@ -467,13 +466,7 @@ impl<'a> Data<'a> {
             seed: &diff.now.crawl().seed,
             was: SideRow::new(diff.was, found_was, lang),
             now: SideRow::new(diff.now, found_now, lang),
-            verdict: match diff.verdict {
-                Verdict::Same => "same",
-                Verdict::Calm => "calm",
-                Verdict::Better => "better",
-                Verdict::Mixed => "mixed",
-                Verdict::Worse => "worse",
-            },
+            verdict: diff.verdict.as_str(),
             says: words.verdict(diff),
             facts: words.facts(diff),
             apart: words.apart(diff),
