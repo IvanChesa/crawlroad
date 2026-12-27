@@ -210,6 +210,38 @@ async fn a_list_asks_only_for_what_it_says() {
     assert_eq!(data["list_file"], "urls.txt");
 }
 
+/// A `meta refresh` that does not wait is a redirect; one that waits is a link.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_follows_a_refresh_only_if_it_does_not_wait() {
+    let refresh = |to: &str| format!(r#"<meta http-equiv="refresh" content="{to}">"#);
+    let site = serve(|_| {
+        HashMap::from([
+            ("/now", html("It sends on", &refresh("0; url=/new"), "")),
+            (
+                "/wait",
+                html("It waits first", &refresh("9; url=/later"), ""),
+            ),
+            (
+                "/new",
+                html("The new page", "", r#"<a href="/a?utm_source=x">A</a>"#),
+            ),
+            ("/later", html("The later page", "", "")),
+            ("/a", html("The first page", "", "")),
+        ])
+    })
+    .await;
+    let dir = folder("refresh");
+    fs::write(dir.join("urls.txt"), "/now\n/wait\n").unwrap();
+    let url = site.url("/");
+    let (_, json, _) = crawl(&dir, &[&url, "--list", "urls.txt"]).await;
+    assert_eq!(paths(&json, &site), ["/new", "/now", "/wait"]);
+    assert_eq!(site.hits("/later") + site.hits("/a"), 0);
+    assert_eq!(issues(&json, "meta-refresh").len(), 2);
+    // It is about a link of a page that was read, not about its target.
+    let tracked = issues(&json, "tracked-internal-link");
+    assert_eq!(tracked[0].0, site.url("/a?utm_source=x"));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_list_can_come_from_the_standard_input() {
     let site = shop().await;

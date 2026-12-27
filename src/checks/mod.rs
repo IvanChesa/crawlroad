@@ -15,6 +15,7 @@ use crate::explanations::Texts;
 use crate::limits::{Limit, Limits};
 use crate::model::{CrawlResult, Edge, HtmlData, Page};
 
+pub(crate) mod addresses;
 pub(crate) mod content;
 pub(crate) mod hreflang;
 pub(crate) mod indexing;
@@ -31,6 +32,7 @@ pub(crate) mod structured_data;
 const FAMILIES: &[Family] = &[
     responses::FAMILY,
     redirects::FAMILY,
+    addresses::FAMILY,
     metadata::FAMILY,
     content::FAMILY,
     indexing::FAMILY,
@@ -217,6 +219,8 @@ struct Site<'a> {
     inlinks: HashMap<&'a str, Vec<&'a Edge>>,
     /// The URLs that some other URL redirects to.
     redirect_targets: HashSet<&'a str>,
+    /// The URLs that are another address of a page, by their own.
+    copies: HashMap<&'a str, addresses::Copy<'a>>,
 }
 
 impl<'a> Site<'a> {
@@ -225,7 +229,7 @@ impl<'a> Site<'a> {
         for edge in crawl.edges.iter().filter(|e| e.from != e.to) {
             inlinks.entry(&edge.to).or_default().push(edge);
         }
-        Self {
+        let mut site = Self {
             crawl,
             limits: &crawl.settings.limits,
             by_url: crawl.pages.iter().map(|p| (p.url.as_str(), p)).collect(),
@@ -236,15 +240,19 @@ impl<'a> Site<'a> {
                 .filter(|p| p.is_redirect())
                 .filter_map(|p| p.redirect_to.as_deref())
                 .collect(),
-        }
+            copies: HashMap::new(),
+        };
+        site.copies = addresses::copies(&site);
+        site
     }
 
-    /// The pages of this site that answered 200 and were read.
+    /// The pages of this site that answered 200 and were read, except the ones
+    /// that send everybody to another before they can read them.
     fn html_pages(&self) -> impl Iterator<Item = (&'a Page, &'a HtmlData)> {
         self.crawl
             .pages
             .iter()
-            .filter(|page| page.internal && page.status == Some(200))
+            .filter(|page| page.internal && page.status == Some(200) && !page.is_passed_over())
             .filter_map(|page| Some((page, page.html.as_ref()?)))
     }
 
@@ -273,7 +281,8 @@ fn linked_from(sources: &[&Edge]) -> Option<LinkedFrom> {
     })
 }
 
-/// Flag every group of two or more indexable pages sharing `key`.
+/// Flag every group of two or more indexable pages sharing `key`. Another
+/// address of a page is not another page: `addresses` tells about those.
 fn duplicates(
     site: &Site,
     issues: &mut Issues,
@@ -281,7 +290,8 @@ fn duplicates(
     key: impl Fn(&HtmlData) -> Option<String>,
 ) {
     let mut groups: HashMap<String, Vec<&Page>> = HashMap::new();
-    for (page, html) in site.indexable_pages() {
+    let is_copy = |page: &Page| site.copies.contains_key(page.url.as_str());
+    for (page, html) in site.indexable_pages().filter(|(page, _)| !is_copy(page)) {
         if let Some(key) = key(html) {
             groups.entry(key).or_default().push(page);
         }

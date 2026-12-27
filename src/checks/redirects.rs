@@ -1,13 +1,15 @@
-//! Redirects: chains, loops and links that go through one.
+//! Redirects, of the server and of the page (`meta refresh`): chains, loops and
+//! links that go through one.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
 
+use super::resources::OTHERS_MAX;
 use super::{Family, Issues, Severity, Site, linked_from, rule};
-use crate::detail::{Answer, Detail, Part, cantidad, joined};
+use crate::detail::{Answer, Detail, Part, also, cantidad, joined};
 use crate::explanations::{Lang, redirects as texts};
-use crate::model::{Edge, LinkKind, Page};
+use crate::model::{Edge, LinkKind, MetaRefresh, Page};
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
@@ -18,6 +20,12 @@ pub(super) const FAMILY: Family = Family {
             Severity::Warning,
             &texts::INTERNAL_REDIRECT_LINK,
         ),
+        rule(
+            "meta-refresh-loop",
+            Severity::Error,
+            &texts::META_REFRESH_LOOP,
+        ),
+        rule("meta-refresh", Severity::Warning, &texts::META_REFRESH),
     ],
     limits: &[],
     check,
@@ -32,6 +40,15 @@ pub enum Finding {
     Chain {
         hops: usize,
         redirect_path: Vec<String>,
+    },
+    /// Pages that send people to the same address after the same time. It is
+    /// told on the first.
+    Refresh {
+        meta_refresh: MetaRefresh,
+        /// How many do it.
+        affected: usize,
+        /// Some of the others.
+        others: Vec<String>,
     },
 }
 
@@ -50,6 +67,23 @@ impl Finding {
                 parts.extend(joined(redirect_path, " -> "));
                 parts
             }
+            Finding::Refresh {
+                meta_refresh: MetaRefresh { seconds, url },
+                affected,
+                others,
+            } => {
+                let mut parts = vec![
+                    Part::Text(match (lang, seconds) {
+                        (Lang::En, 0) => "at once to ".into(),
+                        (Lang::Es, 0) => "al momento, a ".into(),
+                        (Lang::En, _) => format!("after {seconds} s to "),
+                        (Lang::Es, _) => format!("a los {} s, a ", lang.number(*seconds)),
+                    }),
+                    Part::Url(url),
+                ];
+                parts.extend(also(*affected, others, lang));
+                parts
+            }
         }
     }
 }
@@ -66,7 +100,8 @@ fn check(site: &Site, issues: &mut Issues) {
             .copied()
             .filter(|e| e.kind == LinkKind::Anchor)
             .collect();
-        if !anchors.is_empty() {
+        // The links to a loop lead nowhere, and the loop is reported.
+        if !anchors.is_empty() && !way(page, &site.by_url, Page::sent_to).1 {
             issues.add(
                 "internal-redirect-link",
                 url,
@@ -79,7 +114,7 @@ fn check(site: &Site, issues: &mut Issues) {
         }
         // Report each chain once, from its first URL.
         if !site.redirect_targets.contains(url) {
-            let (chain, looped) = redirect_path(page, &site.by_url);
+            let (chain, looped) = way(page, &site.by_url, redirect_of);
             settled.extend(&chain);
             let hops = chain.len() - 1;
             let redirect_path = owned(&chain);
@@ -96,25 +131,95 @@ fn check(site: &Site, issues: &mut Issues) {
         }
     }
     closed_loops(&site.crawl.pages, &site.by_url, settled, issues);
+    check_refreshes(site, issues);
 }
 
-/// The URLs a redirect goes through, from `page` to the last one known.
-/// In a loop, the last URL is the first one that had already appeared.
-fn redirect_path<'a>(page: &'a Page, by_url: &HashMap<&'a str, &'a Page>) -> (Vec<&'a str>, bool) {
+fn redirect_of(page: &Page) -> Option<&str> {
+    page.redirect_to.as_deref().filter(|_| page.is_redirect())
+}
+
+/// The URLs that whoever asks for `page` goes through, up to the last one known,
+/// when `next` says where each one sends them. In a loop, the last URL is the
+/// first one that had already appeared, and the second value is true.
+fn way<'a>(
+    page: &'a Page,
+    by_url: &HashMap<&'a str, &'a Page>,
+    next: fn(&Page) -> Option<&str>,
+) -> (Vec<&'a str>, bool) {
     let mut path = vec![page.url.as_str()];
     let mut current = page;
-    while let Some(next) = current.redirect_to.as_deref() {
-        let looped = path.contains(&next);
-        path.push(next);
+    while let Some(url) = next(current) {
+        let looped = path.contains(&url);
+        path.push(url);
         if looped {
             return (path, true);
         }
-        match by_url.get(next) {
-            Some(&next_page) if next_page.is_redirect() => current = next_page,
-            _ => break,
+        match by_url.get(url) {
+            Some(&page) => current = page,
+            None => break,
         }
     }
     (path, false)
+}
+
+/// `urls`, which are a loop, from the first one of this site in alphabetical
+/// order and back to it. `None` when they are all of other sites.
+fn from_the_first<'a>(
+    mut urls: Vec<&'a str>,
+    by_url: &HashMap<&'a str, &'a Page>,
+) -> Option<Vec<&'a str>> {
+    let first = (0..urls.len())
+        .filter(|&i| by_url[urls[i]].internal)
+        .min_by_key(|&i| urls[i])?;
+    urls.rotate_left(first);
+    urls.push(urls[0]);
+    Some(urls)
+}
+
+/// The pages that send people elsewhere with a meta refresh. One that only
+/// reloads itself from time to time is not reported: that is how a page of
+/// results or of news stays up to date.
+fn check_refreshes(site: &Site, issues: &mut Issues) {
+    let mut in_loop: HashSet<&str> = HashSet::new();
+    let mut sent: BTreeMap<(&str, u32), Vec<&str>> = BTreeMap::new();
+    let mut pages: Vec<(&Page, &MetaRefresh)> = site
+        .crawl
+        .pages
+        .iter()
+        .filter(|page| page.internal && page.status == Some(200))
+        .filter_map(|page| Some((page, page.html.as_ref()?.meta_refresh.as_ref()?)))
+        .collect();
+    pages.sort_by_key(|(page, _)| page.url.as_str());
+    for (page, refresh) in pages {
+        let url = page.url.as_str();
+        if in_loop.contains(url) {
+            continue;
+        }
+        let (mut urls, looped) = way(page, &site.by_url, Page::sent_to);
+        // One that only leads into a loop is not part of it.
+        if looped && urls.last() == Some(&url) {
+            urls.pop();
+            in_loop.extend(&urls);
+            if let Some(urls) = from_the_first(urls, &site.by_url) {
+                let redirect_path = owned(&urls);
+                let found = Detail::Redirects(Finding::Loop { redirect_path });
+                issues.add("meta-refresh-loop", urls[0], found);
+            }
+        } else if refresh.url != url {
+            let to = (refresh.url.as_str(), refresh.seconds);
+            sent.entry(to).or_default().push(url);
+        }
+    }
+    for ((url, seconds), pages) in sent {
+        let url = url.to_string();
+        let others = &pages[1..];
+        let found = Finding::Refresh {
+            meta_refresh: MetaRefresh { seconds, url },
+            affected: pages.len(),
+            others: owned(&others[..others.len().min(OTHERS_MAX)]),
+        };
+        issues.add("meta-refresh", pages[0], Detail::Redirects(found));
+    }
 }
 
 fn owned(urls: &[&str]) -> Vec<String> {
@@ -137,7 +242,7 @@ fn closed_loops<'a>(
         if settled.contains(page.url.as_str()) {
             continue;
         }
-        let (path, looped) = redirect_path(page, by_url);
+        let (path, looped) = way(page, by_url, redirect_of);
         let known = path.iter().any(|url| settled.contains(url));
         settled.extend(&path);
         if !looped || known {
@@ -145,18 +250,9 @@ fn closed_loops<'a>(
         }
         // Leave out whatever comes before the loop, and the repeated URL.
         let (repeated, path) = path.split_last().expect("a path is never empty");
-        let mut urls: Vec<&str> = path
-            .iter()
-            .copied()
-            .skip_while(|url| url != repeated)
-            .collect();
-        let first = (0..urls.len())
-            .filter(|&i| by_url[urls[i]].internal)
-            .min_by_key(|&i| urls[i]);
+        let urls = path.iter().copied().skip_while(|url| url != repeated);
         // A loop entirely on other sites is not this site's to fix.
-        if let Some(first) = first {
-            urls.rotate_left(first);
-            urls.push(urls[0]);
+        if let Some(urls) = from_the_first(urls.collect(), by_url) {
             let redirect_path = owned(&urls);
             let found = Finding::Loop { redirect_path };
             issues.add("redirect-loop", urls[0], Detail::Redirects(found));
@@ -171,6 +267,7 @@ mod tests {
     use super::*;
     use crate::checks::testing::*;
     use crate::checks::{Issue, analyze};
+    use crate::model::HtmlData;
 
     /// URL and detail of each `redirect-loop`.
     fn loops(issues: &[Issue]) -> Vec<(&str, &str)> {
@@ -201,7 +298,175 @@ mod tests {
                 "2 saltos: https://a.com/1 -> https://a.com/2",
                 json!({"hops": 2, "redirect_path": ["https://a.com/1", "https://a.com/2"]}),
             ),
+            (
+                Detail::Redirects(Finding::Refresh {
+                    meta_refresh: to(0, "https://a.com/new"),
+                    affected: 1,
+                    others: vec![],
+                }),
+                "at once to https://a.com/new",
+                "al momento, a https://a.com/new",
+                json!({
+                    "meta_refresh": {"seconds": 0, "url": "https://a.com/new"},
+                    "affected": 1, "others": []
+                }),
+            ),
+            (
+                Detail::Redirects(Finding::Refresh {
+                    meta_refresh: to(5, "https://a.com/new"),
+                    affected: 4,
+                    others: path(),
+                }),
+                "after 5 s to https://a.com/new; also https://a.com/1, https://a.com/2 and 1 more",
+                "a los 5 s, a https://a.com/new; también https://a.com/1, https://a.com/2 y 1 más",
+                json!({
+                    "meta_refresh": {"seconds": 5, "url": "https://a.com/new"},
+                    "affected": 4, "others": ["https://a.com/1", "https://a.com/2"]
+                }),
+            ),
         ]);
+    }
+
+    fn to(seconds: u32, url: &str) -> MetaRefresh {
+        let url = url.into();
+        MetaRefresh { seconds, url }
+    }
+
+    /// A page with nothing in it but its meta refresh.
+    fn refresh(url: &str, seconds: u32, target: &str) -> Page {
+        let mut page = good(url);
+        page.html = Some(HtmlData {
+            meta_refresh: Some(to(seconds, target)),
+            ..HtmlData::default()
+        });
+        page
+    }
+
+    /// Everything that is said, without the host.
+    fn said(pages: Vec<Page>, edges: Vec<Edge>) -> Vec<(String, String, String)> {
+        let short = |text: &str| text.replace("https://a.com", "");
+        analyze(&crawl(pages, edges))
+            .iter()
+            .map(|i| (i.code.into(), short(&i.url), short(&i.detail)))
+            .collect()
+    }
+
+    fn one(code: &str, url: &str, detail: &str) -> Vec<(String, String, String)> {
+        vec![(code.into(), url.into(), detail.into())]
+    }
+
+    #[test]
+    fn meta_refresh_to_another_url() {
+        // Nobody reads the page: that it has no title does not matter.
+        let new = || good("https://a.com/new");
+        assert_eq!(
+            said(
+                vec![refresh("https://a.com/old", 0, "https://a.com/new"), new()],
+                vec![]
+            ),
+            one("meta-refresh", "/old", "at once to /new")
+        );
+        // With a wait, they do.
+        let mut slow = good("https://a.com/old");
+        slow.html.as_mut().unwrap().meta_refresh = Some(to(5, "https://a.com/new"));
+        assert_eq!(
+            said(vec![slow.clone(), new()], vec![]),
+            one("meta-refresh", "/old", "after 5 s to /new")
+        );
+        slow.html.as_mut().unwrap().title = None;
+        assert!(
+            codes(&analyze(&crawl(vec![slow], vec![])), "https://a.com/old")
+                .contains(&"missing-title")
+        );
+        // A page of results that updates itself.
+        let mut live = good("https://a.com/live");
+        live.html.as_mut().unwrap().meta_refresh = Some(to(30, "https://a.com/live"));
+        assert_eq!(said(vec![live], vec![]), []);
+    }
+
+    #[test]
+    fn the_refreshes_of_a_template_are_one_finding() {
+        let old = |path: &str, target: &str| {
+            refresh(
+                &format!("https://a.com/{path}"),
+                0,
+                &format!("https://a.com/{target}"),
+            )
+        };
+        let pages = vec![
+            old("d", ""),
+            old("c", ""),
+            old("b", "other"),
+            old("a", ""),
+            old("e", ""),
+        ];
+        let mut expected = one("meta-refresh", "/a", "at once to /; also /c, /d and 1 more");
+        expected.extend(one("meta-refresh", "/b", "at once to /other"));
+        assert_eq!(said(pages, vec![]), expected);
+    }
+
+    #[test]
+    fn a_meta_refresh_that_never_ends() {
+        let at_once = |from: &str, target: &str| {
+            refresh(
+                &format!("https://a.com/{from}"),
+                0,
+                &format!("https://a.com/{target}"),
+            )
+        };
+        // To itself, and by itself: the page still counts as one.
+        let mut itself = good("https://a.com/x");
+        itself.html.as_mut().unwrap().meta_refresh = Some(to(0, "https://a.com/x"));
+        assert_eq!(
+            said(vec![itself], vec![]),
+            one("meta-refresh-loop", "/x", "/x -> /x")
+        );
+        // Through others, once, whatever the order.
+        let mut pages = vec![at_once("b", "c"), at_once("c", "a"), at_once("a", "b")];
+        for _ in 0..pages.len() {
+            pages.rotate_left(1);
+            assert_eq!(
+                said(pages.clone(), vec![]),
+                one("meta-refresh-loop", "/a", "/a -> /b -> /c -> /a")
+            );
+        }
+        // With a redirect of the server in it, and a page that leads into it.
+        // The links to the redirect do not work: they are not told to.
+        let mut redirect = redirect("https://a.com/m", "https://a.com/n");
+        redirect.in_sitemap = false;
+        let pages = vec![redirect, at_once("n", "m"), at_once("in", "n")];
+        let mut expected = one("meta-refresh-loop", "/m", "/m -> /n -> /m");
+        expected.extend(one("meta-refresh", "/in", "at once to /n"));
+        let edges = vec![link("https://a.com/", "https://a.com/m")];
+        assert_eq!(said(pages, edges), expected);
+        // With a wait in between, there is time to read it.
+        let pages = vec![
+            at_once("a", "b"),
+            refresh("https://a.com/b", 9, "https://a.com/a"),
+        ];
+        let codes: Vec<_> = said(pages, vec![]).into_iter().map(|said| said.0).collect();
+        assert!(!codes.contains(&"meta-refresh-loop".to_string()));
+    }
+
+    #[test]
+    fn links_to_a_loop_are_not_links_that_work() {
+        let pages = vec![
+            redirect("https://a.com/x", "https://a.com/y"),
+            redirect("https://a.com/y", "https://a.com/x"),
+            redirect("https://a.com/in", "https://a.com/x"),
+            redirect("https://a.com/self", "https://a.com/self"),
+            redirect("https://a.com/old", "https://a.com/"),
+            good("https://a.com/"),
+        ];
+        let links = ["x", "y", "in", "self", "old"];
+        let edges = links.map(|to| link("https://a.com/", &format!("https://a.com/{to}")));
+        let issues = analyze(&crawl(pages, edges.to_vec()));
+        let linked: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.code == "internal-redirect-link")
+            .map(|issue| issue.url.as_str())
+            .collect();
+        assert_eq!(linked, ["https://a.com/old"]);
     }
 
     #[test]

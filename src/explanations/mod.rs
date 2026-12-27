@@ -20,6 +20,7 @@ use std::borrow::Cow;
 use crate::checks::Rule;
 use crate::limits::Limits;
 
+pub(crate) mod addresses;
 pub(crate) mod content;
 pub(crate) mod hreflang;
 pub(crate) mod indexing;

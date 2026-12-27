@@ -19,8 +19,8 @@ use std::fmt;
 use serde::Serialize;
 
 use crate::checks::{
-    content, hreflang, indexing, links, metadata, redirects, resources, responses, sitemaps,
-    structured_data,
+    addresses, content, hreflang, indexing, links, metadata, redirects, resources, responses,
+    sitemaps, structured_data,
 };
 use crate::explanations::Lang;
 use crate::model::Page;
@@ -67,7 +67,7 @@ pub struct LinkedFrom {
 
 impl LinkedFrom {
     /// What goes before the example.
-    fn say(&self, lang: Lang) -> String {
+    pub(crate) fn say(&self, lang: Lang) -> String {
         match (lang, self.pages) {
             (Lang::En, n) => format!("linked from {}, e.g. ", plural(n, "page")),
             // With a single page there is no example to give: it is that one.
@@ -117,6 +117,7 @@ pub enum Detail {
     },
 
     // The findings of a single family.
+    Addresses(addresses::Finding),
     Content(content::Finding),
     Hreflang(hreflang::Finding),
     Indexing(indexing::Finding),
@@ -143,6 +144,7 @@ pub enum Part<'a> {
 impl Detail {
     pub fn parts(&self, lang: Lang) -> Vec<Part<'_>> {
         match self {
+            Detail::Addresses(finding) => finding.parts(lang),
             Detail::Content(finding) => finding.parts(lang),
             Detail::Hreflang(finding) => finding.parts(lang),
             Detail::Indexing(finding) => finding.parts(lang),
@@ -187,6 +189,33 @@ pub(crate) fn joined<'a>(urls: &'a [String], separator: &str) -> Vec<Part<'a>> {
             parts.push(Part::Text(separator.into()));
         }
         parts.push(Part::Url(url));
+    }
+    parts
+}
+
+/// The other URLs of a finding about `affected` of them, which is told on one:
+/// "; also A, B and 3 more". `others` are the ones that are named.
+pub(crate) fn also(affected: usize, others: &[String], lang: Lang) -> Vec<Part<'_>> {
+    let (also, and) = match lang {
+        Lang::En => ("also", "and"),
+        Lang::Es => ("también", "y"),
+    };
+    let mut parts = Vec::new();
+    let rest = affected.saturating_sub(1 + others.len());
+    for (i, url) in others.iter().enumerate() {
+        let last = i + 1 == others.len() && rest == 0;
+        parts.push(Part::Text(match i {
+            0 => format!("; {also} "),
+            _ if last => format!(" {and} "),
+            _ => ", ".into(),
+        }));
+        parts.push(Part::Url(url));
+    }
+    if rest > 0 {
+        parts.push(Part::Text(match lang {
+            Lang::En => format!(" and {rest} more"),
+            Lang::Es => format!(" y {} más", lang.number(rest)),
+        }));
     }
     parts
 }

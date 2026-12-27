@@ -197,6 +197,158 @@ async fn redirect_loops_linked_from_a_page_are_found() {
     }
 }
 
+/// The page behind a meta refresh is found, one that only waits is like a link
+/// and a loop of them ends.
+#[tokio::test]
+async fn meta_refreshes_are_followed() {
+    let site = serve(|_| {
+        let to = |content: &str| format!(r#"<meta http-equiv="refresh" content="{content}">"#);
+        HashMap::from([
+            (
+                "/",
+                html("The choice of a language", &to("0; url=/en/"), ""),
+            ),
+            (
+                "/en/",
+                html(
+                    "The start page in English",
+                    "",
+                    r#"<a href="/ping">Ping</a> <a href="/self">Self</a> <a href="/live">Live</a>
+                       <a href="/moved">Moved</a> <a href="/exit">Exit</a>"#,
+                ),
+            ),
+            (
+                "/ping",
+                html("The first of the loop", &to("0;URL=pong"), ""),
+            ),
+            (
+                "/pong",
+                html("The second of the loop", &to("0;URL='/ping'"), ""),
+            ),
+            ("/self", html("It reloads at once", &to("0"), "")),
+            ("/live", html("The results of the match", &to("60"), "")),
+            (
+                "/moved",
+                html("This page has moved", &to("5; url=/new"), ""),
+            ),
+            ("/new", html("Where the page is now", "", "")),
+            (
+                "/exit",
+                html(
+                    "On the way to another site",
+                    &to("0; url=http://localhost:9/"),
+                    "",
+                ),
+            ),
+        ])
+    })
+    .await;
+    let (result, issues) = run(&site, |_| {}).await;
+    let depth = |path: &str| page(&result, &site.url(path)).depth;
+    // At once, it costs no click. After a while, as much as a link.
+    assert_eq!((depth("/"), depth("/en/")), (Some(0), Some(0)));
+    assert_eq!((depth("/ping"), depth("/pong")), (Some(1), Some(1)));
+    assert_eq!((depth("/moved"), depth("/new")), (Some(1), Some(2)));
+    assert_eq!(result.pages.len(), 9);
+    for path in ["/", "/en/", "/ping", "/pong", "/self", "/live", "/new"] {
+        assert_eq!(site.hits(path), 1, "{path}");
+    }
+
+    let found: Vec<(&str, String, String)> = issues
+        .iter()
+        .filter(|issue| issue.code.starts_with("meta-refresh"))
+        .map(|issue| (issue.code, issue.url.clone(), issue.detail.clone()))
+        .collect();
+    let url = |path: &str| site.url(path);
+    let (ping, pong, own) = (url("/ping"), url("/pong"), url("/self"));
+    let outside = "at once to http://localhost:9/".to_string();
+    assert_eq!(
+        found,
+        vec![
+            (
+                "meta-refresh-loop",
+                ping.clone(),
+                format!("{ping} -> {pong} -> {ping}")
+            ),
+            ("meta-refresh-loop", own.clone(), format!("{own} -> {own}")),
+            (
+                "meta-refresh",
+                url("/"),
+                format!("at once to {}", url("/en/"))
+            ),
+            ("meta-refresh", url("/exit"), outside),
+            (
+                "meta-refresh",
+                url("/moved"),
+                format!("after 5 s to {}", url("/new"))
+            ),
+        ]
+    );
+
+    // The limits are those of a redirect, or those of a link.
+    let (result, _) = run(&site, |cfg| cfg.max_depth = Some(0)).await;
+    assert_eq!(result.pages.len(), 2);
+    let (result, _) = run(&site, |cfg| {
+        cfg.exclude = vec![regex::Regex::new("/new$").unwrap()];
+    })
+    .await;
+    assert!(result.pages.iter().all(|page| !page.url.ends_with("/new")));
+}
+
+/// The same page at several addresses, on a server that does not mind them.
+#[tokio::test]
+async fn copies_of_a_page_are_told_once() {
+    let site = serve(|_| {
+        let shop = || html("The shop, at any address", "", "<p>Shoes and boots.</p>");
+        let clean = || {
+            let canonical = r#"<link rel="canonical" href="/contact">"#;
+            html("How to get in touch with us", canonical, "<p>Write to us.</p>")
+        };
+        HashMap::from([
+            (
+                "/",
+                html(
+                    "The start page of the shop",
+                    "",
+                    r#"<a href="/shop">Shop</a> <a href="/shop/">The shop</a> <a href="/Shop">Our shop</a>
+                       <a href="/shop?utm_source=home">See the shop</a>
+                       <a href="/shop?b=2&amp;a=1">Boots</a> <a href="/shop?a=1&amp;b=2">Shoes</a>
+                       <a href="/contact">Contact</a> <a href="/contact?about=shoes">Ask about shoes</a>
+                       <a href="/blog/">Blog</a> <a href="/blog">The blog</a>"#,
+                ),
+            ),
+            ("/shop", shop()),
+            ("/shop/", shop()),
+            ("/Shop", shop()),
+            ("/shop?utm_source=home", shop()),
+            ("/shop?b=2&a=1", shop()),
+            ("/shop?a=1&b=2", shop()),
+            ("/contact", clean()),
+            ("/contact?about=shoes", clean()),
+            ("/blog/", html("The blog of the shop", "", "")),
+            ("/blog", Reply::Redirect(301, "/blog/")),
+        ])
+    })
+    .await;
+    let (_, issues) = run(&site, |_| {}).await;
+    let found: Vec<(&str, String)> = issues
+        .iter()
+        .filter(|issue| issue.severity == checks::Severity::Warning)
+        .map(|issue| (issue.code, issue.url.replace(&site.url(""), "")))
+        .collect();
+    let told = |code: &'static str, path: &str| (code, path.to_string());
+    assert_eq!(
+        found,
+        [
+            told("internal-redirect-link", "/blog"),
+            told("case-duplicate", "/Shop"),
+            told("trailing-slash-duplicate", "/shop/"),
+            told("parameter-duplicate", "/shop?a=1&b=2"),
+            told("tracked-internal-link", "/shop?utm_source=home"),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn limits_are_respected() {
     let site = demo_site().await;

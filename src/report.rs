@@ -481,6 +481,7 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
         "cache_control",
         "loaded_as",
         "loaded_by",
+        "meta_refresh",
     ])?;
     for page in &crawl.pages {
         let (indexable, reason) = page.indexability();
@@ -548,6 +549,9 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             opt(&page.cache_control),
             opt(&page.loaded.as_ref().map(|loaded| loaded.kind.as_str())),
             opt(&page.loaded.as_ref().map(|loaded| loaded.pages)),
+            html.meta_refresh.as_ref().map_or(String::new(), |refresh| {
+                format!("{}; url={}", refresh.seconds, refresh.url)
+            }),
         ])?;
     }
     csv.flush()?;
