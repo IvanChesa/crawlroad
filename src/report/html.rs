@@ -387,9 +387,17 @@ struct HtmlRow<'a> {
     /// Images without alt.
     #[serde(skip_serializing_if = "is_zero")]
     alt: usize,
-    /// JSON-LD blocks.
+    /// JSON-LD blocks, the ones that cannot be read and the ones that were not
+    /// checked.
     #[serde(skip_serializing_if = "is_zero")]
     ld: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    lx: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    lu: usize,
+    /// The types in them.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    lt: &'a [String],
     #[serde(skip_serializing_if = "is_false")]
     og: bool,
     /// Insecure resources.
@@ -744,6 +752,9 @@ fn html_row<'a>(page: &'a Page, html: &'a HtmlData) -> HtmlRow<'a> {
         img: html.image_count,
         alt: html.images_missing_alt,
         ld: html.json_ld_count,
+        lx: html.json_ld_invalid.len(),
+        lu: html.json_ld_unchecked,
+        lt: &html.json_ld_types,
         og: html.has_open_graph,
         mx: html.mixed_content,
         li: html.internal_links,

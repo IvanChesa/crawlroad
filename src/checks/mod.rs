@@ -23,6 +23,7 @@ pub(crate) mod redirects;
 pub(crate) mod resources;
 pub(crate) mod responses;
 pub(crate) mod sitemaps;
+pub(crate) mod structured_data;
 
 /// Within a severity, the rules of a family go after those of the ones above
 /// it (see [`RULES`]).
@@ -36,6 +37,7 @@ const FAMILIES: &[Family] = &[
     links::FAMILY,
     resources::FAMILY,
     hreflang::FAMILY,
+    structured_data::FAMILY,
 ];
 
 /// Rules about the same thing, which live in the same file.

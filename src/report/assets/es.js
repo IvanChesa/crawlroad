@@ -338,7 +338,12 @@ const TEXT = (() => {
       images: 'Imágenes',
       imagesValue: (n, missing) => `${num(n)}, ${missing ? `${num(missing)} sin atributo alt` : 'todas con atributo alt'}`,
       structuredData: 'Datos estructurados',
-      jsonLd: (n) => count(n, 'bloque JSON-LD', 'bloques JSON-LD'),
+      jsonLd: (n, unreadable, unchecked) => [
+        count(n, 'bloque JSON-LD', 'bloques JSON-LD'),
+        unreadable && `${num(unreadable)} no se ${unreadable === 1 ? 'puede' : 'pueden'} leer`,
+        unchecked && `${num(unchecked)} sin comprobar por su tamaño`,
+      ].filter(Boolean).join(', '),
+      structuredTypes: 'Tipos que contiene',
       openGraph: 'Open Graph',
       present: 'Sí',
       missing: 'Falta',
