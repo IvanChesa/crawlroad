@@ -29,6 +29,7 @@ pub(crate) mod redirects;
 pub(crate) mod resources;
 pub(crate) mod responses;
 pub(crate) mod sitemaps;
+pub(crate) mod structured_data;
 
 /// What is written about a rule.
 #[derive(Debug)]

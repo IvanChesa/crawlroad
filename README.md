@@ -308,6 +308,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `hreflang-broken-target` | hreflang points to a URL that redirects, fails or cannot be indexed |
 | `hreflang-missing-return` | Pages name this one in their hreflang and it does not name them |
 | `hreflang-canonicalised` | hreflang names this page for a language, but its canonical is another URL |
+| `structured-data-unreadable` | JSON-LD that is not valid JSON; it says where it fails |
 
 **Warnings**: probably hurting.
 
@@ -326,6 +327,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `image-missing-alt` | Images without an `alt` attribute |
 | `missing-lang`, `missing-viewport` | No `lang` on `<html>`; no viewport meta tag |
 | `hreflang-missing-self` | The page names its versions in other languages, but not itself |
+| `structured-data-missing-property` | JSON-LD without a property that Google requires for a rich result |
 
 **Notices**: good to know, often intentional.
 
@@ -343,6 +345,48 @@ three are taken together. A site that does not use it gets none of these rules.
 A version that the crawl did not visit (another site, the URL limit, an
 exclusion) is not judged. A problem between two pages is reported once, on the
 page that is named, with how many pages name it.
+
+**Structured data** is only read from JSON-LD. **Microdata and RDFa are not
+read**, so a page that uses them gets neither types nor problems: check those
+with Google's [Rich Results Test](https://search.google.com/test/rich-results).
+A site without structured data gets none of these rules.
+
+What is required is what
+[Google's documentation](https://developers.google.com/search/docs/appearance/structured-data/search-gallery)
+said on 2026-12-27, for these types and no others:
+
+| Type | What has to be there |
+|------|----------------------|
+| `BreadcrumbList` | `itemListElement` and, in each element, `position`, `name` and `item` (the last one can do without `item`) |
+| `Product` | `name` and one of `offers`, `review` or `aggregateRating`; in an `Offer`, `price`; in an `AggregateOffer`, `lowPrice` and `priceCurrency` |
+| `ProductGroup` | `name` |
+| `LocalBusiness` and its kinds (`Restaurant`, `Dentist`…) | `name`, `address` |
+| `Event` and its kinds (`MusicEvent`, `Festival`…) | `name`, `startDate`, `location` and, unless it is online, its `address` |
+| `Recipe` | `name`, `image` |
+| `VideoObject` | `name`, `thumbnailUrl`, `uploadDate` |
+| `JobPosting` | `title`, `description`, `datePosted`, `hiringOrganization`, `jobLocation` with its `addressCountry` (or, for remote jobs, `applicantLocationRequirements`) |
+| `Course` | `name`, `description` |
+| `SoftwareApplication`, `MobileApplication`, `WebApplication` | with ratings or reviews: `name`, `offers.price`. Without them there is no rich result to lose, and nothing is reported |
+| `QAPage` | `mainEntity` with `name` and `answerCount`; in each answer, `text` |
+| `ProfilePage` | `mainEntity` with `name` |
+| `DiscussionForumPosting`, `SocialMediaPosting` | `author` with `name`, `datePublished` and, without a `url`, one of `text`, `image` or `video` |
+| `Book`, `Movie`, `Organization`, `Game`, `Episode`, `HowTo`, `MediaObject`, `MusicPlaylist`, `MusicRecording`, `CreativeWorkSeason`, `CreativeWorkSeries` | only with ratings or reviews, which can give them stars: `name` |
+| `Review` | `author`, `reviewRating.ratingValue` and, when it is not inside what it reviews, `itemReviewed` with `name` |
+| `AggregateRating` | `ratingValue`, `ratingCount` or `reviewCount` and, when it is not inside what it rates, `itemReviewed` with `name` |
+
+- **Not reported**: what Google only recommends; types for which it requires
+  nothing (`Article`, or `Organization` without ratings); types that no longer
+  have a rich result (`FAQPage`, or `HowTo` without ratings); and any other. The
+  sheet of the URL in the report lists every type found, checked or not.
+- Whether the values make sense is not checked: only that they are there and are
+  not empty. The Rich Results Test looks at more things.
+- Only the things that a page is about are checked, not the ones that are there
+  to complete another, such as the shop in the `seller` of an offer.
+- Each page has one finding with all it lacks. It says how many other pages lack
+  the same: with many, the mistake is in the template.
+- Only the pages that can be indexed are checked, and only the items with
+  schema.org as their `@context`.
+- More than 1 MB of JSON-LD in a page is not read. The report says so.
 
 ## How it behaves
 
@@ -370,7 +414,7 @@ page that is named, with how many pages name it.
 
 - JavaScript rendering
 - Checking CSS, scripts and fonts for broken URLs
-- Structured data validation
+- Structured data in microdata and RDFa
 - Comparing two crawls
 
 ## Development

@@ -459,3 +459,93 @@ async fn versions_out_of_reach_are_not_judged() {
     assert_eq!(about_others(&issues), Vec::<String>::new());
     assert_eq!(site.hits("/de"), 0);
 }
+
+/// The template of a shop with two mistakes, a page that is right and the
+/// structured data of a page that is not in search results.
+#[tokio::test]
+async fn structured_data_is_read_and_checked() {
+    let site = serve(|_| {
+        let ld = |json: &str| format!(r#"<script type="application/ld+json">{json}</script>"#);
+        let trail = |last: &str| {
+            ld(&format!(
+                r#"{{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+                {{"@type":"ListItem","position":1,"name":"Shop"}},
+                {{"@type":"ListItem","position":2,"name":"{last}"}}]}}"#
+            ))
+        };
+        let product = |name: &str| {
+            ld(&format!(
+                "\n{{\n  \"@context\": \"https://schema.org\",\n  \"@type\": \"Product\",\n  \
+                 \"name\": \"{name}\",\n  \"offers\": {{\"price\": 1}}\n}}\n"
+            ))
+        };
+        let noindex = r#"<meta name="robots" content="noindex">"#;
+        HashMap::from([
+            (
+                "/",
+                html(
+                    "The start page of the shop",
+                    &ld(r#"{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"Shop"},
+                        {"@type":["Store","Organization"],"name":"Shop","address":{"@type":"PostalAddress"}}]}"#),
+                    r#"<a href="/red">Red shoe</a> <a href="/big">Big shoe</a> <a href="/old">Old shoe</a>"#,
+                ),
+            ),
+            (
+                "/red",
+                html("The page of a red shoe", &(trail("Red") + &product("Red")), ""),
+            ),
+            (
+                "/big",
+                html(
+                    "The page of a big shoe",
+                    &(trail("Big") + &product(r#"The "big" shoe"#)),
+                    "",
+                ),
+            ),
+            (
+                "/old",
+                html(
+                    "The page of an old shoe",
+                    &(noindex.to_string() + &trail("Old") + &ld("{")),
+                    "",
+                ),
+            ),
+        ])
+    })
+    .await;
+    let (result, issues) = run(&site, |_| {}).await;
+
+    let types = |path: &str| {
+        let html = page(&result, &site.url(path)).html.as_ref().unwrap();
+        (html.json_ld_count, html.json_ld_types.join(" "))
+    };
+    assert_eq!(
+        types("/"),
+        (1, "WebSite Store Organization PostalAddress".into())
+    );
+    assert_eq!(types("/red"), (2, "BreadcrumbList Product ListItem".into()));
+    assert_eq!(types("/big"), (2, "BreadcrumbList ListItem".into()));
+
+    let (red, big) = (site.url("/red"), site.url("/big"));
+    let found: Vec<(&str, &str, &str)> = issues
+        .iter()
+        .filter(|issue| issue.code.starts_with("structured-data-"))
+        .map(|issue| (issue.code, issue.url.as_str(), issue.detail.as_str()))
+        .collect();
+    let trail = |other: &str| {
+        format!("BreadcrumbList without itemListElement.item (also on 1 other page, e.g. {other})")
+    };
+    assert_eq!(
+        found,
+        vec![
+            (
+                "structured-data-unreadable",
+                big.as_str(),
+                "block 2, line 5, column 17: missing comma, or quotation mark without its \
+                 backslash, near \"\": \"Product\", \"name\": \"The \"big\" shoe\", \"offer\""
+            ),
+            ("structured-data-missing-property", &big, &trail(&red)),
+            ("structured-data-missing-property", &red, &trail(&big)),
+        ]
+    );
+}

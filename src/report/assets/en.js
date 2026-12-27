@@ -331,7 +331,12 @@ const TEXT = (() => {
       images: 'Images',
       imagesValue: (n, missing) => `${num(n)}, ${missing ? `${num(missing)} without alt text` : 'all with alt text'}`,
       structuredData: 'Structured data',
-      jsonLd: (n) => count(n, 'JSON-LD block'),
+      jsonLd: (n, unreadable, unchecked) => [
+        count(n, 'JSON-LD block'),
+        unreadable && `${num(unreadable)} cannot be read`,
+        unchecked && `${num(unchecked)} too large to check`,
+      ].filter(Boolean).join(', '),
+      structuredTypes: 'Types in it',
       openGraph: 'Open Graph',
       present: 'Present',
       missing: 'Missing',

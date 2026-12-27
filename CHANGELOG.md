@@ -56,6 +56,21 @@ a public interface: any change to them is listed here.
   `alt`, `aria-label` or `title` of the link and the texts of its other links to
   it) and `also_followed` (the link is `nofollow`, but the page has another to the
   same URL that is not).
+- Structured data: the JSON-LD of each page is read, and there are two new rules
+  about it. Microdata and RDFa are not read.
+  - `structured-data-unreadable` (error): a block that is not valid JSON, with the
+    line and the column where it fails.
+  - `structured-data-missing-property` (warning): something that lacks a property
+    that Google requires to show it as a rich result. The README has the types and
+    the properties. Types that are not in that list are not judged.
+
+  A site without JSON-LD gets the same results as before.
+- `crawl.json` has three new fields in the `html` of each page, which are left out
+  when they have nothing to say: `json_ld_types` (every type in the JSON-LD, once),
+  `json_ld_invalid` (the blocks that cannot be read: `block`, `line`, `column`,
+  `problem` and `near`) and `json_ld_unchecked` (how many are too large or too deep
+  to be checked).
+- In the report, the sheet of a URL lists the types of its structured data.
 
 ### Fixed
 

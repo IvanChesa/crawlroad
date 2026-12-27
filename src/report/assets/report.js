@@ -686,7 +686,8 @@ function sheetBody(p) {
       [W.viewport, h.vp === 0 ? W.notSet : W.set],
       [W.words, num(h.w ?? 0)],
       [W.images, h.img ? W.imagesValue(h.img, h.alt) : TEXT.none],
-      [W.structuredData, h.ld ? W.jsonLd(h.ld) : TEXT.none],
+      [W.structuredData, h.ld ? W.jsonLd(h.ld, h.lx, h.lu) : TEXT.none],
+      h.lt && [W.structuredTypes, h.lt.map((type) => `<code>${esc(type)}</code>`).join(', ')],
       [W.openGraph, h.og ? W.present : W.missing],
       h.mx && [W.insecure, num(h.mx)],
     ]));
