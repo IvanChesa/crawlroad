@@ -70,7 +70,7 @@ fn crawled(json: &Value, url: &str) -> bool {
     pages.iter().any(|page| page["url"] == url)
 }
 
-/// A home page with a title of 63 characters and no `<h1>`, and two more
+/// A home page with a title of 63 characters, no `<h1>` and enough text, and two more
 /// pages.
 async fn site() -> Site {
     serve(|addr| {
@@ -84,9 +84,10 @@ async fn site() -> Site {
                         <meta name="description" content="{}">
                         <meta name="viewport" content="width=device-width">
                         <link rel="canonical" href="http://{addr}/"></head>
-                        <body><a href="/tag/a">A</a> <a href="/post/b">B</a></body></html>"#,
+                        <body><a href="/tag/a">A</a> <a href="/post/b">B</a> {}</body></html>"#,
                         "t".repeat(63),
-                        "d".repeat(100)
+                        "d".repeat(100),
+                        "word ".repeat(60)
                     ),
                 ),
             ),

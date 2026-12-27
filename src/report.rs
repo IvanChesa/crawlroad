@@ -61,7 +61,7 @@ impl Summary {
                 Some(500..=599) => s.server_errors += 1,
                 Some(_) => {}
             }
-            if page.status == Some(200) && page.html.is_some() {
+            if page.status == Some(200) && (page.html.is_some() || page.is_unreadable()) {
                 s.html_pages += 1;
                 if page.indexability().0 {
                     s.indexable_pages += 1;

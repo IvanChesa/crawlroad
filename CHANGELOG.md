@@ -98,6 +98,21 @@ a public interface: any change to them is listed here.
   `problem` and `near`) and `json_ld_unchecked` (how many are too large or too deep
   to be checked).
 - In the report, the sheet of a URL lists the types of its structured data.
+- Content, five new rules:
+  - `unreadable-answer` (error): a page that answers 200 and cannot be read, because
+    of its compression or because the connection breaks half-way.
+  - `near-duplicate-content` (warning): an indexable page with almost the same text as
+    another. Its limit is `near_duplicate_percent`.
+  - `soft-404` (warning): a page that says "not found" and answers 200.
+  - `no-404-status` (warning): an address that does not exist gets a page, or a
+    redirect to one, instead of a 404.
+  - `thin-content` (notice): an indexable page with little text of its own. Its limit
+    is `words_min`.
+- **A crawl makes one more request than before**, to an address that does not exist, to
+  see what the site answers. The README says which one and how to do without it. It is
+  not in `pages.csv` nor in `pages`: `crawl.json` has it in the new field
+  `crawl.missing_page`, with the same shape as a page, and left out when it was not
+  asked for.
 - URLs, four new warnings about the same page at several addresses. Each one is told
   once for each host:
   - `case-duplicate`: the URLs only differ in upper and lower case.
@@ -131,6 +146,16 @@ a public interface: any change to them is listed here.
 - Requests say `Accept-Encoding: gzip, br, deflate`, and `Accept: */*` for style
   sheets, scripts and fonts. `size_bytes` is still the size without compression; it
   is empty for a compressed file that was not read.
+
+- A page that cannot be read (see `unreadable-answer`) is not indexable, for the new
+  reason `unreadable answer`, and no other rule looks at its content. Before, it got
+  `missing-title`, `missing-h1` and others that were not true. If nothing of it could
+  be read, its `html` is `null` in `crawl.json` and its columns are empty in
+  `pages.csv`.
+- `duplicate-title` and `duplicate-description` are not reported between the pages of
+  one list (`/blog`, `/blog?page=2`…).
+- An `<h1>` with only an image has its `alt` as its text, in `missing-h1`,
+  `multiple-h1`, the `h1` column and `crawl.json`.
 
 ### Fixed
 

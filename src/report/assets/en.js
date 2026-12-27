@@ -105,6 +105,7 @@ const TEXT = (() => {
       'request failed': 'request failed',
       'non-200 status': 'non-200 status',
       noindex: 'noindex',
+      'unreadable answer': 'cannot be read',
       canonicalised: 'canonicalised',
       'meta refresh': 'a meta refresh sends it on',
     },

@@ -14,6 +14,7 @@ use crate::detail::{Detail, LinkedFrom, Part, cantidad, plural};
 use crate::explanations::{Lang, links as texts};
 use crate::limits::{Limit, Unit};
 use crate::link_graph::LinkGraph;
+use crate::main_text::plain;
 use crate::model::{HtmlData, Page};
 use crate::urls::split_page_number;
 
@@ -55,7 +56,7 @@ pub(crate) const INLINKS_MIN: Limit = Limit::new("inlinks_min", 2, Unit::Pages);
 pub(crate) const INLINKS_SITE_MIN: Limit = Limit::new("inlinks_site_min", 20, Unit::Pages);
 
 /// Link texts that say nothing of where the link leads, in English and in
-/// Spanish. As [`words_of`] leaves them: in lower case, without accents nor
+/// Spanish. As [`plain`] leaves them: in lower case, without accents nor
 /// signs.
 #[rustfmt::skip]
 const GENERIC: &[&str] = &[
@@ -208,24 +209,6 @@ fn same_list(a: &str, b: &str) -> bool {
     a == b && page_a.or(page_b).is_some()
 }
 
-/// `text` to compare it: its words, in lower case and without accents.
-fn words_of(text: &str) -> String {
-    let plain: String = text
-        .to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' => 'a',
-            'é' => 'e',
-            'í' => 'i',
-            'ó' => 'o',
-            'ú' | 'ü' => 'u',
-            c if c.is_alphanumeric() => c,
-            _ => ' ',
-        })
-        .collect();
-    plain.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// Whether a link with this text could lead anywhere. A lone sign, such as an
 /// arrow, says as little as "click here".
 fn is_generic(text: &str) -> bool {
@@ -233,7 +216,7 @@ fn is_generic(text: &str) -> bool {
     if text.len() > 100 {
         return false;
     }
-    let words = words_of(text);
+    let words = plain(text);
     words.is_empty() || GENERIC.contains(&words.as_str())
 }
 
@@ -407,7 +390,7 @@ mod tests {
     #[test]
     fn the_list_of_generic_texts_can_match() {
         for text in GENERIC {
-            assert_eq!(words_of(text), *text);
+            assert_eq!(plain(text), *text);
         }
         for text in [
             "Click here",
