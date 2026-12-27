@@ -26,7 +26,7 @@ not on crates.io.
 - Only a list of URLs or only the sitemaps, own headers, fields taken from every
   page and a `sitemap.xml` made from the crawl.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 269 tests; CI on Linux, Windows and macOS.
+- 386 tests; CI on Linux, Windows and macOS.
 
 What it does not do is in the table in section 6.
 
@@ -101,7 +101,12 @@ Status on 2026-12-27:
 - **Block 5.1, merged** (pull request 21) on 2026-12-27: the mockup of the
   application, in `design/app/`. Iván chose the same day the strip with one box per
   problem and the rest of what it recommends: see phase 5.
-- **In progress:** 5.2, the local server.
+- **Block 5.2, merged** (pull requests 22 and 23) on 2026-12-27: the kept crawls and
+  the local server, with its API in `docs/API.md`. `crawlroad ui` is hidden in
+  `--help` and opens a provisional page. Attacked from other pages in a browser and
+  from another program, and nothing got in. Not tried in Firefox or Safari, by
+  another user of the same computer, nor letting it open the browser by itself.
+- **Next:** 5.3, the application.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -378,6 +383,17 @@ Left for after phase 4, noticed on the way:
 - A crawl is written only when it ends: closing the program loses it. Phase 8 has
   going on from there.
 
+Left for after block 5.2, noticed on the way:
+
+- `trash`, which moves a crawl to the Recycle Bin, is not maintained since this
+  month. It is behind one function (`src/kept/bin.rs`), to be changed when there is
+  a good successor.
+- `chrono` may be flagged as unmaintained too: to check in the advisory database.
+- In the CSV files, a cell that comes from the site can start with `=`, and a
+  spreadsheet takes it for a formula. So since 0.1.0.
+- Another program of the same computer that opens 200 connections and says nothing
+  makes the application wait up to 10 seconds.
+
 ### Phase 5. Interface (0.5)
 
 Goal: use it without a terminal. `crawlroad ui` opens the application in the
@@ -407,6 +423,12 @@ browser; everything is still a single executable.
 - **5.3 Application.** Recommendation: Angular, because Iván knows it well and
   will be able to maintain it. The CI builds it and it is embedded in the
   executable.
+  - The mockup is the contract of what is seen, and `docs/API.md` of what is asked for.
+  - Missing in the API, to add here if the screens need it: a sitemap from a kept
+    crawl, opening the folder, and changing it from the page.
+  - Repeating a crawl of a list asks for the list again. The mockup says that the user
+    agent goes in `crawlroad.toml`, and it does not: it is an option of the crawl.
+  - Whoever has Rust and not Node can still build the program.
 - **5.4 Packaging and end-to-end tests.**
 - **5.5 The name of the agency on the reports.** Name and logo of whoever sends
   them. It changes the two reports and not the application. A mockup first.
