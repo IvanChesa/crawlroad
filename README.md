@@ -144,6 +144,12 @@ crawlroad https://example.com --config client.toml
 # In CI: fail the job when there are errors
 crawlroad https://staging.example.com --fail-on error
 
+# What has changed between two crawls (see below)
+crawlroad diff last-week today --output changes
+
+# Crawl again and compare with an earlier crawl. In CI: fail only for what is new
+crawlroad https://example.com --output today --baseline last-week --fail-on error
+
 # What does this rule mean, and how do I fix it?
 crawlroad explain broken-page
 
@@ -153,7 +159,7 @@ crawlroad https://example.com --output report --lang es
 
 Run `crawlroad --help` for every option.
 
-`--lang es` puts in Spanish what is there to be read: the summary, the report
+`--lang es` puts in Spanish what is there to be read: the summary, the reports
 and `crawlroad explain`. The data (`crawl.json` and the CSV files), `--help` and
 the error messages are always in English, so scripts work the same with any
 language.
@@ -345,6 +351,7 @@ changed, so there is no `lastmod`, and no `priority` nor `changefreq`, which
 | `links.csv`  | link        | source, target, anchor text, nofollow, status of the target, what else the page calls the target, whether it counts for the link score |
 | `issues.csv` | issue       | severity, rule, URL, detail |
 | `extracted.csv` | HTML page | the fields of `[extract]`, when there are any |
+| `changes.html`, `changes.csv` | (two crawls), change | with `--baseline`, [what has changed](#what-has-changed-crawlroad-diff-and---baseline) |
 | `crawl.json` | (crawl)     | the data of the CSV files in one, with the settings of the crawl and [what is needed to compare it with another](#crawljson-a-crawl-to-keep) |
 
 The files take their place when all of them are written: if the program is stopped
@@ -388,6 +395,8 @@ What makes it possible to compare two:
   `crawl.interrupted` say if it was cut. A URL that is not in the file was not visited,
   which is not the same as being solved.
 
+[`crawlroad diff`](#what-has-changed-crawlroad-diff-and---baseline) does it with all of that.
+
 It is not small: 10,000 pages with 100 links each are 300 MB, which Crawlroad reads in
 a second or two. Compressed with gzip they are 8 MB.
 
@@ -415,6 +424,77 @@ The report has the addresses and texts of the site, so treat it like the site
 itself if that is private. It does not have the user name and password of a
 start URL such as `https://user:password@example.com`, the values of your
 `--header`, nor any path of your computer. It is in English, or in Spanish with `--lang es`.
+
+### What has changed: `crawlroad diff` and `--baseline`
+
+```sh
+crawlroad diff last-week today --output changes
+```
+
+It compares two crawls of the same site, first the older one. Each one is a
+`crawl.json` or the folder of `--output` that has it, and it can be from an earlier
+version of Crawlroad. It prints a summary and, with `--output`, writes two files:
+
+- `changes.html`, a page like the one of the crawl: one file, that works offline. It
+  starts with a verdict, such as "Worse than before". Then come the pages that search
+  engines can no longer index, the ones they can index now, the problems that are new
+  and the ones that were solved, and a table with every URL that has changed.
+- `changes.csv`, one row for each thing that changed. `change` says which:
+
+  | `change` | What the row is |
+  |----------|-----------------|
+  | `url_new`, `url_gone`, `url_changed` | a `field` of a URL, with the names of `pages.csv`, and its value in the `previous` crawl and in the `current` one |
+  | `url_not_compared` | the same, for a URL that only one of the crawls could tell about |
+  | `problem_new`, `problem_solved` | a problem, with its `severity`, its `code` and its `detail` |
+  | `problem_gone_with_page` | a problem that nobody solved: its page is gone, or can no longer be indexed |
+  | `problem_not_compared` | a problem that only one of the crawls could have found |
+
+  In the rows of the problems, `previous` and `current` say if each crawl found it:
+  `yes` or `no`. The last column, `not_compared_because`, has the reason when there
+  is one: `rule` (the check only ran in one), `rule_revision` (it is not the same check
+  in the two versions), `limit` (it was measured with another number), `other_rule`
+  (another check, that only ran in one, tells it in its place), `whole_site` (it
+  needs all of the site, and one of the crawls did not see it all) or why one of the
+  crawls did not look at that URL: `cut`, `start_url`, `mode`, `list`, `max_depth`,
+  `filters`, `include_subdomains`, `check_external`, `check_resources`,
+  `respect_robots`, `sitemaps` or `version`.
+
+What counts:
+
+- **Something is new, solved or gone only if both crawls could have seen it.** If one
+  of them was cut, or had other settings, what only the other could see is told apart,
+  with the reason. It is neither good nor bad news.
+- Of each URL it compares the answer, the redirect, if it can be indexed and why not,
+  the canonical, the title, the description and the main heading. Not the times, the
+  sizes nor the rest of the text, which change every time.
+- A redirect is not a lost page, and it does not make a site worse. What does is a page
+  that can no longer be indexed or a new error.
+- They are compared as they are given. If the first one is the later one, it says so:
+  what it tells as new was there before.
+- Two crawls of different sites are refused, with exit status 2. `example.com` and
+  `www.example.com`, or `http` and `https`, are the same site, but their URLs are not
+  the same URLs.
+
+With `--fail-on`, the exit status is 1 if there are **new** problems of that level, or
+worse. The ones that were there do not count, nor the ones that cannot be compared.
+
+**`--baseline` does it at the end of a crawl**: it compares the crawl with an earlier
+one, and adds `changes.html` and `changes.csv` to the files of `--output`. The earlier
+one is read before the crawl starts. If it cannot be used, nothing is requested nor
+written. So it can be the same folder:
+
+```sh
+crawlroad https://example.com --output report --baseline report
+```
+
+- In the same folder, each crawl is compared with the one before. **A new error then
+  fails only once**: the next time it was already there. To fail until it is fixed,
+  keep the crawl that you take as good in a folder of its own.
+- The first time there is nothing to compare with: crawl once without `--baseline`.
+- Without `--baseline`, the `changes` files of an earlier crawl stay in the folder.
+- If you stop the crawl with Ctrl-C, what it reached is compared, and the new problems
+  found there count for `--fail-on`. If the baseline is in the folder of `--output`, it
+  stays as it was: half a crawl does not take the place of a whole one.
 
 ### The link score
 
@@ -685,7 +765,6 @@ said on 2026-12-27, for these types and no others:
   sites
 - Structured data in microdata and RDFa
 - `soft-404` by its words in languages other than English and Spanish
-- Comparing two crawls
 
 ## Development
 
@@ -698,8 +777,9 @@ cargo fmt
 The code is three stages, one module each: `crawler` records what is
 there, `checks` decides what is wrong, `report` prints and writes it.
 The rules are in families, one file each in `src/checks/`:
-[how to add a rule](docs/ADDING-RULES.md). The HTML report is in
-`src/report/`: `html.rs` puts together the files in `assets/`.
+[how to add a rule](docs/ADDING-RULES.md). `diff` compares two crawls. The
+HTML reports are in `src/report/`: `html.rs` and `changes/html.rs` put together
+the files in `assets/`.
 
 ## License
 

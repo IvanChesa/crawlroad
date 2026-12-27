@@ -411,8 +411,8 @@ async fn a_hostile_page_cannot_get_out_of_the_data() {
     let report = &files["report.html"];
 
     // The page has the elements it always has, and the data none.
-    assert_eq!(report.matches("<script").count(), 3);
-    assert_eq!(report.matches("</script").count(), 3);
+    assert_eq!(report.matches("<script").count(), 4);
+    assert_eq!(report.matches("</script").count(), 4);
     assert_eq!(report.matches("<!--").count(), 1);
     let block = data_block(report);
     assert!(!block.contains(['<', '>', '&', '\u{2028}', '\u{2029}']));
@@ -516,7 +516,7 @@ async fn the_data_does_not_depend_on_the_language() {
     let write = |name: &str, lang| {
         let dir = folder(name);
         let _ = fs::remove_dir_all(&dir);
-        write_files(&dir, &crawl, &issues, lang).unwrap();
+        write_files(&dir, &crawl, &issues, None, lang).unwrap();
         move |file: &str| fs::read_to_string(dir.join(file)).unwrap()
     };
     let english = write("same-data-en", Lang::En);

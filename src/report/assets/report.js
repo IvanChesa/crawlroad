@@ -3,58 +3,19 @@
 // fetched. The words are in TEXT, one file per language.
 //
 // Crawled text is always escaped: titles and URLs come from other people's
-// pages. Whatever goes into innerHTML passes through esc(), said() or brk().
+// pages. Whatever goes into innerHTML passes through esc(), said() or brk(),
+// which are in shared.js with the rest of what both reports use.
 (() => {
 'use strict';
 
 // ------------------------------------------------------------ helpers
-const $ = (sel, el = document) => el.querySelector(sel);
-const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-// Words taken from the crawled site are in its language, not in the report's:
-// they carry the language the page declares, so a screen reader pronounces them right.
-// <bdi> keeps their writing direction from reaching the words around them.
-const LANG_TAG = /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i;
-const base = (tag) => tag.split('-')[0].toLowerCase();
-function said(page, text) {
-  const lang = page?.h?.lang;
-  return `<bdi${lang && LANG_TAG.test(lang) && base(lang) !== base(TEXT.lang) ? ` lang="${esc(lang)}"` : ''}>${esc(text)}</bdi>`;
-}
-/** Escaped text in which `backticks` become <code>. */
-const rich = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
-/** A rule title, with the tags it names set as code. */
-const titleHtml = (s) => esc(s).replace(/&lt;\/?[a-z][a-z0-9]*&gt;/g, '<code>$&</code>');
-/** An escaped URL that may wrap after its separators instead of in the middle of a word. */
-const brk = (s) => esc(s).replace(/\/+|\?|=|&amp;/g, '$&<wbr>');
-const { num } = TEXT;
+/** Words of a page, in the language it declares. */
+const said = (page, text) => inLang(page?.h?.lang, esc(text));
 const collator = new Intl.Collator(TEXT.lang, { numeric: true, sensitivity: 'base' });
 const ms = (v) => (v == null ? '' : TEXT.ms(v));
 const bytes = (v) => (v == null ? '' : TEXT.bytes(v));
-/** An ISO date as text, in the time zone the crawl was run in. */
-function when(iso) {
-  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:\d\d)?/.exec(iso ?? '');
-  if (!m) return '';
-  const z = m[6];
-  const zone = !z ? '' : z === 'Z' || z.slice(1) === '00:00' ? 'UTC' : `UTC${z[0]}${+z.slice(1, 3)}${z.slice(4) === '00' ? '' : ':' + z.slice(4)}`;
-  return TEXT.date({ day: +m[3], month: +m[2], year: m[1], time: `${m[4]}:${m[5]}`, zone });
-}
-
 // ------------------------------------------------------------ vocabulary
-const SEV = ['error', 'warning', 'notice'];
 const SEV_KEY = { error: 'err', warning: 'warn', notice: 'note' };
-const SEV_SIGN = { error: 'broken', warning: 'warn', notice: 'note' };
-// One shape per state, on a 16 by 16 grid. Used wherever a state is named.
-const SIGNS = {
-  ok: '<rect x="3.5" y="3.5" width="9" height="9"/>',
-  file: '<rect x="5.5" y="5.5" width="5" height="5"/>',
-  note: '<rect x="4.2" y="4.2" width="7.6" height="7.6"/>',
-  redirect: '<path d="M3.6 2.6 13.6 8 3.6 13.4Z"/>',
-  warn: '<path d="M8 2.2 14.4 13.4H1.6Z"/>',
-  broken: '<path d="M3.2 3.2 12.8 12.8M12.8 3.2 3.2 12.8"/>',
-  blocked: '<circle cx="8" cy="8" r="5.4"/><path d="M4.9 8H11.1"/>',
-};
-const sign = (kind) => `<svg class="sign s-${kind}" viewBox="0 0 16 16" aria-hidden="true" focusable="false">${SIGNS[kind]}</svg>`;
-
 // The same shapes for the map, written as path data so that a row of
 // thousands of URLs is a handful of <path> elements.
 const SHAPES = {
@@ -170,7 +131,6 @@ function prepare(m) {
 /** The words that do not depend on the crawl. */
 function renderWords() {
   for (const el of document.querySelectorAll('[data-t]')) el.innerHTML = ((NAMED && TEXT.namedHtml[el.dataset.t]) ?? TEXT.pageHtml[el.dataset.t]).replace('{tool}', R.m.tool);
-  for (const el of document.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', TEXT.pageLabels[el.dataset.tLabel]);
   for (const el of document.querySelectorAll('[data-t-hint]')) el.placeholder = TEXT.pageLabels[el.dataset.tHint];
 }
 
@@ -207,16 +167,6 @@ function renderMast() {
     const n = sm[`${sev}s`];
     return `<li><a href="#${sev}s"${n ? '' : ' class="is-none"'}>${sign(SEV_SIGN[sev])}<b>${num(n)}</b><span>${TEXT.severity[sev].noun(n)}${n ? ` <small>${TEXT.onUrls(urlsWith(sev))}</small>` : ''}</span></a></li>`;
   }).join('') + `<li><a href="#passed">${sign('ok')}<b>${num(passed)}</b><span>${TEXT.ofChecks(R.rules.length)} <small>${TEXT.foundNothing}</small></span></a></li>`;
-}
-
-/** A long host name is set smaller so that it stays on one line; below a floor it wraps instead. */
-function fitHost() {
-  const h1 = $('#m-host').parentElement;
-  h1.style.fontSize = '';
-  h1.style.whiteSpace = 'nowrap';
-  const size = parseFloat(getComputedStyle(h1).fontSize), need = h1.scrollWidth, have = h1.clientWidth;
-  h1.style.whiteSpace = '';
-  if (need > have && have > 0) h1.style.fontSize = `${Math.max(34, Math.floor((size * have) / need))}px`;
 }
 
 // ------------------------------------------------------------ the map
@@ -790,26 +740,6 @@ function drawSheet(stepped) {
 }
 
 // ------------------------------------------------------------ behaviour
-/** Tell assistive technology. While the sheet is open the page behind it is inert, so it has its own region. */
-const say = (text) => {
-  const live = $('#sheet').open ? $('#sheet-live') : $('#live');
-  live.textContent = '';
-  requestAnimationFrame(() => { live.textContent = text; });
-};
-
-async function copy(text, button, done) {
-  const label = button.textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    button.textContent = done;
-    say(done);
-  } catch {
-    button.textContent = TEXT.cannotCopy;
-    say(TEXT.cannotCopy);
-  }
-  setTimeout(() => { button.textContent = label; }, 1800);
-}
-
 function goTo(target, focus) {
   target.scrollIntoView({ block: 'start' });
   focus?.focus({ preventScroll: true });
@@ -915,8 +845,7 @@ function bind() {
   });
   // An embedded typeface can be ready after the first measurements.
   document.fonts.addEventListener('loadingdone', relayout);
-  const nav = $('.secnav');
-  new ResizeObserver(() => document.documentElement.style.setProperty('--nav-h', `${nav.offsetHeight}px`)).observe(nav);
+  bindCommon();
   let frame = 0;
   new ResizeObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (R) relayout(); }); }).observe(road);
 
@@ -930,10 +859,6 @@ function bind() {
     renderTable();
   });
   $('#t-kind').addEventListener('change', (e) => { T.kind = e.target.value; T.page = 0; renderTable(); });
-
-  // Pressing outside the sheet closes it, also where closedby="any" is not supported yet.
-  const dialog = $('#sheet');
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
 
   // On paper every check with findings is open, with its first URLs.
   addEventListener('beforeprint', () => {

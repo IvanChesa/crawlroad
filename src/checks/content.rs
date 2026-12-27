@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Family, Issues, Severity, Site, duplicates, rule};
+use super::addresses::{CASE, PARAMETERS, SLASH};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, duplicates, rule};
 use crate::detail::{Detail, LinkedFrom, Part, Tag, cantidad, plural};
 use crate::explanations::{Lang, content as texts};
 use crate::limits::{Limit, Unit};
@@ -24,21 +25,62 @@ pub(super) const FAMILY: Family = Family {
             "duplicate-content",
             Severity::Warning,
             &texts::DUPLICATE_CONTENT,
+            &[
+                Need::WholeSite,
+                Need::Rule(CASE),
+                Need::Rule(SLASH),
+                Need::Rule(PARAMETERS),
+                Need::Rule(SOFT_404),
+            ],
         ),
-        rule("missing-h1", Severity::Warning, &texts::MISSING_H1),
+        rule(
+            "missing-h1",
+            Severity::Warning,
+            &texts::MISSING_H1,
+            ONLY_THE_PAGE,
+        ),
         rule(
             "image-missing-alt",
             Severity::Warning,
             &texts::IMAGE_MISSING_ALT,
+            ONLY_THE_PAGE,
         ),
-        rule("multiple-h1", Severity::Notice, &texts::MULTIPLE_H1),
-        rule(SOFT_404, Severity::Warning, &texts::SOFT_404),
+        rule(
+            "multiple-h1",
+            Severity::Notice,
+            &texts::MULTIPLE_H1,
+            ONLY_THE_PAGE,
+        ),
+        rule(
+            SOFT_404,
+            Severity::Warning,
+            &texts::SOFT_404,
+            &[Need::WholeSite],
+        ),
         rule(
             NEAR_DUPLICATE,
             Severity::Warning,
             &texts::NEAR_DUPLICATE_CONTENT,
+            &[
+                Need::Limit(NEAR_DUPLICATE_PERCENT),
+                Need::Limit(WORDS_MIN),
+                Need::WholeSite,
+                Need::Rule(CASE),
+                Need::Rule(SLASH),
+                Need::Rule(PARAMETERS),
+                Need::Rule(SOFT_404),
+            ],
         ),
-        rule("thin-content", Severity::Notice, &texts::THIN_CONTENT),
+        rule(
+            "thin-content",
+            Severity::Notice,
+            &texts::THIN_CONTENT,
+            &[
+                Need::Limit(WORDS_MIN),
+                Need::WholeSite,
+                Need::Rule(SOFT_404),
+            ],
+        ),
     ],
     limits: &[NEAR_DUPLICATE_PERCENT, WORDS_MIN],
     check,

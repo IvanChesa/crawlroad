@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, Severity, Site, rule};
 use crate::detail::{Answer, Detail, LinkedFrom, Part};
 use crate::explanations::{Lang, hreflang as texts};
 use crate::model::{HreflangSource, Page};
@@ -23,31 +23,37 @@ pub(super) const FAMILY: Family = Family {
             "hreflang-invalid-code",
             Severity::Error,
             &texts::INVALID_CODE,
+            &[Need::Sitemaps],
         ),
         rule(
             "hreflang-broken-target",
             Severity::Error,
             &texts::BROKEN_TARGET,
+            &[Need::WholeSite, Need::Sitemaps],
         ),
         rule(
             "hreflang-missing-return",
             Severity::Error,
             &texts::MISSING_RETURN,
+            &[Need::WholeSite, Need::Sitemaps],
         ),
         rule(
             "hreflang-canonicalised",
             Severity::Error,
             &texts::CANONICALISED,
+            &[Need::WholeSite, Need::Sitemaps],
         ),
         rule(
             "hreflang-missing-self",
             Severity::Warning,
             &texts::MISSING_SELF,
+            &[Need::Sitemaps],
         ),
         rule(
             "hreflang-missing-x-default",
             Severity::Notice,
             &texts::MISSING_X_DEFAULT,
+            &[Need::Sitemaps],
         ),
     ],
     limits: &[],

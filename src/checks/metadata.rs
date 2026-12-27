@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Family, Issues, Severity, Site, duplicates, rule};
+use super::addresses::{CASE, PARAMETERS, SLASH};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, duplicates, rule};
 use crate::detail::{Detail, Part, Tag, cantidad};
 use crate::explanations::{Lang, metadata as texts};
 use crate::limits::{Limit, Unit};
@@ -10,49 +11,87 @@ use crate::saved::present;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
-        rule("missing-title", Severity::Error, &texts::MISSING_TITLE),
+        rule(
+            "missing-title",
+            Severity::Error,
+            &texts::MISSING_TITLE,
+            ONLY_THE_PAGE,
+        ),
         rule(
             "duplicate-title",
             Severity::Warning,
             &texts::DUPLICATE_TITLE,
+            &[
+                Need::WholeSite,
+                Need::Rule(CASE),
+                Need::Rule(SLASH),
+                Need::Rule(PARAMETERS),
+            ],
         ),
         rule(
             "duplicate-description",
             Severity::Warning,
             &texts::DUPLICATE_DESCRIPTION,
+            &[
+                Need::WholeSite,
+                Need::Rule(CASE),
+                Need::Rule(SLASH),
+                Need::Rule(PARAMETERS),
+            ],
         ),
         rule(
             "multiple-titles",
             Severity::Warning,
             &texts::MULTIPLE_TITLES,
+            ONLY_THE_PAGE,
         ),
         rule(
             "multiple-descriptions",
             Severity::Warning,
             &texts::MULTIPLE_DESCRIPTIONS,
+            ONLY_THE_PAGE,
         ),
         rule(
             "missing-description",
             Severity::Warning,
             &texts::MISSING_DESCRIPTION,
+            ONLY_THE_PAGE,
         ),
-        rule("missing-lang", Severity::Warning, &texts::MISSING_LANG),
+        rule(
+            "missing-lang",
+            Severity::Warning,
+            &texts::MISSING_LANG,
+            ONLY_THE_PAGE,
+        ),
         rule(
             "missing-viewport",
             Severity::Warning,
             &texts::MISSING_VIEWPORT,
+            ONLY_THE_PAGE,
         ),
-        rule("title-too-long", Severity::Notice, &texts::TITLE_TOO_LONG),
-        rule("title-too-short", Severity::Notice, &texts::TITLE_TOO_SHORT),
+        rule(
+            "title-too-long",
+            Severity::Notice,
+            &texts::TITLE_TOO_LONG,
+            &[Need::Limit(TITLE_MAX)],
+        ),
+        rule(
+            "title-too-short",
+            Severity::Notice,
+            &texts::TITLE_TOO_SHORT,
+            &[Need::Limit(TITLE_MIN)],
+        ),
         rule(
             "description-too-long",
             Severity::Notice,
             &texts::DESCRIPTION_TOO_LONG,
+            &[Need::Limit(DESCRIPTION_MAX)],
         ),
         rule(
             "description-too-short",
             Severity::Notice,
             &texts::DESCRIPTION_TOO_SHORT,
+            &[Need::Limit(DESCRIPTION_MIN)],
         ),
     ],
     limits: &[TITLE_MIN, TITLE_MAX, DESCRIPTION_MIN, DESCRIPTION_MAX],

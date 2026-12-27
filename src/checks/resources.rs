@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part, also, cantidad, plural};
 use crate::explanations::{Lang, resources as texts};
 use crate::headers;
@@ -20,13 +20,48 @@ use crate::urls;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
-        rule("mixed-content", Severity::Error, &texts::MIXED_CONTENT),
-        rule("broken-resource", Severity::Error, &texts::BROKEN_RESOURCE),
-        rule("heavy-image", Severity::Warning, &texts::HEAVY_IMAGE),
-        rule("no-compression", Severity::Warning, &texts::NO_COMPRESSION),
-        rule("short-cache", Severity::Notice, &texts::SHORT_CACHE),
-        rule("no-store-page", Severity::Notice, &texts::NO_STORE_PAGE),
-        rule("missing-hsts", Severity::Notice, &texts::MISSING_HSTS),
+        rule(
+            "mixed-content",
+            Severity::Error,
+            &texts::MIXED_CONTENT,
+            ONLY_THE_PAGE,
+        ),
+        rule(
+            "broken-resource",
+            Severity::Error,
+            &texts::BROKEN_RESOURCE,
+            ONLY_THE_PAGE,
+        ),
+        rule(
+            "heavy-image",
+            Severity::Warning,
+            &texts::HEAVY_IMAGE,
+            &[Need::Limit(IMAGE_KB)],
+        ),
+        rule(
+            "no-compression",
+            Severity::Warning,
+            &texts::NO_COMPRESSION,
+            &[Need::Limit(UNCOMPRESSED_KB), Need::WholeSite],
+        ),
+        rule(
+            "short-cache",
+            Severity::Notice,
+            &texts::SHORT_CACHE,
+            &[Need::Limit(CACHE_DAYS), Need::WholeSite],
+        ),
+        rule(
+            "no-store-page",
+            Severity::Notice,
+            &texts::NO_STORE_PAGE,
+            &[Need::WholeSite],
+        ),
+        rule(
+            "missing-hsts",
+            Severity::Notice,
+            &texts::MISSING_HSTS,
+            ONLY_THE_PAGE,
+        ),
     ],
     limits: &[IMAGE_KB, UNCOMPRESSED_KB, CACHE_DAYS],
     check,

@@ -80,15 +80,42 @@ pub struct Rule {
     pub code: &'static str,
     pub severity: Severity,
     pub texts: &'static Texts,
+    pub(crate) needs: &'static [Need],
 }
 
-const fn rule(code: &'static str, severity: Severity, texts: &'static Texts) -> Rule {
+const fn rule(
+    code: &'static str,
+    severity: Severity,
+    texts: &'static Texts,
+    needs: &'static [Need],
+) -> Rule {
     Rule {
         code,
         severity,
         texts,
+        needs,
     }
 }
+
+/// What a rule looks at besides the page, or the file, that it tells about.
+/// When two crawls differ in it, what the rule finds in only one of them is
+/// neither new nor solved: see [`crate::diff`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Need {
+    /// The number that it compares with.
+    Limit(Limit),
+    /// The other pages of the site: the ones that link to this one, the ones
+    /// that have the same title…
+    WholeSite,
+    /// What the sitemaps list.
+    Sitemaps,
+    /// Another rule, by its code: when that one runs, it tells some of the
+    /// problems that this one would.
+    Rule(&'static str),
+}
+
+/// For the rules that give the same result whatever the rest of the crawl is.
+const ONLY_THE_PAGE: &[Need] = &[];
 
 /// Every check Crawlroad knows, in the order they are reported: by severity
 /// and, within each one, first the rules of version 0.1 in the order they had
@@ -696,6 +723,40 @@ mod tests {
                 && let Some(max) = seen.get(format!("{what}_max").as_str())
             {
                 assert!(min <= max, "{name}");
+            }
+        }
+    }
+
+    /// What two crawls are compared on. A limit that no rule says it needs would
+    /// change what is found without anybody noticing.
+    #[test]
+    fn rules_say_what_they_need() {
+        for family in FAMILIES {
+            for limit in family.limits {
+                let used = |rule: &&Rule| rule.needs.contains(&Need::Limit(*limit));
+                let used = family.rules.iter().filter(used).count();
+                assert!(used > 0, "no rule says that it needs {}", limit.name);
+            }
+        }
+        for Rule {
+            code, texts, needs, ..
+        } in RULES.iter()
+        {
+            for need in *needs {
+                match need {
+                    Need::Limit(limit) => assert!(limits().any(|l| l == limit), "{code}"),
+                    Need::Rule(other) => assert!(rule_for(other).is_some(), "{code}: {other}"),
+                    Need::WholeSite | Need::Sitemaps => {}
+                }
+            }
+            // Its texts say the numbers that it compares with.
+            for limit in limits() {
+                let mark = format!("{{{}}}", limit.name);
+                let said = [texts.en.title, texts.en.meaning];
+                if said.iter().any(|text| text.contains(&mark)) {
+                    let needed = needs.contains(&Need::Limit(*limit));
+                    assert!(needed, "{code} says {mark} and does not say it needs it");
+                }
             }
         }
     }

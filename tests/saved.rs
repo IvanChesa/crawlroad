@@ -165,7 +165,7 @@ async fn files_of(
         page.response_ms = None;
     }
     let dir = folder(dir);
-    write_files(&dir, &crawl, &analyze(&crawl), Lang::En).unwrap();
+    write_files(&dir, &crawl, &analyze(&crawl), None, Lang::En).unwrap();
     files(&dir)
 }
 
@@ -232,7 +232,7 @@ async fn run(site: &Site) -> (CrawlResult, Vec<Issue>) {
 async fn a_crawl_is_read_as_it_was() {
     let (crawl, issues) = run(&planted_site().await).await;
     let dir = folder("read");
-    write_files(&dir, &crawl, &issues, Lang::Es).unwrap();
+    write_files(&dir, &crawl, &issues, None, Lang::Es).unwrap();
     let read = saved::read(&dir).unwrap();
     assert_eq!(*read.issues, issues);
     let pages = crawl.pages.iter().zip(&read.crawl.pages);
@@ -333,11 +333,11 @@ async fn the_values_of_the_headers_are_not_saved() {
 async fn a_file_that_cannot_be_written_does_not_take_the_others() {
     let (crawl, issues) = run(&planted_site().await).await;
     let dir = folder("whole-or-not");
-    write_files(&dir, &crawl, &issues, Lang::En).unwrap();
+    write_files(&dir, &crawl, &issues, None, Lang::En).unwrap();
     let before = files(&dir);
     // Something is where the last file is prepared.
     fs::create_dir(dir.join("crawl.json.part")).unwrap();
-    let error = write_files(&dir, &crawl, &[], Lang::Es).unwrap_err();
+    let error = write_files(&dir, &crawl, &[], None, Lang::Es).unwrap_err();
     assert!(format!("{error:#}").contains("crawl.json"), "{error:#}");
     fs::remove_dir(dir.join("crawl.json.part")).unwrap();
     assert_eq!(files(&dir), before);

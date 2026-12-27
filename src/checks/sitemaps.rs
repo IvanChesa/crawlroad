@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part, joined};
 use crate::explanations::{Lang, sitemaps as texts};
 
@@ -12,10 +12,26 @@ pub(super) const FAMILY: Family = Family {
             "noindex-in-sitemap",
             Severity::Error,
             &texts::NOINDEX_IN_SITEMAP,
+            &[Need::Sitemaps],
         ),
-        rule("sitemap-non-200", Severity::Error, &texts::SITEMAP_NON_200),
-        rule("not-in-sitemap", Severity::Notice, &texts::NOT_IN_SITEMAP),
-        rule("no-sitemap", Severity::Notice, &texts::NO_SITEMAP),
+        rule(
+            "sitemap-non-200",
+            Severity::Error,
+            &texts::SITEMAP_NON_200,
+            &[Need::Sitemaps],
+        ),
+        rule(
+            "not-in-sitemap",
+            Severity::Notice,
+            &texts::NOT_IN_SITEMAP,
+            &[Need::Sitemaps],
+        ),
+        rule(
+            "no-sitemap",
+            Severity::Notice,
+            &texts::NO_SITEMAP,
+            ONLY_THE_PAGE,
+        ),
     ],
     limits: &[],
     check,

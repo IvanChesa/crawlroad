@@ -20,6 +20,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::error::Category;
+use url::Url;
 
 use crate::checks::redirects::{Finding, loop_of};
 use crate::checks::{Issue, RULES, limits, rules_of_0_1, work_done};
@@ -186,6 +187,7 @@ fn parse(text: &[u8]) -> Result<Saved<'static>> {
     if let Some(twice) = urls.find(|url| !seen.insert(*url)) {
         bail!("it is damaged: {twice} is there twice");
     }
+    check_names(&saved)?;
     if saved.format == 0 {
         saved.rules = RulesUsed::of_version_0_1(&saved.crawl);
         for issue in saved.issues.to_mut() {
@@ -198,6 +200,29 @@ fn parse(text: &[u8]) -> Result<Saved<'static>> {
         bail!("it is damaged: it does not say which rules were used");
     }
     Ok(saved)
+}
+
+/// Refuse what this program never writes where a file has names. They are shown
+/// on screen and in the reports, and a file can come from anyone.
+fn check_names(saved: &Saved) -> Result<()> {
+    let is_name = |name: &str, dash: u8| {
+        let fits = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == dash;
+        !name.is_empty() && name.bytes().all(fits)
+    };
+    let rules = &saved.rules;
+    let used = rules.run.keys().chain(&rules.not_run);
+    let mut codes = used.chain(saved.issues.iter().map(|issue| &issue.code));
+    if let Some(code) = codes.find(|code| !is_name(code, b'-')) {
+        bail!("it is damaged: {code:?} is not the code of a rule");
+    }
+    if let Some(name) = rules.limits.keys().find(|name| !is_name(name, b'_')) {
+        bail!("it is damaged: {name:?} is not the name of a limit");
+    }
+    let seed = &saved.crawl.seed;
+    if !Url::parse(seed).is_ok_and(|url| url.has_host()) {
+        bail!("it is damaged: {seed:?}, where it started, is not a URL");
+    }
+    Ok(())
 }
 
 /// Why `text` cannot be read, in words that say what to do about it.
@@ -354,6 +379,41 @@ mod tests {
                 let _ = parse(&text);
             }
         }
+    }
+
+    /// Names that end in a page or on a screen.
+    #[test]
+    fn a_name_that_is_not_one_is_refused() {
+        const BAD: &str = "x\"><h1 id=INJECTED>hacked</h1><img src=x onerror=alert(1)>";
+        for bad in [
+            BAD,
+            "",
+            "Broken-page",
+            "broken page",
+            "\u{1b}[31m",
+            "página",
+        ] {
+            let is_not = |what: &str| format!("it is damaged: {bad:?} is not the {what}");
+            for change in [
+                |json: &mut Value, bad: &str| json["rules"]["run"][bad] = json!(1),
+                |json: &mut Value, bad: &str| json["rules"]["not_run"] = json!([bad]),
+                |json: &mut Value, bad: &str| json["issues"][0]["code"] = json!(bad),
+            ] {
+                let problem = refused(&changed(|json| change(json, bad)));
+                assert_eq!(problem, is_not("code of a rule"));
+            }
+            let limit = changed(|json| json["rules"]["limits"][bad] = json!(1));
+            assert_eq!(refused(&limit), is_not("name of a limit"));
+            let seed = changed(|json| json["crawl"]["seed"] = json!(bad));
+            assert!(refused(&seed).contains("is not a URL"));
+        }
+        // The ones of a later version are fine.
+        let later = changed(|json| {
+            json["rules"]["run"]["wcag-2-contrast"] = json!(1);
+            json["rules"]["limits"]["contrast_2"] = json!(1);
+            json["issues"][0]["code"] = json!("wcag-2-contrast");
+        });
+        assert!(parse(&later).is_ok());
     }
 
     #[test]

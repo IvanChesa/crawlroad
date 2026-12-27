@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<!--
+  Written by {{brand}}: {{repository}}
+
+  One file, no external resources: it opens offline, and the policy below
+  keeps the browser from loading anything or running any other script.
+-->
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{{nonce}}'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
+<title>{{brand}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<style>
+{{fonts}}</style>
+<style>
+{{css}}</style>
+<style>
+{{own_css}}</style>
+</head>
+<body>
+<noscript><p class="noscript">{{noscript}}</p></noscript>
+<a class="skip" href="#main" data-t="skip"></a>
+
+<header class="mast">
+  <div class="wrap">
+    <p class="mast-run"><span data-t="brand"></span><span id="m-dates"></span></p>
+    <div class="mast-main">
+      <div>
+        <h1><span class="vh" data-t="titlePrefix"></span><span id="m-host"></span></h1>
+        <p class="verdict" id="m-verdict"></p>
+        <p class="lede" id="m-lede"></p>
+      </div>
+      <table class="score" id="m-score"></table>
+    </div>
+    <div class="mast-next">
+      <div class="partial" id="m-far" hidden></div>
+      <div class="first" id="m-first" hidden></div>
+    </div>
+  </div>
+</header>
+
+<nav class="secnav" data-t-label="sections">
+  <div class="wrap">
+    <p class="secnav-host" id="n-host" aria-hidden="true"></p>
+    <ul>
+      <li><a href="#pages" data-t="navPages"></a></li>
+      <li><a href="#problems" data-t="navProblems"></a></li>
+      <li><a href="#changes" data-t="navChanges"></a></li>
+      <li><a href="#about" data-t="navAbout"></a></li>
+    </ul>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+  <section class="sec" id="pages" aria-labelledby="pages-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="pages-h" data-t="pagesTitle"></h2>
+        <p class="sec-lede" id="pages-lede"></p>
+      </div>
+      <ol class="road" id="road"></ol>
+      <div class="beside" id="beside"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="problems" aria-labelledby="problems-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="problems-h" data-t="problemsTitle"></h2>
+        <p class="sec-lede" id="problems-lede"></p>
+      </div>
+      <div id="problems-body"></div>
+    </div>
+  </section>
+
+  <section class="sec" id="changes" aria-labelledby="changes-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="changes-h" data-t="changesTitle"></h2>
+        <p class="sec-lede" id="changes-lede"></p>
+      </div>
+      <p class="print-only" data-t="onPaper"></p>
+      <div id="changes-body">
+        <div class="table-tools">
+          <label class="field grow"><span data-t="search"></span><input type="search" id="t-q" data-t-hint="searchHint" autocomplete="off" spellcheck="false"></label>
+          <label class="field"><span data-t="fieldFilter"></span><select id="t-field"></select></label>
+          <div class="field"><span id="t-kind-l" data-t="show"></span><div class="chips" id="t-kind" role="group" aria-labelledby="t-kind-l"></div></div>
+        </div>
+        <p class="t-status" id="t-status" role="status"></p>
+        <div class="urls-box">
+          <table class="urls t-moves" id="t-table" aria-labelledby="changes-h">
+            <colgroup><col class="c-url"><col class="c-what"><col><col class="c-found"></colgroup>
+            <thead><tr id="t-head"></tr></thead>
+            <tbody id="t-body"></tbody>
+          </table>
+        </div>
+        <p class="t-empty" id="t-empty" hidden><span data-t="empty"></span> <button type="button" class="btn" id="t-clear" data-t="clear"></button></p>
+        <nav class="pager" data-t-label="tablePages">
+          <button type="button" class="btn" id="t-prev" data-t="previous"></button>
+          <span id="t-page"></span>
+          <button type="button" class="btn" id="t-next" data-t="next"></button>
+        </nav>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="about" aria-labelledby="about-h">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2 id="about-h" data-t="aboutTitle"></h2>
+        <p class="sec-lede" data-t="aboutLede"></p>
+      </div>
+      <div class="two" id="two"></div>
+      <div class="about" id="about-body"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p><b>{{brand}}</b> <span id="f-version"></span> <span data-t="footTool"></span> <a href="{{repository}}">{{repository_short}}</a></p>
+    <p data-t="footOffline"></p>
+  </div>
+</footer>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheet-h" closedby="any">
+  <div class="sheet-in">
+    <header class="sheet-head">
+      <p class="sheet-status" id="sheet-status"></p>
+      <button type="button" class="btn" id="sheet-close" data-t="close"></button>
+      <h1 id="sheet-h" tabindex="-1"></h1>
+      <p class="sheet-links"><a id="sheet-open" target="_blank" rel="noopener noreferrer" data-t="openUrl"></a><button type="button" class="linkbtn" id="sheet-copy" data-t="copyUrl"></button></p>
+    </header>
+    <div class="sheet-body" id="sheet-body"></div>
+    <footer class="sheet-foot">
+      <button type="button" class="btn" id="sheet-prev" data-t="previous"></button>
+      <div class="sheet-mid"><p id="sheet-pos" role="status"></p></div>
+      <button type="button" class="btn" id="sheet-next" data-t="next"></button>
+    </footer>
+    <p class="vh" id="sheet-live" role="status"></p>
+  </div>
+</dialog>
+
+<p class="vh" id="live" role="status"></p>
+
+<script type="application/json" id="report-data">{{data}}</script>
+<script nonce="{{nonce}}">
+{{text}}</script>
+<script nonce="{{nonce}}">
+{{shared}}</script>
+<script nonce="{{nonce}}">
+{{script}}</script>
+</body>
+</html>

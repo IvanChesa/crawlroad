@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, ONLY_THE_PAGE, Severity, Site, rule};
 use crate::detail::{Detail, Part, plural};
 use crate::explanations::{Lang, structured_data as texts};
 use crate::json_ld::{InvalidBlock, ItemRef, JsonProblem};
@@ -27,11 +27,13 @@ pub(super) const FAMILY: Family = Family {
             "structured-data-unreadable",
             Severity::Error,
             &texts::UNREADABLE,
+            ONLY_THE_PAGE,
         ),
         rule(
             "structured-data-missing-property",
             Severity::Warning,
             &texts::MISSING_PROPERTY,
+            ONLY_THE_PAGE,
         ),
     ],
     limits: &[],

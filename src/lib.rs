@@ -8,7 +8,8 @@
 //! 3. [`report`] prints the summary and writes the HTML, CSV and JSON files.
 //!
 //! [`saved`] is `crawl.json`: what is in it, its format and how to read it
-//! again. [`whole_file`] writes files that are whole or are not there.
+//! again. [`diff`] compares two of them. [`whole_file`] writes files that are
+//! whole or are not there.
 //!
 //! [`link_graph`] joins the pages by their links, and has the link score.
 //! [`json_ld`] reads the structured data of a page. [`main_text`] is its text
@@ -27,6 +28,7 @@ pub mod config_file;
 pub mod crawler;
 pub mod css;
 pub mod detail;
+pub mod diff;
 pub mod explanations;
 pub mod extract;
 pub mod headers;

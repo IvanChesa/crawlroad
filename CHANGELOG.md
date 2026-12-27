@@ -154,6 +154,20 @@ a public interface: any change to them is listed here.
     the others.
 - In the library, `saved::read` reads a `crawl.json`, those of 0.1.0 included. It refuses,
   saying why, what is not a crawl, is cut or damaged, or has a later format.
+- `crawlroad diff PREVIOUS CURRENT` compares two crawls of a site: the pages that can no
+  longer be indexed and the ones that can now, the problems that are new, solved or gone
+  with their page, and what changed on each URL. Something is new, solved or gone only if
+  both crawls could have seen it. Otherwise it is told apart, with the reason. The files of
+  0.1.0 can be compared. If the first crawl is the later one, it says so. It has
+  `--output`, `--lang` and `--fail-on`.
+- `--baseline FILE_OR_DIR`, in a crawl, compares it with an earlier one when it ends. It can
+  be the one in the folder of `--output`. With it, `--fail-on` only looks at new problems.
+- Two new files in the folder of `--output`, written by `crawlroad diff` and with
+  `--baseline`: `changes.html`, a report of what has changed, and `changes.csv`, with the
+  columns `change`, `url`, `field`, `previous`, `current`, `severity`, `code`, `detail` and
+  `not_compared_because`.
+- In the library, `diff::compare` compares two crawls that have been read with
+  `saved::read`, or a crawl that has just been made.
 
 ### Changed
 

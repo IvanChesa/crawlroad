@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, Severity, Site, rule};
 use crate::detail::{Detail, LinkedFrom, Part, cantidad, plural};
 use crate::explanations::{Lang, links as texts};
 use crate::limits::{Limit, Unit};
@@ -21,28 +21,51 @@ use crate::urls::split_page_number;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
-        rule("orphan-page", Severity::Warning, &texts::ORPHAN_PAGE),
-        rule("deep-page", Severity::Notice, &texts::DEEP_PAGE),
+        rule(
+            "orphan-page",
+            Severity::Warning,
+            &texts::ORPHAN_PAGE,
+            &[Need::WholeSite, Need::Sitemaps],
+        ),
+        rule(
+            "deep-page",
+            Severity::Notice,
+            &texts::DEEP_PAGE,
+            &[Need::Limit(DEEP_CLICKS), Need::WholeSite],
+        ),
         rule(
             "link-without-text",
             Severity::Warning,
             &texts::LINK_WITHOUT_TEXT,
+            &[Need::WholeSite],
         ),
         rule(
             PAGINATED_CANONICAL,
             Severity::Warning,
             &texts::PAGINATED_CANONICAL,
+            &[Need::WholeSite],
         ),
         rule(
             "generic-link-text",
             Severity::Notice,
             &texts::GENERIC_LINK_TEXT,
+            &[Need::WholeSite],
         ),
-        rule("few-inlinks", Severity::Notice, &texts::FEW_INLINKS),
+        rule(
+            "few-inlinks",
+            Severity::Notice,
+            &texts::FEW_INLINKS,
+            &[
+                Need::Limit(INLINKS_MIN),
+                Need::Limit(INLINKS_SITE_MIN),
+                Need::WholeSite,
+            ],
+        ),
         rule(
             "only-nofollow-links",
             Severity::Notice,
             &texts::ONLY_NOFOLLOW_LINKS,
+            &[Need::WholeSite],
         ),
     ],
     limits: &[DEEP_CLICKS, INLINKS_MIN, INLINKS_SITE_MIN],
