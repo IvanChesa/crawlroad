@@ -463,18 +463,6 @@ impl Kept {
         }
         fs::create_dir_all(&self.root)
             .with_context(|| format!("could not create {}", self.root.display()))?;
-        match fs::create_dir(&dir) {
-            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
-                let what = format!("could not create {}", dir.display());
-                return Err(Problem::Failed(anyhow!(error).context(what)));
-            }
-            _ => {}
-        }
-        // A link would take the crawl out of here.
-        if !dir.symlink_metadata().is_ok_and(|found| found.is_dir()) {
-            return Err(anyhow!("{} is not a folder", dir.display()).into());
-        }
-
         let unfinished = Unfinished::new(&dir, &names::crawl_folder(&saved.crawl.started))?;
         let part = &unfinished.part;
         let write = || -> anyhow::Result<()> {
@@ -682,29 +670,16 @@ struct Unfinished {
 }
 
 impl Unfinished {
-    /// Take the first name that is free. Making the folder is what takes it:
-    /// two programs cannot get the same one.
+    /// Take the first name that is free.
     fn new(dir: &Path, name: &str) -> anyhow::Result<Self> {
         for n in 1..1000 {
             let name = names::numbered(name, n);
+            // Only to save work: it says nothing of what comes next.
             if dir.join(&name).symlink_metadata().is_ok() {
                 continue;
             }
-            let part = dir.join(format!("{name}{}", names::PART));
-            match fs::create_dir(&part) {
-                Ok(()) => {
-                    return Ok(Self {
-                        dir: dir.to_path_buf(),
-                        name,
-                        part,
-                        is_done: false,
-                    });
-                }
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => {
-                    return Err(error)
-                        .with_context(|| format!("could not create {}", part.display()));
-                }
+            if let Some(held) = Self::hold(dir, name)? {
+                return Ok(held);
             }
         }
         bail!(
@@ -713,9 +688,40 @@ impl Unfinished {
         )
     }
 
+    /// Take this name, if it is free. Making the folder is what takes it: two
+    /// programs cannot get the same one.
+    fn hold(dir: &Path, name: String) -> anyhow::Result<Option<Self>> {
+        let part = dir.join(format!("{name}{}", names::PART));
+        let mut tries = 100;
+        loop {
+            make_site(dir)?;
+            match patiently(|| fs::create_dir(&part)) {
+                Ok(()) => break,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(None),
+                // Somebody has deleted the last crawl of the site, and its
+                // folder with it, since it was made.
+                Err(error) if error.kind() == io::ErrorKind::NotFound && tries > 0 => tries -= 1,
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("could not create {}", part.display()));
+                }
+            }
+        }
+        let held = Self {
+            dir: dir.to_path_buf(),
+            name,
+            part,
+            is_done: false,
+        };
+        // Only now, and not before: whoever had the part until a moment ago has
+        // given its name to a crawl, and from here on nobody else can.
+        let is_taken = dir.join(&held.name).symlink_metadata().is_ok();
+        Ok((!is_taken).then_some(held))
+    }
+
     fn finish(mut self) -> anyhow::Result<String> {
         let place = self.dir.join(&self.name);
-        rename_patiently(&self.part, &place)
+        patiently(|| fs::rename(&self.part, &place))
             .with_context(|| format!("could not create {}", place.display()))?;
         self.is_done = true;
         Ok(std::mem::take(&mut self.name))
@@ -732,12 +738,31 @@ impl Drop for Unfinished {
     }
 }
 
+/// Make the folder of a site, if it is not there.
+fn make_site(dir: &Path) -> anyhow::Result<()> {
+    match patiently(|| fs::create_dir(dir)) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
+            return Err(error).with_context(|| format!("could not create {}", dir.display()));
+        }
+        _ => {}
+    }
+    // A link would take the crawl out of here.
+    match patiently(|| dir.symlink_metadata()) {
+        Ok(found) if !found.is_dir() => bail!("{} is not a folder", dir.display()),
+        // It was deleted in between: whoever wants to write in it will see.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("could not read {}", dir.display())),
+        Ok(_) => Ok(()),
+    }
+}
+
 /// On Windows a folder cannot change its name while an antivirus or an indexer
-/// reads what has just been written in it, which is a moment.
-fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
+/// reads what has just been written in it, and one that is being deleted can
+/// neither be made nor looked at. Both are a moment.
+fn patiently<T>(act: impl Fn() -> io::Result<T>) -> io::Result<T> {
     let mut wait = std::time::Duration::from_millis(20);
     loop {
-        match fs::rename(from, to) {
+        match act() {
             Err(error)
                 if cfg!(windows)
                     && error.kind() == io::ErrorKind::PermissionDenied
@@ -748,5 +773,32 @@ fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
             }
             done => return done,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The other one gives the name to its crawl after this one has seen that
+    /// it was free, and before it takes it.
+    #[test]
+    fn a_name_that_was_taken_a_moment_ago_is_not_free() {
+        let root = std::env::temp_dir().join(format!("crawlroad-hold-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let dir = root.join("example.com");
+
+        let other = Unfinished::hold(&dir, "one".into()).unwrap().unwrap();
+        assert!(Unfinished::hold(&dir, "one".into()).unwrap().is_none());
+        fs::write(other.part.join(saved::PACKED_FILE), "a crawl").unwrap();
+        other.finish().unwrap();
+
+        assert!(Unfinished::hold(&dir, "one".into()).unwrap().is_none());
+        let left: Vec<_> = fs::read_dir(&dir).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "nothing of the one that came late");
+        let next = Unfinished::new(&dir, "one").unwrap();
+        assert_eq!(next.finish().unwrap(), "one (2)");
+        fs::remove_dir_all(&root).unwrap();
     }
 }
