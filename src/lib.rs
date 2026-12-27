@@ -8,7 +8,9 @@
 //! 3. [`report`] prints the summary and writes the HTML, CSV and JSON files.
 //!
 //! [`link_graph`] joins the pages by their links, and has the link score.
-//! [`json_ld`] reads the structured data of a page.
+//! [`json_ld`] reads the structured data of a page. [`main_text`] is its text
+//! without menus nor footer, [`similar`] compares those texts, and
+//! [`not_found`] knows how a page says that it is not there.
 //!
 //! [`config`] has the settings of a crawl, which can come from a file
 //! ([`config_file`]). [`explanations`] says what each rule means and how to fix
@@ -26,10 +28,13 @@ pub mod json_ld;
 pub mod limits;
 pub mod link_graph;
 pub mod loads;
+pub mod main_text;
 pub mod model;
+pub mod not_found;
 pub mod parse;
 pub mod report;
 pub mod robots;
+pub mod similar;
 pub mod sitemap;
 pub mod suggest;
 pub mod urls;

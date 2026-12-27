@@ -385,7 +385,8 @@ fn check(site: &Site, issues: &mut Issues) {
                     issues.add("hreflang-canonicalised", url, Detail::Hreflang(finding));
                 }
             }
-            ("canonicalised", _) => {}
+            // What it says is not known, and it has its own rule.
+            ("canonicalised" | "unreadable answer", _) => {}
             ("", _) => {
                 let missing = missing_return(site, page, named_here);
                 if let Some(missing_return_to) = pages(&missing) {

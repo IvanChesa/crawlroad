@@ -176,6 +176,8 @@ it is, without doubling its backslashes.
 | `title_min`, `title_max` | 20, 60 | `title-too-short`, `title-too-long` (characters) |
 | `description_min`, `description_max` | 70, 160 | `description-too-short`, `description-too-long` (characters) |
 | `slow_ms` | 2000 | `slow-response` (milliseconds) |
+| `near_duplicate_percent` | 90 | `near-duplicate-content` (from 50 to 100) |
+| `words_min` | 50 | `thin-content` (words of its own; with fewer than these, a page is not compared for `near-duplicate-content` either) |
 | `deep_clicks` | 4 | `deep-page` (clicks from the start page) |
 | `inlinks_min` | 2 | `few-inlinks` (pages that link to one) |
 | `inlinks_site_min` | 20 | `few-inlinks` (with fewer indexable pages than this, the site is not checked) |
@@ -305,6 +307,7 @@ not exist it suggests the closest ones and exits with status 2.
 | `broken-page` | Internal URL answers with a 4xx or 5xx error |
 | `fetch-error` | Internal URL could not be fetched (timeout, DNS, TLS…) |
 | `redirect-loop` | Redirect that never ends |
+| `unreadable-answer` | Page that answers 200 and cannot be read: bad or unknown compression, or a connection that breaks half-way |
 | `missing-title` | Page without a `<title>` |
 | `canonical-broken` | Canonical points to a URL that is not a 200 page |
 | `noindex-in-sitemap` | Sitemap lists a noindex page |
@@ -324,9 +327,12 @@ not exist it suggests the closest ones and exits with status 2.
 | `redirect-chain` | Redirect chain of two or more hops |
 | `internal-redirect-link` | Internal links point to a URL that redirects |
 | `broken-external-link` | External link target answers with an error (needs `--check-external`) |
-| `duplicate-title`, `duplicate-description`, `duplicate-content` | Shared by several indexable pages |
+| `duplicate-title`, `duplicate-description`, `duplicate-content` | Shared by several indexable pages. The pages of one list can share the first two |
+| `near-duplicate-content` | At least 90% of the text is the same as on another indexable page |
+| `soft-404` | Page that says "not found", but answers 200 |
+| `no-404-status` | An address that does not exist gets a page, or a redirect to one, and not a 404 |
 | `multiple-titles`, `multiple-descriptions`, `multiple-canonicals` | The tag appears more than once, or the canonical of the HTML and that of the `Link` header are different |
-| `missing-description`, `missing-h1` | The page has none |
+| `missing-description`, `missing-h1` | The page has none. In an `<h1>` with only an image, its `alt` counts |
 | `orphan-page` | In the sitemap, but no page links to it |
 | `link-without-text` | Internal links with no text, `alt`, `aria-label` or `title` |
 | `paginated-canonical` | Second page of a list, or a later one, whose canonical is the first |
@@ -349,13 +355,33 @@ not exist it suggests the closest ones and exits with status 2.
 `few-inlinks` (only one page links to it), `only-nofollow-links`,
 `hreflang-missing-x-default`, `short-cache` (CSS or scripts kept for less than 7
 days), `no-store-page` (pages for search results sent with `no-store`),
-`missing-hsts`.
+`missing-hsts`, `thin-content` (fewer than 50 words of its own).
 
 **What pages load** is told once for each file, with how many pages use it, and
 not once for each page. What depends on the server is told once for each server:
 `no-compression` and `short-cache` for each kind of file, `no-store-page` and
 `missing-hsts` for all its pages. None of those four looks at sites on your own
 computer.
+
+**The text of its own** of a page is what is left without menus, footer, sidebars
+and forms (`<nav>`, `<footer>`, `<aside>`, `<dialog>`, `<select>` and their ARIA
+roles) and without the blocks that the start page and at least half of the pages
+repeat, whatever their tag. Each language has its own. `thin-content` and
+`near-duplicate-content` look at that text, so the menus do not make short pages
+alike. In languages that do not put spaces between words, such as Chinese, each
+character counts as one.
+
+**Near duplicates.** Two pages are compared by their runs of three words: 95% means
+that 95 of every 100 words of each page are in a run that the other has too. Not
+reported: pages with exactly the same text (`duplicate-content` has them), with a
+canonical to another URL or `noindex`, the pages of one list and the ones that
+hreflang joins, such as the same page for two countries.
+
+**Pages that say "not found"** are known by a whole sentence in their title, their
+`<h1>` or their text ("Page not found", "La página que buscas no existe"), and only
+if they say little else: an article about 404 errors is not one. That works in
+English and Spanish. In any other language, by comparing them with what the site
+answers to [an address that does not exist](#how-it-behaves).
 
 **Canonicals** are read from the HTML and from the `Link` header, which is the
 only place for that of a PDF. If both have one, that of the HTML counts.
@@ -432,6 +458,12 @@ said on 2026-12-27, for these types and no others:
   last, they never take the place of a page. The ones on other sites are only
   requested with `--check-external`. A site usually has a few dozen; to save those
   requests, `--no-resources`.
+- **One address that does not exist** is requested at the end, to see whether the
+  site answers 404: `crawlroad-asks-for-a-page-that-does-not-exist`, next to the
+  start page. It is one request per crawl, always the same, and it obeys
+  robots.txt, `--include` and `--exclude`. It is not one of the URLs of the crawl:
+  what it got is in `crawl.missing_page` of `crawl.json`. To do without it, turn
+  off `soft-404` and `no-404-status` in `crawlroad.toml`.
 - **Only what is read is downloaded.** That is the HTML and the CSS. For images,
   scripts and fonts the headers are enough, unless they do not say the size.
 - **Click depth** is the shortest path from the start URL; following a
@@ -448,6 +480,7 @@ said on 2026-12-27, for these types and no others:
 - Files that scripts load by themselves, and the fonts named in the CSS of other
   sites
 - Structured data in microdata and RDFa
+- `soft-404` by its words in languages other than English and Spanish
 - Comparing two crawls
 
 ## Development

@@ -13,6 +13,7 @@ use crate::detail::{Detail, LinkedFrom};
 use crate::explanations::Texts;
 use crate::limits::{Limit, Limits};
 use crate::model::{CrawlResult, Edge, HtmlData, Page};
+use crate::urls::split_page_number;
 
 pub(crate) mod content;
 pub(crate) mod hreflang;
@@ -213,12 +214,12 @@ impl<'a> Site<'a> {
         }
     }
 
-    /// The pages of this site that answered 200 and were read.
+    /// The pages of this site that answered 200 and were read to the end.
     fn html_pages(&self) -> impl Iterator<Item = (&'a Page, &'a HtmlData)> {
         self.crawl
             .pages
             .iter()
-            .filter(|page| page.internal && page.status == Some(200))
+            .filter(|page| page.internal && page.status == Some(200) && page.error.is_none())
             .filter_map(|page| Some((page, page.html.as_ref()?)))
     }
 
@@ -247,32 +248,61 @@ fn linked_from(sources: &[&Edge]) -> Option<LinkedFrom> {
     })
 }
 
-/// Flag every group of two or more indexable pages sharing `key`.
+/// Flag every group of two or more indexable pages sharing `key`. With
+/// `lists_share`, the pages of one list can share it: `/blog`, `/blog?page=2`…
 fn duplicates(
     site: &Site,
     issues: &mut Issues,
     code: &'static str,
-    key: impl Fn(&HtmlData) -> Option<String>,
+    lists_share: bool,
+    key: impl Fn(&Page, &HtmlData) -> Option<String>,
 ) {
     let mut groups: HashMap<String, Vec<&Page>> = HashMap::new();
     for (page, html) in site.indexable_pages() {
-        if let Some(key) = key(html) {
+        if let Some(key) = key(page, html) {
             groups.entry(key).or_default().push(page);
         }
     }
     for group in groups.values().filter(|g| g.len() > 1) {
-        for page in group {
+        let lists: Vec<(String, bool)> = group
+            .iter()
+            .map(|page| {
+                let (list, number) = split_page_number(&page.url);
+                (list, number.is_some())
+            })
+            .collect();
+        // How many pages there are of each list, and how many with a number.
+        let mut sizes: HashMap<&str, (usize, usize)> = HashMap::new();
+        for (list, numbered) in &lists {
+            let (all, with_number) = sizes.entry(list).or_default();
+            *all += 1;
+            *with_number += usize::from(*numbered);
+        }
+        for (page, (list, numbered)) in group.iter().zip(&lists) {
+            // Two addresses without a number are not two pages of a list.
+            let allowed =
+                |other: &(String, bool)| lists_share && (*numbered || other.1) && other.0 == *list;
+            let (all, with_number) = sizes[list.as_str()];
+            let other_pages = group.len()
+                - match (lists_share, numbered) {
+                    (false, _) => 1,
+                    (true, true) => all,
+                    (true, false) => with_number + 1,
+                };
+            if other_pages == 0 {
+                continue;
+            }
             let other = group
                 .iter()
-                .find(|other| other.url != page.url)
-                .map(|other| other.url.clone())
-                .unwrap_or_default();
+                .zip(&lists)
+                .find(|(other, list)| other.url != page.url && !allowed(list));
+            let example = other.map(|(other, _)| other.url.clone());
             issues.add(
                 code,
                 &page.url,
                 Detail::Shared {
-                    other_pages: group.len() - 1,
-                    example: other,
+                    other_pages,
+                    example: example.unwrap_or_default(),
                 },
             );
         }
@@ -308,6 +338,7 @@ pub(crate) mod testing {
     use super::*;
     use crate::config::{Config, Settings};
     use crate::explanations::Lang;
+    use crate::main_text::{MainText, mix};
     use crate::model::{LinkKind, SitemapFile};
 
     /// Check how findings are said: in English and in JSON, which are both a
@@ -348,10 +379,18 @@ pub(crate) mod testing {
                 has_viewport: true,
                 word_count: 300,
                 content_hash: url.into(),
+                main_text: MainText::of(&[&words(url, 300)]),
                 ..HtmlData::default()
             }),
             ..Page::default()
         }
+    }
+
+    /// A text of `n` words that is different for each `about`.
+    pub fn words(about: &str, n: usize) -> String {
+        let seed = about.bytes().fold(7, |seed, b| mix(seed ^ u64::from(b)));
+        let words = (0..n as u64).map(|i| format!("w{:x}", mix(seed ^ (i << 32))));
+        words.collect::<Vec<_>>().join(" ")
     }
 
     pub fn status(url: &str, status: u16) -> Page {
@@ -405,6 +444,7 @@ pub(crate) mod testing {
                 error: None,
             }],
             sitemap_urls: 1,
+            missing_page: None,
             hsts: [("a.com".into(), "max-age=31536000".into())].into(),
             duration: Duration::ZERO,
             truncated: false,

@@ -16,7 +16,7 @@ use toml::Value;
 
 use crate::checks::{self, RULES};
 use crate::config::Config;
-use crate::limits::Limits;
+use crate::limits::{Limits, Unit};
 use crate::suggest::did_you_mean;
 
 /// Its name. It is looked for in the current folder, and nowhere else.
@@ -76,6 +76,9 @@ impl ConfigFile {
                 );
             };
             match value.as_integer().map(u64::try_from) {
+                Some(Ok(value)) if limit.unit == Unit::Percent && !(50..=100).contains(&value) => {
+                    bail!("the limit '{name}' has to be from 50 to 100, not {value}")
+                }
                 Some(Ok(value)) => file.limits.set(limit, value),
                 _ => bail!("the limit '{name}' has to be a whole number, 0 or more, not {value}"),
             }
@@ -208,6 +211,10 @@ mod tests {
             ),
             ("[limits]\ntitle_max = -1", &["whole number", "-1"]),
             ("[limits]\ntitle_max = 6.5", &["whole number", "6.5"]),
+            (
+                "[limits]\nnear_duplicate_percent = 110",
+                &["'near_duplicate_percent'", "from 50 to 100, not 110"],
+            ),
             (
                 "[limits]\ntitle_min = 61",
                 &["'title_min' (61) is above 'title_max' (60)"],

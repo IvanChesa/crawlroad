@@ -130,3 +130,69 @@ pub(crate) const SLOW_RESPONSE: Texts = Texts {
             carga.",
     },
 };
+
+pub(crate) const UNREADABLE_ANSWER: Texts = Texts {
+    en: Text {
+        title: "Page whose answer cannot be read",
+        meaning: "The server says that all is well (200), but the page does not get there \
+            whole: it is compressed in a way that cannot be undone, or the connection breaks \
+            half-way. The detail of each URL says which. Nothing else is said of the page: \
+            what seems to be missing may be in the part that was lost.",
+        why: "Visitors may see an error, a blank page or half of one, and search engines cannot \
+            index what they cannot read.",
+        fix: "Open the page in a browser. If it looks fine there, the server may be compressing \
+            it in a way that the crawler did not ask for: it accepts gzip, Brotli and deflate, \
+            and the server has to choose from what each visitor accepts. If not, check that \
+            nothing compresses it twice or says `Content-Encoding` without compressing it: the \
+            application, the server and the CDN can all do it. If the connection breaks or \
+            the time runs out, look at the server logs.",
+    },
+    es: Text {
+        title: "Página cuya respuesta no se puede leer",
+        meaning: "El servidor dice que todo va bien (200), pero la página no llega entera: \
+            viene comprimida de una forma que no se puede deshacer, o la conexión se corta a la \
+            mitad. El detalle de cada URL dice cuál es el motivo. No se dice nada más de la \
+            página: lo que parece que le falta puede estar en la parte perdida.",
+        why: "Quien la visita puede ver un error, una página en blanco o solo la mitad, y los \
+            buscadores no pueden indexar lo que no pueden leer.",
+        fix: "Abre la página en el navegador. Si ahí se ve bien, puede que el servidor la \
+            comprima de una forma que el rastreador no ha pedido: acepta gzip, Brotli y \
+            deflate, y el servidor tiene que elegir entre lo que acepta cada visitante. Si no, \
+            comprueba que nada la comprima dos veces ni envíe `Content-Encoding` sin \
+            comprimirla: pueden hacerlo la aplicación, el servidor y la CDN. Si la conexión se \
+            corta o se agota el tiempo, mira los logs del servidor.",
+    },
+};
+
+pub(crate) const NO_404_STATUS: Texts = Texts {
+    en: Text {
+        title: "Addresses that do not exist do not answer 404",
+        meaning: "The crawler asked for one address that does not exist, the one shown here, and \
+            the server did not say so: it answered 200, as if there were a page, or \
+            redirected to one. The right answer is a 404 or a 410.",
+        why: "Any mistyped or old link looks like a good page. Search engines spend their visits \
+            on addresses with nothing in them and may index them, and nobody finds out about \
+            broken links: this crawler cannot tell them either.",
+        fix: "Make the server answer 404 when there is nothing at an address, with a page that \
+            helps visitors to go on. In an application that draws its pages with JavaScript, the \
+            server usually sends the same file for every address: it has to know which ones \
+            exist or, failing that, the error page has to add a `noindex`. Do not redirect to \
+            the start page every address that does not exist: only the ones that have moved, \
+            and to their new address.",
+    },
+    es: Text {
+        title: "Las direcciones que no existen no responden 404",
+        meaning: "El rastreador ha pedido una dirección que no existe, la que se ve aquí, y el \
+            servidor no lo ha dicho: ha respondido 200, como si hubiera una página, o ha \
+            redirigido a otra. La respuesta correcta es un 404 o un 410.",
+        why: "Cualquier enlace antiguo o mal escrito parece una página buena. Los buscadores \
+            gastan visitas en direcciones donde no hay nada y pueden indexarlas, y nadie se \
+            entera de los enlaces rotos: este rastreador tampoco puede distinguirlos.",
+        fix: "Haz que el servidor responda 404 cuando no haya nada en una dirección, con una \
+            página que ayude a seguir. En una aplicación que pinta sus páginas con JavaScript, el \
+            servidor suele enviar el mismo archivo para cualquier dirección: tiene que saber \
+            cuáles existen o, si no es posible, la página de error tiene que añadir un \
+            `noindex`. No redirijas a la portada todas las direcciones que no existen: solo las \
+            que han cambiado, y a su dirección nueva.",
+    },
+};

@@ -11,7 +11,7 @@ use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
 use crate::model::{Hreflang, HtmlData, Link, LinkKind, Load, LoadKind, add_name};
-use crate::{css, json_ld, urls};
+use crate::{css, json_ld, main_text, urls};
 
 macro_rules! selector {
     ($name:ident, $css:literal) => {
@@ -110,6 +110,17 @@ fn texts_of(el: ElementRef<'_>, skipped: fn(&str) -> bool) -> Vec<&str> {
         }
     }
     texts
+}
+
+/// The text of a heading or, without it, the `alt` of its images: a screen
+/// reader reads that as its text.
+fn heading(el: ElementRef) -> String {
+    let text = text_of(el);
+    if !text.is_empty() {
+        return text;
+    }
+    let alts = el.select(&IMG).filter_map(|img| img.value().attr("alt"));
+    clean(&alts.collect::<Vec<_>>().join(" "))
 }
 
 /// Text a visitor can read: everything in `<body>` except scripts, styles
@@ -347,7 +358,7 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
 
     data.h1 = doc
         .select(&H1)
-        .map(text_of)
+        .map(heading)
         .filter(|t| !t.is_empty())
         .collect();
     data.h2_count = doc.select(&H2).count();
@@ -361,6 +372,9 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
     data.content_hash = format!("{:016x}", hasher.finish());
+    if let Some(body) = doc.select(&BODY).next() {
+        (data.main_text, data.not_found) = main_text::read(body);
+    }
 
     // The elements that name others: hardly any page has them.
     let mut labels: HashMap<&str, ElementRef> = HashMap::new();
@@ -491,6 +505,26 @@ mod tests {
         assert_eq!(d.h2_count, 2);
         // "Zapatos de montaña" + "Uno" "Dos" + "Texto visible aquí." + link texts
         assert_eq!(d.word_count, 12);
+    }
+
+    #[test]
+    fn a_heading_can_be_an_image() {
+        for (h1, read) in [
+            (
+                r#"<h1><img src="/logo.png" alt=" The  shop "></h1>"#,
+                "The shop",
+            ),
+            (
+                r#"<h1><a href="/"><img alt=""><img alt="Shop"></a></h1>"#,
+                "Shop",
+            ),
+            (r#"<h1><img alt="Logo"> Red shoes</h1>"#, "Red shoes"),
+            (r#"<h1><img src="/logo.png" alt=""></h1>"#, ""),
+            (r#"<h1><img src="/logo.png"></h1>"#, ""),
+        ] {
+            let page = parse(h1, &Url::parse("https://shop.test/").unwrap());
+            assert_eq!(page.h1.concat(), read, "{h1}");
+        }
     }
 
     #[test]

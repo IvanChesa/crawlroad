@@ -17,6 +17,8 @@ pub enum Reply {
     Raw(String, String),
     /// The same, for a body that is not text.
     Bytes(String, Vec<u8>),
+    /// The same, but the connection is closed before the end.
+    Cut(String, String),
 }
 
 pub struct Site {
@@ -111,6 +113,10 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
                         let _ = socket.shutdown().await;
                         return;
                     }
+                    Some(Reply::Cut(head, body)) => format!(
+                        "HTTP/1.1 {head}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len() + 1000
+                    ),
                     None => "HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\nContent-Length: 9\r\nConnection: close\r\n\r\nnot found".to_string(),
                 };
                 let _ = socket.write_all(response.as_bytes()).await;

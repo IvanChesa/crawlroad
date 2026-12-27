@@ -146,10 +146,10 @@ fn check(site: &Site, issues: &mut Issues) {
         }
     }
 
-    duplicates(site, issues, "duplicate-title", |html| {
+    duplicates(site, issues, "duplicate-title", true, |_, html| {
         html.title.as_ref().map(|title| title.to_lowercase())
     });
-    duplicates(site, issues, "duplicate-description", |html| {
+    duplicates(site, issues, "duplicate-description", true, |_, html| {
         html.description.as_ref().map(|text| text.to_lowercase())
     });
 }
@@ -219,6 +219,50 @@ mod tests {
         assert_eq!(
             codes(&issues, "https://a.com/c"),
             vec!["noindex-in-sitemap", "noindex"]
+        );
+    }
+
+    /// Google says that the pages of a list can share their title.
+    #[test]
+    fn the_pages_of_a_list_can_share_their_title() {
+        let found = |paths: &[&str]| -> Vec<(String, String)> {
+            let pages = paths.iter().map(|path| {
+                let mut page = good(&format!("https://a.com{path}"));
+                let html = page.html.as_mut().unwrap();
+                html.title = Some("All the articles of the blog".into());
+                html.description = Some("d".repeat(100));
+                page
+            });
+            let issues = analyze(&crawl(pages.collect(), vec![]));
+            let code = |issue: &&crate::checks::Issue| issue.code == "duplicate-title";
+            let titles = issues.iter().filter(code).count();
+            assert_eq!(titles * 2, issues.len(), "{issues:?}");
+            let short = |text: &str| text.replace("https://a.com", "");
+            issues
+                .iter()
+                .filter(code)
+                .map(|issue| (short(&issue.url), short(&issue.detail)))
+                .collect()
+        };
+        let says = |url: &str, detail: &str| (url.to_string(), detail.to_string());
+        assert!(found(&["/blog", "/blog?page=2", "/blog?page=3"]).is_empty());
+        assert!(found(&["/blog/page/1/", "/blog/page/2/"]).is_empty());
+        // Another page has the same: it counts for all of them.
+        assert_eq!(
+            found(&["/blog", "/blog?page=2", "/news"]),
+            [
+                says("/blog", "shared with 1 other page, e.g. /news"),
+                says("/blog?page=2", "shared with 1 other page, e.g. /news"),
+                says("/news", "shared with 2 other pages, e.g. /blog"),
+            ]
+        );
+        // The same page twice, with and without its slash.
+        assert_eq!(
+            found(&["/blog", "/blog/", "/blog/page/2"]),
+            [
+                says("/blog", "shared with 1 other page, e.g. /blog/"),
+                says("/blog/", "shared with 1 other page, e.g. /blog"),
+            ]
         );
     }
 
