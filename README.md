@@ -128,6 +128,16 @@ crawlroad https://example.com --concurrency 2 --delay 500
 # Only the blog
 crawlroad https://example.com/blog/ --include '/blog/'
 
+# Only the URLs of a list, or only the ones in the sitemaps
+crawlroad https://example.com --list urls.txt
+crawlroad https://example.com --sitemap-only
+
+# A staging site that asks for a cookie (see below)
+crawlroad https://staging.example.com --header '@headers.txt'
+
+# Write a sitemap.xml with the pages that can be indexed
+crawlroad https://example.com --save-sitemap sitemap.xml
+
 # With the settings of a file (see below)
 crawlroad https://example.com --config client.toml
 
@@ -148,6 +158,77 @@ and `crawlroad explain`. The data (`crawl.json` and the CSV files), `--help` and
 the error messages are always in English, so scripts work the same with any
 language.
 
+### Only some URLs: `--list` and `--sitemap-only`
+
+Both ask for the URLs that are named, and for the ones they redirect to, without
+following links. They are for checking the pages of a migration, the ones that
+have just been fixed, or what a sitemap says.
+
+```
+# What changed this week. Blank lines and the ones with # do not count
+https://example.com/new-offer
+/blog/first-post
+/old-address
+```
+
+- **`--list FILE`** reads a text file with one URL or path of the site on each
+  line. With `--list -` they come from another program:
+  `other-program | crawlroad https://example.com --list -`. A line that is not a
+  URL of the site is an error, and nothing is crawled. The list wins over the
+  `exclude` of the settings file.
+- **`--sitemap-only`** reads the sitemaps where a normal crawl looks for them.
+  `--include` and `--exclude` choose among their URLs. If there is no sitemap, or
+  nothing in it is left, it is an error.
+
+Such a crawl does not see the whole site, so what needs it is not checked:
+`orphan-page`, `deep-page`, `few-inlinks`, `only-nofollow-links`,
+`not-in-sitemap`, `broken-external-link`, `broken-resource`, `heavy-image` and
+`short-cache` do not run, there is no click depth nor link score, and images, CSS,
+scripts and fonts are not requested. The other rules run as always, and what they
+say about links or duplicates counts only the pages of the crawl. The summary and
+the report say it.
+
+Neither goes with `--max-depth`, `--check-external` or `--save-sitemap`, nor with
+the other. `--list` does not go with `--include` and `--exclude` either, nor
+`--sitemap-only` with `--no-sitemap`.
+
+### Private sites: `--header`
+
+To crawl a staging site or a private area of your own, add the headers that it
+asks for, such as a cookie or a token. Keep them in a file, one per line:
+
+```
+Cookie: session=8f2c…
+X-Preview: yes
+```
+
+```sh
+crawlroad https://staging.example.com --header '@headers.txt'
+```
+
+The quotes matter in PowerShell, where `@` has a meaning of its own. `--header
+'Name: value'` also works, but what you type stays in the history of the terminal:
+for a secret use the file, or an environment variable that is already set.
+
+```sh
+crawlroad https://staging.example.com --header "Cookie: session=$SESSION"      # sh
+crawlroad https://staging.example.com --header "Cookie: session=$env:SESSION"  # PowerShell
+```
+
+With a variable, the value is still in the list of processes of the computer while
+the crawl runs. With the file, it is not. Do not put that file in a repository.
+
+- **They are sent only to the origin of the URL you give**: the same `https://`,
+  host and port. Not to other sites nor to other hosts of yours, `www.` included,
+  and not after a redirect that leads there. If the site is at
+  `https://www.example.com`, give that address.
+- **Their values are not written anywhere**: not in the files, the summary or the
+  errors, only their names. What the site answers is saved as always, so a page
+  that shows the value of a cookie takes it to the results.
+- For the User-Agent there is `--user-agent`. A name and a password go in the URL
+  (`https://user:password@example.com`), and are treated the same way.
+- They are for your own sites. Crawlroad has nothing to get around a block.
+
 ### Settings for a site: `crawlroad.toml`
 
 What you always want for a site can live in a file instead of in every command:
@@ -166,6 +247,10 @@ slow_ms = 1000
 [rules]
 multiple-h1 = false
 missing-canonical = false
+
+# Data to take from every page (see below)
+[extract]
+price = { css = '.price' }
 ```
 
 Every part is optional. With single quotes, a regular expression is written as
@@ -198,9 +283,54 @@ it is, without doubling its backslashes.
   the file, they have what to put in it. Neither the name nor the folder of your
   file is saved.
 
-As with `--exclude`, a crawl that leaves URLs out does not look for the pages
-that are only in the sitemap or in hreflang, so it does not report orphans.
-`crawlroad explain` always gives the default limits.
+With exclusions, here or in `--exclude`, orphan pages are still looked for in the
+rest of the site. The link that an orphan lacks may be in a page that was left out,
+so the finding says how many there are. With `--include` or `--max-depth` they are
+not looked for. `crawlroad explain` always gives the default limits.
+
+### Take data from the pages: `[extract]`
+
+Prices, authors, dates, the ID of an analytics tag: name a field in
+`crawlroad.toml` and say where it is, with a CSS selector or a regular expression.
+
+```toml
+[extract]
+price = { css = '.product .price' }
+author = { css = 'meta[name="author"]', attribute = 'content' }
+sku = { regex = 'SKU: (\w+)' }
+```
+
+- `css` takes the text of each element that matches or, with `attribute`, the
+  value of that attribute.
+- `regex` looks in the HTML as the server sends it. It takes the first group in
+  parentheses or, without one, all that matches.
+- The results are in `extracted.csv`, one row per page and one column per field,
+  with ` | ` between several values; in `crawl.json`, in the `extracted` of each
+  page; and in the sheet of each URL of the report. The summary says on how many
+  pages each field was found.
+- Up to 100 values of a field are kept for each page, and 5,000 characters of each.
+- A selector or an expression that is not valid is an error before the crawl
+  begins. One that needs more than 5 seconds on a page is not looked for any more:
+  the summary says so, and in `crawl.json` its value is `null` instead of a list.
+
+### Write a sitemap: `--save-sitemap`
+
+`--save-sitemap sitemap.xml` writes a sitemap with the HTML pages of the crawl that
+answer 200 and can be indexed: no `noindex`, no canonical to another URL, nothing
+that robots.txt blocks. It has only addresses. A crawl does not know when a page
+changed, so there is no `lastmod`, and no `priority` nor `changefreq`, which
+[Google ignores](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap).
+
+- A sitemap is for one origin. If the start URL redirects to `www.`, it is for
+  that one. The pages of other origins are left out, and it says how many.
+- With more than 50,000 URLs or 50 MB, the limits of the protocol, there are
+  several files (`sitemap-1.xml`, `sitemap-2.xml`…) and the one you named is their
+  index. It expects them at the root of the site.
+- **It is not written if the crawl was cut**, by `--max-pages` or with Ctrl-C: half
+  a sitemap would look like a whole one. The exit status is 2. If some URLs gave
+  no answer or a server error, it is written and it says so.
+- The file you name is replaced if it exists. The numbered ones only if an earlier
+  crawl made them: with any other file in their place, nothing is written.
 
 ### What you get with `--output`
 
@@ -210,7 +340,8 @@ that are only in the sitemap or in hreflang, so it does not report orphans.
 | `pages.csv`  | URL         | status, redirect target, click depth, response time, indexability and why, title, description, h1, canonical, robots directives, word count, links in and out, [link score](#the-link-score), compression, cache, how many pages load it… |
 | `links.csv`  | link        | source, target, anchor text, nofollow, status of the target, what else the page calls the target, whether it counts for the link score |
 | `issues.csv` | issue       | severity, rule, URL, detail |
-| `crawl.json` | (crawl)     | the data of the three CSV files in one, with the settings of the crawl |
+| `extracted.csv` | HTML page | the fields of `[extract]`, when there are any |
+| `crawl.json` | (crawl)     | the data of the CSV files in one, with the settings of the crawl |
 
 ### The report
 
@@ -233,8 +364,8 @@ It has four parts:
 
 The report has the addresses and texts of the site, so treat it like the site
 itself if that is private. It does not have the user name and password of a
-start URL such as `https://user:password@example.com`, nor any path of your
-computer. It is in English, or in Spanish with `--lang es`.
+start URL such as `https://user:password@example.com`, the values of your
+`--header`, nor any path of your computer. It is in English, or in Spanish with `--lang es`.
 
 ### The link score
 

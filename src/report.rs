@@ -8,6 +8,7 @@ use std::path::Path;
 use anstyle::{AnsiColor, Style};
 use anyhow::{Context, Result};
 use serde::Serialize;
+use url::Url;
 
 use crate::checks::{Issue, RULES, Rule, Severity};
 use crate::explanations::{Lang, explanation_for, title_for};
@@ -18,8 +19,10 @@ use crate::{BRAND, NAME};
 
 mod html;
 mod screen;
+mod sitemap_xml;
 
 use screen::Words;
+pub use sitemap_xml::check_path as check_sitemap_path;
 
 #[derive(Debug, Default, Serialize)]
 pub struct Summary {
@@ -101,8 +104,18 @@ pub fn print_summary(crawl: &CrawlResult, issues: &[Issue], examples: usize, lan
 }
 
 /// Print where the files are or, without a folder, how to get them.
-pub fn print_output(dir: Option<&Path>, lang: Lang) {
-    let _ = writeln!(anstream::stdout().lock(), "{}", screen::output(dir, lang));
+pub fn print_output(dir: Option<&Path>, crawl: &CrawlResult, lang: Lang) {
+    let extracted = !crawl.settings.extract.is_empty();
+    let text = screen::output(dir, extracted, lang);
+    let _ = writeln!(anstream::stdout().lock(), "{text}");
+}
+
+/// Write a sitemap with the pages of the crawl to `path`, and say it.
+pub fn save_sitemap(path: &Path, crawl: &CrawlResult, lang: Lang) -> Result<()> {
+    let saved = sitemap_xml::save(path, crawl)?;
+    let text = screen::sitemap_saved(path, &saved, lang);
+    let _ = writeln!(anstream::stdout().lock(), "{text}");
+    Ok(())
 }
 
 pub use screen::progress;
@@ -129,6 +142,10 @@ fn write_summary(
         crawl.seed
     )?;
     writeln!(out)?;
+    let settings = &crawl.settings;
+    if let Some(mode) = screen::mode(settings, crawl.sitemap_urls, lang) {
+        row(out, words.mode, mode)?;
+    }
     let seconds = lang.decimal(format!("{:.1}", crawl.duration.as_secs_f64()));
     row(
         out,
@@ -179,19 +196,30 @@ fn write_summary(
         };
         row(out, "Sitemap", text)?;
     }
-    if crawl.settings.config_file {
-        row(
-            out,
-            words.config_file,
-            screen::config_file(&crawl.settings, lang),
-        )?;
+    if settings.config_file {
+        row(out, words.config_file, screen::config_file(settings, lang))?;
+    }
+    if !settings.headers.is_empty() {
+        row(out, words.own_headers, own_headers(crawl, lang))?;
+    }
+    if !settings.extract.is_empty() {
+        row(out, words.extracted, extracted(crawl, lang))?;
+    }
+
+    if !settings.mode.follows_links() {
+        writeln!(out, "\n  {}", words.links_not_followed)?;
     }
 
     if crawl.interrupted {
         writeln!(out, "\n  {}", words.interrupted)?;
     }
     if crawl.truncated {
-        writeln!(out, "\n  {}", words.truncated)?;
+        let text = if settings.mode.follows_links() {
+            words.truncated
+        } else {
+            words.list_truncated
+        };
+        writeln!(out, "\n  {text}")?;
     }
 
     let mut by_code: HashMap<&str, Vec<&Issue>> = HashMap::new();
@@ -249,6 +277,38 @@ fn write_summary(
         )?;
     }
     Ok(())
+}
+
+/// The names of the headers that were added, and where they went.
+fn own_headers(crawl: &CrawlResult, lang: Lang) -> String {
+    let origin = |url: &str| Url::parse(url).map(|url| url.origin()).ok();
+    let own = origin(&crawl.seed);
+    let elsewhere = crawl
+        .pages
+        .iter()
+        .filter(|page| page.internal && !page.blocked_by_robots && origin(&page.url) != own)
+        .count();
+    let own = own.map(|own| own.ascii_serialization()).unwrap_or_default();
+    screen::own_headers(&crawl.settings.headers, &own, elsewhere, lang)
+}
+
+/// On how many pages each field was found.
+fn extracted(crawl: &CrawlResult, lang: Lang) -> String {
+    let fields = crawl.settings.extract.iter().enumerate().map(|(i, field)| {
+        let pages = crawl
+            .pages
+            .iter()
+            .filter_map(|page| page.extracted.0.get(i));
+        let (mut found, mut too_long) = (0, false);
+        for (_, values) in pages {
+            match values {
+                Some(values) => found += usize::from(!values.is_empty()),
+                None => too_long = true,
+            }
+        }
+        screen::extracted(&field.name, found, too_long, lang)
+    });
+    fields.collect::<Vec<_>>().join(", ")
 }
 
 /// Print every rule, grouped by severity: `crawlroad explain`.
@@ -353,8 +413,9 @@ struct JsonReport<'a> {
 }
 
 /// Write `report.html` (in `lang`), `pages.csv`, `links.csv`, `issues.csv`
-/// and `crawl.json` to `dir`. The last four are data: they are the same
-/// whatever the language.
+/// and `crawl.json` to `dir`, and `extracted.csv` when there are fields to
+/// extract. All but the first are data: they are the same whatever the
+/// language.
 pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang) -> Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("could not create {}", dir.display()))?;
 
@@ -516,10 +577,19 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
             &flag(edge.internal),
             status.get(edge.to.as_str()).map_or("", String::as_str),
             &edge.other_texts.join(" | "),
-            &flag(graph.counts(edge)),
+            &if crawl.settings.mode.follows_links() {
+                flag(graph.counts(edge))
+            } else {
+                // There is no score.
+                String::new()
+            },
         ])?;
     }
     csv.flush()?;
+
+    if !crawl.settings.extract.is_empty() {
+        write_extracted(&dir.join("extracted.csv"), crawl)?;
+    }
 
     let path = dir.join("issues.csv");
     let mut csv = csv::Writer::from_path(&path)
@@ -549,6 +619,27 @@ pub fn write_files(dir: &Path, crawl: &CrawlResult, issues: &[Issue], lang: Lang
     serde_json::to_writer_pretty(&mut writer, &report)?;
     writer.flush()?;
 
+    Ok(())
+}
+
+/// A row for each page that was read and a column for each field, in the order
+/// of the settings file. They are not in `pages.csv` because its columns are
+/// always the same, and these have the names that people choose.
+fn write_extracted(path: &Path, crawl: &CrawlResult) -> Result<()> {
+    let mut csv = csv::Writer::from_path(path)
+        .with_context(|| format!("could not write {}", path.display()))?;
+    let names = crawl
+        .settings
+        .extract
+        .iter()
+        .map(|field| field.name.as_str());
+    csv.write_record(std::iter::once("url").chain(names))?;
+    for page in crawl.pages.iter().filter(|page| page.html.is_some()) {
+        let values = page.extracted.0.iter();
+        let values = values.map(|(_, values)| values.as_deref().unwrap_or_default().join(" | "));
+        csv.write_record(std::iter::once(page.url.clone()).chain(values))?;
+    }
+    csv.flush()?;
     Ok(())
 }
 

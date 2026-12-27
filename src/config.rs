@@ -2,11 +2,14 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use regex::Regex;
+use reqwest::{Client, RequestBuilder};
 use serde::Serialize;
 use url::Url;
 
 use crate::config_file::CONFIG_FILE;
+use crate::extract::{Extraction, Spec};
 use crate::limits::Limits;
+use crate::own_headers::{HEADERS_FILE, OwnHeaders};
 use crate::{NAME, REPOSITORY};
 
 /// Token matched against `User-agent:` lines in robots.txt.
@@ -16,12 +19,43 @@ pub fn default_user_agent() -> String {
     format!("{NAME}/{} (+{REPOSITORY})", env!("CARGO_PKG_VERSION"))
 }
 
+/// The usual name of a list of URLs, for the command that repeats a crawl.
+pub(crate) const LIST_FILE: &str = "urls.txt";
+
+/// Which pages are asked for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// The ones that the links lead to, from the start URL.
+    #[default]
+    Site,
+    /// Only the ones in [`Config::list`].
+    List,
+    /// Only the ones in the sitemaps.
+    Sitemap,
+}
+
+impl Mode {
+    /// When links are not followed, the crawl does not know how the site is
+    /// joined, nor which pages it does not have.
+    pub fn follows_links(self) -> bool {
+        self == Mode::Site
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     /// Where the crawl starts. Its host defines what counts as "internal".
     /// A user name and password in it are sent to its origin and are not
     /// recorded anywhere.
     pub seed: Url,
+    pub mode: Mode,
+    /// The URLs of [`Mode::List`], normalised.
+    pub list: Vec<Url>,
+    /// Headers to add to the requests, only for the origin of `seed`.
+    pub headers: OwnHeaders,
+    /// Fields to take from every page.
+    pub extract: Extraction,
     /// Requests in flight at the same time.
     pub concurrency: usize,
     /// Minimum time between two requests to the same host.
@@ -61,6 +95,10 @@ impl Config {
     pub fn new(seed: Url) -> Self {
         Self {
             seed,
+            mode: Mode::default(),
+            list: Vec::new(),
+            headers: OwnHeaders::default(),
+            extract: Extraction::default(),
             concurrency: 5,
             delay: Duration::ZERO,
             max_pages: 10_000,
@@ -81,11 +119,12 @@ impl Config {
         }
     }
 
-    /// Whether the crawl is meant to reach every page of the site. With a
-    /// depth limit or URL filters, a page the crawl did not reach says
-    /// nothing about the site.
-    pub fn covers_whole_site(&self) -> bool {
-        self.max_depth.is_none() && self.include.is_empty() && self.exclude.is_empty()
+    /// Whether to look for the pages that no link leads to. With a depth limit,
+    /// or following only some links, a page that the crawl did not reach says
+    /// nothing about the site. What `exclude` leaves out is usually a small part
+    /// of it, and `orphan-page` says so.
+    pub fn looks_for_unlinked(&self) -> bool {
+        self.mode.follows_links() && self.max_depth.is_none() && self.include.is_empty()
     }
 
     /// Whether the include/exclude filters let this URL be crawled.
@@ -110,6 +149,20 @@ impl Config {
         }
         url
     }
+
+    /// The request for `url`, with the credentials and the headers that are only
+    /// for the origin of the start URL. Every request of a crawl starts here, and
+    /// every hop of a redirect is a new one: that is what keeps them from
+    /// reaching another place.
+    pub(crate) fn request(&self, client: &Client, url: Url) -> RequestBuilder {
+        let own = url.origin() == self.seed.origin();
+        let request = client.get(self.authorized(url));
+        if own {
+            request.headers(self.headers.to_send().clone())
+        } else {
+            request
+        }
+    }
 }
 
 /// How a crawl was run: what is saved with its results and shown in the
@@ -132,8 +185,19 @@ pub struct Settings {
     pub exclude: Vec<String>,
     /// The start URL came with a user name or a password (not saved).
     pub credentials: bool,
-    /// A settings file was read. This and what follows are left out when they
-    /// have nothing to say.
+    /// This and what follows are left out when they have nothing to say.
+    #[serde(skip_serializing_if = "is_site")]
+    pub mode: Mode,
+    /// URLs in the list of [`Mode::List`].
+    #[serde(skip_serializing_if = "is_zero")]
+    pub list_urls: usize,
+    /// The names of the headers that were added. Their values are not saved.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub headers: Vec<String>,
+    /// The fields that were taken from every page.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extract: Vec<Spec>,
+    /// A settings file was read.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub config_file: bool,
     /// The limits that are not the default ones.
@@ -142,6 +206,14 @@ pub struct Settings {
     /// Codes of the rules that were turned off.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub disabled_rules: Vec<&'static str>,
+}
+
+fn is_site(mode: &Mode) -> bool {
+    *mode == Mode::Site
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 impl Settings {
@@ -161,11 +233,24 @@ impl Settings {
             respect_robots: cfg.respect_robots,
             use_sitemaps: cfg.use_sitemaps,
             check_external: cfg.check_external,
-            check_resources: cfg.check_resources,
+            // Without following links, only the pages are asked for.
+            check_resources: cfg.check_resources && cfg.mode.follows_links(),
             include_subdomains: cfg.include_subdomains,
             include: patterns(&cfg.include),
             exclude: patterns(&cfg.exclude),
             credentials: cfg.has_credentials(),
+            mode: cfg.mode,
+            list_urls: cfg.list.len(),
+            headers: cfg.headers.names().to_vec(),
+            extract: cfg
+                .extract
+                .specs()
+                .map(|spec| Spec {
+                    regex: spec.regex.as_deref().map(without_credentials),
+                    css: spec.css.as_deref().map(without_credentials),
+                    ..spec.clone()
+                })
+                .collect(),
             config_file: cfg.config_file,
             limits: cfg.limits.clone(),
             disabled_rules: cfg.disabled_rules.clone(),
@@ -187,6 +272,10 @@ impl Settings {
             let lines = codes.map(|code| format!("{code} = false\n"));
             sections.push(format!("[rules]\n{}", lines.collect::<String>()));
         }
+        if !self.extract.is_empty() {
+            let lines = self.extract.iter().map(Spec::line);
+            sections.push(format!("[extract]\n{}", lines.collect::<String>()));
+        }
         (!sections.is_empty()).then(|| sections.join("\n"))
     }
 
@@ -196,8 +285,8 @@ impl Settings {
     /// It is written from the settings, not copied from what was typed, so
     /// that it cannot carry a password or a folder of this computer. The
     /// options that say nothing about the crawl (`--quiet`, `--examples`,
-    /// `--fail-on`) are left out, `--output` always says `report` and
-    /// `--config`, the usual name.
+    /// `--fail-on`, `--save-sitemap`) are left out, `--output` always says
+    /// `report`, and the files that it needs have their usual names.
     pub fn command(&self, seed: &Url) -> String {
         let default = Settings::new(&Config::new(seed.clone()));
         let mut command = format!(
@@ -212,6 +301,11 @@ impl Settings {
                 command.push_str(&quoted(&value));
             }
         };
+        match self.mode {
+            Mode::Site => {}
+            Mode::List => option("--list", Some(LIST_FILE.into())),
+            Mode::Sitemap => option("--sitemap-only", None),
+        }
         if self.concurrency != default.concurrency {
             option("--concurrency", Some(self.concurrency.to_string()));
         }
@@ -239,7 +333,7 @@ impl Settings {
         if self.check_external {
             option("--check-external", None);
         }
-        if !self.check_resources {
+        if !self.check_resources && self.mode.follows_links() {
             option("--no-resources", None);
         }
         if self.include_subdomains {
@@ -250,6 +344,9 @@ impl Settings {
         }
         for pattern in &self.exclude {
             option("--exclude", Some(pattern.clone()));
+        }
+        if !self.headers.is_empty() {
+            option("--header", Some(format!("@{HEADERS_FILE}")));
         }
         if self.config_file_text().is_some() {
             option("--config", Some(CONFIG_FILE.into()));

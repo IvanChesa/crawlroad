@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use serde::Serialize;
 
+use crate::config::Settings;
 use crate::detail::{Detail, LinkedFrom};
 use crate::explanations::Texts;
 use crate::limits::{Limit, Limits};
@@ -141,6 +142,31 @@ pub fn rule_for(code: &str) -> Option<&'static Rule> {
     RULES.iter().find(|rule| rule.code == code)
 }
 
+/// The rules that say something false, or nothing, unless the crawl follows the
+/// links of the site: they need all of its pages, or the images and files that
+/// go with them. With `--list` and `--sitemap-only` they do not run.
+const NEED_LINKS_FOLLOWED: &[&str] = &[
+    "orphan-page",
+    "deep-page",
+    "few-inlinks",
+    "only-nofollow-links",
+    "not-in-sitemap",
+    "broken-external-link",
+    "broken-resource",
+    "heavy-image",
+    "short-cache",
+];
+
+/// The rules that run in a crawl with these settings.
+pub fn rules_in(settings: &Settings) -> impl Iterator<Item = &'static Rule> {
+    RULES.iter().filter(|rule| runs(rule.code, settings))
+}
+
+fn runs(code: &str, settings: &Settings) -> bool {
+    let known = settings.mode.follows_links() || !NEED_LINKS_FOLLOWED.contains(&code);
+    known && !settings.disabled_rules.contains(&code)
+}
+
 /// Every limit that can be changed.
 pub fn limits() -> impl Iterator<Item = &'static Limit> {
     FAMILIES.iter().flat_map(|family| family.limits)
@@ -159,13 +185,13 @@ pub struct Issue {
 
 struct Issues<'a> {
     found: Vec<Issue>,
-    /// Codes of the rules that are turned off.
-    off: &'a [&'static str],
+    /// They say which rules run.
+    settings: &'a Settings,
 }
 
 impl Issues<'_> {
     fn is_on(&self, code: &str) -> bool {
-        !self.off.contains(&code)
+        runs(code, self.settings)
     }
 
     fn add(&mut self, code: &'static str, url: &str, data: Detail) {
@@ -284,7 +310,7 @@ pub fn analyze(crawl: &CrawlResult) -> Vec<Issue> {
     let site = Site::new(crawl);
     let mut issues = Issues {
         found: Vec::new(),
-        off: &crawl.settings.disabled_rules,
+        settings: &crawl.settings,
     };
     for family in FAMILIES {
         (family.check)(&site, &mut issues);
@@ -306,7 +332,7 @@ pub(crate) mod testing {
     use url::Url;
 
     use super::*;
-    use crate::config::{Config, Settings};
+    use crate::config::Config;
     use crate::explanations::Lang;
     use crate::model::{LinkKind, SitemapFile};
 
@@ -431,6 +457,13 @@ mod tests {
         let mut seen = HashSet::new();
         for rule in RULES.iter() {
             assert!(seen.insert(rule.code), "duplicate rule {}", rule.code);
+        }
+    }
+
+    #[test]
+    fn the_rules_that_need_links_exist() {
+        for code in NEED_LINKS_FOLLOWED {
+            assert!(rule_for(code).is_some(), "{code}");
         }
     }
 

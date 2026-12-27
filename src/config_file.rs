@@ -16,6 +16,7 @@ use toml::Value;
 
 use crate::checks::{self, RULES};
 use crate::config::Config;
+use crate::extract::Extraction;
 use crate::limits::Limits;
 use crate::suggest::did_you_mean;
 
@@ -32,6 +33,9 @@ struct Contents {
     limits: BTreeMap<String, Value>,
     #[serde(default)]
     rules: BTreeMap<String, Value>,
+    /// In the order of the file, which is that of the columns.
+    #[serde(default)]
+    extract: toml::Table,
 }
 
 /// The file, checked.
@@ -41,6 +45,7 @@ pub struct ConfigFile {
     pub limits: Limits,
     /// Codes of the rules that are turned off, in the order of [`RULES`].
     pub disabled_rules: Vec<&'static str>,
+    pub extract: Extraction,
 }
 
 impl ConfigFile {
@@ -113,6 +118,7 @@ impl ConfigFile {
             .map(|rule| rule.code)
             .filter(|code| contents.rules.get(*code).and_then(Value::as_bool) == Some(false))
             .collect();
+        file.extract = Extraction::from_table(&contents.extract)?;
         Ok(file)
     }
 
@@ -122,6 +128,7 @@ impl ConfigFile {
         cfg.exclude = self.exclude;
         cfg.limits = self.limits;
         cfg.disabled_rules = self.disabled_rules;
+        cfg.extract = self.extract;
     }
 }
 

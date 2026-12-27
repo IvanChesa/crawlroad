@@ -33,7 +33,7 @@ serde_json = "1.0.157"
 strsim = "0.11"
 texting_robots = "0.2.2"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "net", "io-util"] }
-toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse", "display"] }
+toml = { version = "1.2.3", default-features = false, features = ["std", "serde", "parse", "display", "preserve_order"] }
 url = "2.5.9"
 
 # TLS: the system library on Windows (no C compiler needed to build),

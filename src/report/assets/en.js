@@ -67,6 +67,14 @@ const TEXT = (() => {
       openUrl: 'Open this URL in a new tab',
       copyUrl: 'Copy the URL',
     },
+    /// What changes of it when only the URLs of a list or of the sitemaps were
+    /// asked for: there are no clicks to order them by.
+    namedHtml: {
+      navMap: 'Map',
+      mapTitle: 'Map of the URLs',
+      mapLede: 'Every URL that was asked for, in address order. One mark is one URL<span class="no-print">: point at it to see which, press it to open everything known about it</span>.',
+      urlsLede: 'Every URL in the crawl<span class="no-print">. Open one to see what the crawler recorded about it</span>.<span class="print-only"> Paper shows only the rows that were on screen: <code>pages.csv</code> has them all.</span>',
+    },
     pageLabels: {
       tally: 'What the checks found',
       sections: 'Sections of this report',
@@ -117,23 +125,25 @@ const TEXT = (() => {
     verdictWarnings: (n, total) => `No errors. ${n === 1 ? `1 of ${num(total)} URLs has a warning` : `${num(n)} of ${num(total)} URLs have warnings`} worth a look.`,
     verdictClean: (total) => `No errors and no warnings on ${urls(total)}.`,
     verdictEmpty: 'No URL was crawled.',
-    lede: (tool, seed, s, broken, files, duration) => {
+    lede: (tool, seed, s, broken, files, duration, named) => {
       const parts = [`${count(s.html_pages, 'page')} (${num(s.indexable_pages)} of them indexable)`];
       if (files > 0) parts.push(count(files, 'image or other file', 'images and other files'));
       if (s.redirects) parts.push(count(s.redirects, 'redirect'));
       if (broken) parts.push(count(broken, 'broken URL'));
       if (s.blocked_by_robots) parts.push(`${num(s.blocked_by_robots)} blocked by robots.txt`);
-      return `Starting at ${seed}, ${tool} followed every link and found ${urls(s.internal_urls)}: ${list(parts)}.`
+      return (named
+        ? `${tool} asked only for the URLs of ${named === 'list' ? 'a list' : 'the sitemaps'}, without following links. With their redirects, ${urls(s.internal_urls)}: ${list(parts)}.`
+        : `Starting at ${seed}, ${tool} followed every link and found ${urls(s.internal_urls)}: ${list(parts)}.`)
         + (s.external_urls_checked ? ` It also checked ${urls(s.external_urls_checked)} of other sites.` : '')
         + ` The crawl took ${duration}.`;
     },
-    truncated: (limit) => `The crawl stopped at its limit of ${num(limit)} URLs. The site has more URLs than this report covers.`,
+    truncated: (limit, named) => `The crawl stopped at its limit of ${num(limit)} URLs. ${named === 'list' ? 'The list has' : named ? 'The sitemaps have' : 'The site has'} more URLs than this report covers.`,
     interrupted: 'The crawl was interrupted before it finished. This report covers only the URLs reached until then.',
     onUrls: (n) => `on ${urls(n)}`,
     ofChecks: (n) => `of ${num(n)} checks`,
     foundNothing: 'found nothing',
 
-    // ---------------------------------------------------------- depth map
+    // ---------------------------------------------------------- the map
     lenses: {
       response: {
         note: 'OK is a 200 answer. Broken is a 4xx or 5xx error, or no answer at all. Small squares are images and other files.',
@@ -162,6 +172,8 @@ const TEXT = (() => {
     clicksUnit: (n) => (n === 1 ? 'click' : 'clicks'),
     unlinked: { name: 'In the sitemap, but no page links to them', short: 'No link', unit: 'sitemap only' },
     unlinkedVersions: { name: 'In the sitemap or in hreflang, but no page links to them', short: 'No link', unit: 'sitemap or hreflang' },
+    list: { name: 'The URLs of the list, and where they redirect', short: 'List', unit: 'links not followed' },
+    sitemap: { name: 'The URLs of the sitemaps, and where they redirect', short: 'Sitemap', unit: 'links not followed' },
     external: { name: 'On other sites', short: 'Off site', unit: 'other hosts' },
     rowLabel: (name, n) => `${name}: ${urls(n)}`,
     deeper: (clicks) => `Deeper than ${count(clicks, 'click')}. Search engines visit pages this far down less often.`,
@@ -176,6 +188,7 @@ const TEXT = (() => {
     fixLede: (checks, found) => (found
       ? `${num(checks)} checks ran on every URL and ${num(found)} of them found something. Each one says what it means, why it matters, how to fix it and where it is.`
       : `${num(checks)} checks ran on every URL and none of them found anything.`),
+    notRun: 'The checks that need the whole site did not run: orphan pages, clicks from the start, few links in, pages missing from the sitemap, images and files.',
     rulesOff: (n) => `${count(n, 'check')} ${n === 1 ? 'was' : 'were'} turned off for this crawl: see “About this crawl”.`,
     findingsOn: (finds, n) => `${count(finds, 'finding')}${n ? ` on ${urls(n)}` : ''}.`,
     allClean: { error: (n) => `None. All ${num(n)} error checks came back clean.`, warning: (n) => `None. All ${num(n)} warning checks came back clean.`, notice: (n) => `None. All ${num(n)} notice checks came back clean.` },
@@ -225,6 +238,8 @@ const TEXT = (() => {
       stoppedAtLimit: (limit) => `No: it stopped at the limit of ${num(limit)} URLs`,
       wasInterrupted: 'No: it was interrupted',
       settings: 'Settings',
+      mode: 'Asked for',
+      modes: { list: (n) => `A list of ${urls(n)}, without following links`, sitemap: () => 'Only the URLs of the sitemaps, without following links' },
       concurrency: 'Requests at once',
       delay: 'Pause between requests',
       maxPages: 'URL limit',
@@ -251,6 +266,9 @@ const TEXT = (() => {
       userAgent: 'Identified as',
       access: 'Access',
       credentials: 'With a user name and a password, which are not saved here',
+      headers: 'Headers added',
+      headersOnlyHtml: (origin) => `Sent only to ${origin}; their values are not saved here`,
+      extract: 'Fields extracted',
       limits: 'Limits changed',
       rulesOff: 'Checks turned off',
       files: 'robots.txt and sitemaps',
@@ -259,18 +277,20 @@ const TEXT = (() => {
       sitemapIndex: (n) => `index of ${count(n, 'sitemap')}`,
       urlsInSitemaps: 'URLs in sitemaps',
       howToRead: 'How to read this report',
-      notes: (limits) => [
+      notes: (limits, named) => [
         'Pages are read as the server sends them. Scripts are not run, so links and text that only appear after JavaScript runs are not seen.',
-        'The depth of a URL is the smallest number of clicks from the start URL. Following a redirect does not count as a click.',
-        'Images, style sheets, scripts and other files are requested to see that they answer. Only HTML pages are read for content, and style sheets to find their fonts.',
-        `Thresholds: a title should have ${limits.title[0]} to ${limits.title[1]} characters and a description ${limits.description[0]} to ${limits.description[1]}. An answer is slow above ${count(limits.slow_ms / 1000, 'second')}, and a page is deep beyond ${count(limits.deep_clicks, 'click')}.`,
-        'The link score of a page says how much the links of this site point to it. It is worked out only from the links in links.csv that count for it, the way PageRank does: 1 is the average page of this site, 2 is twice that. It says nothing about links from other sites or about positions in a search engine.',
+        named ? 'Only the URLs that were named were asked for, and the ones they redirect to. What this report says about links between pages counts only the pages it has, and the checks that need the whole site did not run.' : 'The depth of a URL is the smallest number of clicks from the start URL. Following a redirect does not count as a click.',
+        !named && 'Images, style sheets, scripts and other files are requested to see that they answer. Only HTML pages are read for content, and style sheets to find their fonts.',
+        `Thresholds: a title should have ${limits.title[0]} to ${limits.title[1]} characters and a description ${limits.description[0]} to ${limits.description[1]}. An answer is slow above ${count(limits.slow_ms / 1000, 'second')}${named ? '' : `, and a page is deep beyond ${count(limits.deep_clicks, 'click')}`}.`,
+        !named && 'The link score of a page says how much the links of this site point to it. It is worked out only from the links in links.csv that count for it, the way PageRank does: 1 is the average page of this site, 2 is twice that. It says nothing about links from other sites or about positions in a search engine.',
         'There is no overall score. Errors are broken, warnings probably hurt, notices are often intentional: what counts is which ones matter for this site.',
-      ],
+      ].filter(Boolean),
       again: 'Run it again',
       command: 'The command that repeats this crawl:',
+      needsListHtml: (file) => `It needs the list of URLs in a file called <code>${file}</code>, one per line, in the folder where you run it.`,
+      needsHeadersHtml: (file) => `It needs the headers in a file called <code>${file}</code>, one per line and with their values, in the folder where you run it.`,
       needsFileHtml: (file) => `The command is not enough on its own. It needs a file called <code>${file}</code> in the folder where you run it, with these settings:`,
-      madeWithHtml: (tool, version) => `Made with ${tool} ${version}. Next to this file, <code>pages.csv</code>, <code>links.csv</code>, <code>issues.csv</code> and <code>crawl.json</code> hold the same data in full.`,
+      madeWithHtml: (tool, version, extracted) => `Made with ${tool} ${version}. Next to this file, <code>pages.csv</code>, <code>links.csv</code>, ${extracted ? '<code>extracted.csv</code>, ' : ''}<code>issues.csv</code> and <code>crawl.json</code> hold the same data in full.`,
     },
 
     // ---------------------------------------------------------- the sheet of one URL
@@ -346,6 +366,9 @@ const TEXT = (() => {
       present: 'Present',
       missing: 'Missing',
       insecure: 'Insecure resources',
+      extracted: 'Extracted fields',
+      tookTooLong: 'Not looked for: it took too long',
+      valuesOf: (shown, total) => `(the first ${num(shown)} of ${num(total)}; all of them are in extracted.csv)`,
       use: 'Use',
       usedBy: 'Loaded by',
       usedByOne: 'The page',
@@ -356,6 +379,7 @@ const TEXT = (() => {
       notLinked: 'No page links to it',
       linkedFrom: 'Linked from',
       pages: (n) => count(n, 'page'),
+      pagesHere: (n) => `${n ? count(n, 'page') : 'No page'} of this crawl`,
       onlyRedirected: 'No page: it is reached through a redirect',
       linkScore: 'Link score',
       linkScoreValue: (score) => `${twoDecimals.format(score)} (the average page has 1)`,

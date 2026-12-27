@@ -14,7 +14,7 @@ use crate::detail::{Detail, LinkedFrom, Part, cantidad, plural};
 use crate::explanations::{Lang, links as texts};
 use crate::limits::{Limit, Unit};
 use crate::link_graph::LinkGraph;
-use crate::model::{HtmlData, Page};
+use crate::model::{HtmlData, LinkKind, Page};
 use crate::urls::split_page_number;
 
 pub(super) const FAMILY: Family = Family {
@@ -93,6 +93,14 @@ pub enum Finding {
         text: Option<String>,
         linked_from: LinkedFrom,
     },
+    /// An orphan, when there are URLs that the crawl was told to leave out: one
+    /// of them may have the link that is missing.
+    MayBeLinked {
+        /// The ones that the pages link to.
+        excluded_urls: usize,
+        /// One of them.
+        example: String,
+    },
 }
 
 impl Finding {
@@ -146,12 +154,30 @@ impl Finding {
                 parts.push(Part::Url(&linked_from.example));
                 parts
             }
+            Finding::MayBeLinked {
+                excluded_urls,
+                example,
+            } => {
+                let said = match (lang, excluded_urls) {
+                    (Lang::En, 1) => "1 excluded URL was not read and may link to it: ".into(),
+                    (Lang::En, n) => {
+                        format!("{n} excluded URLs were not read and may link to it, e.g. ")
+                    }
+                    (Lang::Es, 1) => "1 URL excluida no se ha leído y podría enlazarla: ".into(),
+                    (Lang::Es, n) => format!(
+                        "{} URL excluidas no se han leído y podrían enlazarla, por ejemplo ",
+                        lang.number(*n)
+                    ),
+                };
+                vec![Part::Text(said), Part::Url(example)]
+            }
         }
     }
 }
 
 fn check(site: &Site, issues: &mut Issues) {
     let deep_clicks = site.limits.get(&DEEP_CLICKS);
+    let maybe_linked = excluded(site).map_or(Detail::None, Detail::Links);
     for (page, html) in site.html_pages() {
         let url = page.url.as_str();
         match page.depth {
@@ -160,7 +186,7 @@ fn check(site: &Site, issues: &mut Issues) {
                 issues.add("deep-page", url, Detail::Links(deep));
             }
             None if page.in_sitemap && !site.redirect_targets.contains(url) => {
-                issues.add("orphan-page", url, Detail::None);
+                issues.add("orphan-page", url, maybe_linked.clone());
             }
             _ => {}
         }
@@ -175,6 +201,26 @@ fn check(site: &Site, issues: &mut Issues) {
     let graph = LinkGraph::new(&site.crawl.pages, &site.crawl.edges);
     check_texts(site, &graph, issues);
     check_inlinks(site, &graph, issues);
+}
+
+/// The URLs that the pages link to and that `exclude` left out.
+fn excluded(site: &Site) -> Option<Finding> {
+    if site.crawl.settings.exclude.is_empty() {
+        return None;
+    }
+    // Every other link of a page that was reached by links has been followed.
+    let reached = |url: &str| site.by_url.get(url).is_some_and(|p| p.depth.is_some());
+    let edges = site.crawl.edges.iter().filter(|edge| {
+        edge.internal
+            && edge.kind == LinkKind::Anchor
+            && !site.by_url.contains_key(edge.to.as_str())
+            && reached(&edge.from)
+    });
+    let urls: BTreeSet<&str> = edges.map(|edge| edge.to.as_str()).collect();
+    Some(Finding::MayBeLinked {
+        excluded_urls: urls.len(),
+        example: urls.first()?.to_string(),
+    })
 }
 
 /// The canonical of `page` when `page` is the second one of a list, or a later
@@ -198,6 +244,10 @@ pub(super) fn canonical_to_first_page<'a>(
         .by_url
         .get(canonical)
         .and_then(|first| first.html.as_ref());
+    // It may be that, but only the first page can tell.
+    if first.is_none() && !site.crawl.settings.mode.follows_links() {
+        return None;
+    }
     let same = first.is_some_and(|first| first.content_hash == html.content_hash);
     (!same).then_some(canonical)
 }
@@ -392,6 +442,24 @@ mod tests {
                 "3 pages link to it with the text “Leer más”, e.g. https://a.com/",
                 "3 páginas la enlazan con el texto «Leer más», por ejemplo https://a.com/",
                 json!({"text": "Leer más", "linked_from": {"pages": 3, "example": "https://a.com/"}}),
+            ),
+            (
+                Detail::Links(Finding::MayBeLinked {
+                    excluded_urls: 1,
+                    example: "https://a.com/cart".into(),
+                }),
+                "1 excluded URL was not read and may link to it: https://a.com/cart",
+                "1 URL excluida no se ha leído y podría enlazarla: https://a.com/cart",
+                json!({"excluded_urls": 1, "example": "https://a.com/cart"}),
+            ),
+            (
+                Detail::Links(Finding::MayBeLinked {
+                    excluded_urls: 1200,
+                    example: "https://a.com/cart".into(),
+                }),
+                "1200 excluded URLs were not read and may link to it, e.g. https://a.com/cart",
+                "1200 URL excluidas no se han leído y podrían enlazarla, por ejemplo https://a.com/cart",
+                json!({"excluded_urls": 1200, "example": "https://a.com/cart"}),
             ),
         ]);
     }

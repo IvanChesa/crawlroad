@@ -98,9 +98,32 @@ a public interface: any change to them is listed here.
   `problem` and `near`) and `json_ld_unchecked` (how many are too large or too deep
   to be checked).
 - In the report, the sheet of a URL lists the types of its structured data.
+- `--list FILE` crawls only the URLs of a text file, or of the standard input with
+  `-`, and `--sitemap-only`, only the ones in the sitemaps. Neither follows links, so
+  the rules that need the whole site do not run: the README says which. The map of
+  the report has one row then, instead of one for each number of clicks, and
+  `depth`, `link_score` and `counts_for_score` are empty.
+- `--header` adds headers to the requests, such as the cookie of a staging site,
+  from the command line or from a file. They are sent only to the origin of the
+  start URL, and only their names are saved.
+- `[extract]`, in `crawlroad.toml`: fields to take from every page with a CSS
+  selector or a regular expression. They are in a new file, `extracted.csv`, which
+  is only written when there are fields, and in the report.
+- `--save-sitemap FILE` writes a sitemap with the pages of the crawl that can be
+  indexed.
+- New fields in `crawl.json`, left out when they have nothing to say: `extracted`
+  in each page and, in `crawl.settings`, `mode` (`list` or `sitemap`), `list_urls`,
+  `headers` (names) and `extract`.
 
 ### Changed
 
+- With `--exclude`, or `exclude` in the settings file, the URLs that are only in the
+  sitemap or in hreflang are now requested at the end like in any other crawl,
+  except the excluded ones. Those crawls have more URLs, and can have `orphan-page`
+  issues that they did not have. Their detail, and their `data` in `crawl.json`
+  (`excluded_urls` and `example`), say how many excluded URLs may have the link that
+  is missing.
+- `--help` groups the options.
 - The canonical in the `Link` header counts, when the HTML has none, for every
   rule about canonicals and for `indexable`. A page that only had it there no longer
   gets `missing-canonical`, and a page or a PDF whose header names another URL is
