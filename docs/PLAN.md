@@ -92,7 +92,13 @@ Status on 2026-12-27:
 - **Block 4.3, merged** (pull request 18) on 2026-12-27: the mockup of the change
   report. Iván chose the same day: the road goes ahead, with the verdict at the
   top, and redirects do not count as lost pages.
-- **In progress:** 4.2.
+- **Block 4.2, merged** (pull request 20) on 2026-12-27: `crawlroad diff` and
+  `--baseline`, with `changes.html` and `changes.csv`. A `crawl.json` with names
+  that Crawlroad never writes is refused, and two crawls in the wrong order are
+  told. Not tried on two crawls a week apart of a site that did change, nor with
+  Ctrl-C on Windows.
+- **Phase 4 is complete, and it is not in a published version yet.**
+- **Nothing in progress.** Next, when Iván says so: the design of phase 5.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -314,7 +320,7 @@ Left for after phase 3, noticed on the way:
   nothing. Since 4.1, `rules.not_run` in `crawl.json` has them; the report does
   not use it yet.
 - A crawl without `[extract]` leaves the `extracted.csv` of an earlier one in the
-  folder.
+  folder, and one without `--baseline` leaves the `changes` files.
 
 3.1 to 3.7 can go in parallel once 3.0 is done.
 
@@ -354,6 +360,14 @@ Goal: answer "what has changed?".
 
 Done when: two crawls of the same site a week apart give a change report that
 can be sent.
+
+Left for after phase 4, noticed on the way:
+
+- When one of the crawls was cut, a problem that depends on who links to a URL is
+  never called new, even if the crawl that was cut is the one that found it. It is
+  on the cautious side.
+- After moving a site to `https` or to `www.`, every URL counts as gone and new:
+  the change report of that week says "worse".
 
 ### Phase 5. Interface (0.5)
 
