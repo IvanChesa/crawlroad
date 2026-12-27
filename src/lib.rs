@@ -27,6 +27,7 @@ pub mod config_file;
 pub mod crawler;
 pub mod css;
 pub mod detail;
+pub mod diff;
 pub mod explanations;
 pub mod extract;
 pub mod headers;

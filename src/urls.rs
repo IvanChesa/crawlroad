@@ -111,7 +111,7 @@ pub fn is_loopback(url: &Url) -> bool {
     }
 }
 
-fn strip_www(host: &str) -> &str {
+pub(crate) fn strip_www(host: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 

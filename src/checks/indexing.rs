@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::links::{PAGINATED_CANONICAL, canonical_to_first_page};
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, rule};
 use crate::detail::{Answer, Detail, Part, Tag, joined};
 use crate::explanations::{Lang, indexing as texts};
 use crate::model::Page;
@@ -15,25 +15,39 @@ pub(super) const FAMILY: Family = Family {
             "canonical-broken",
             Severity::Error,
             &texts::CANONICAL_BROKEN,
+            ONLY_THE_PAGE,
         ),
         rule(
             "multiple-canonicals",
             Severity::Warning,
             &texts::MULTIPLE_CANONICALS,
+            ONLY_THE_PAGE,
         ),
         rule(
             "missing-canonical",
             Severity::Notice,
             &texts::MISSING_CANONICAL,
+            ONLY_THE_PAGE,
         ),
-        rule("canonicalised", Severity::Notice, &texts::CANONICALISED),
-        rule("noindex", Severity::Notice, &texts::NOINDEX),
+        rule(
+            "canonicalised",
+            Severity::Notice,
+            &texts::CANONICALISED,
+            &[Need::Rule(PAGINATED_CANONICAL)],
+        ),
+        rule("noindex", Severity::Notice, &texts::NOINDEX, ONLY_THE_PAGE),
         rule(
             "blocked-by-robots",
             Severity::Notice,
             &texts::BLOCKED_BY_ROBOTS,
+            &[Need::WholeSite],
         ),
-        rule("no-robots-txt", Severity::Notice, &texts::NO_ROBOTS_TXT),
+        rule(
+            "no-robots-txt",
+            Severity::Notice,
+            &texts::NO_ROBOTS_TXT,
+            ONLY_THE_PAGE,
+        ),
     ],
     limits: &[],
     check,

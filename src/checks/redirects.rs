@@ -6,26 +6,43 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::resources::OTHERS_MAX;
-use super::{Family, Issues, Severity, Site, linked_from, rule};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, linked_from, rule};
 use crate::detail::{Answer, Detail, Part, also, cantidad, joined};
 use crate::explanations::{Lang, redirects as texts};
 use crate::model::{Edge, LinkKind, MetaRefresh, Page};
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
-        rule("redirect-loop", Severity::Error, &texts::REDIRECT_LOOP),
-        rule("redirect-chain", Severity::Warning, &texts::REDIRECT_CHAIN),
+        rule(
+            "redirect-loop",
+            Severity::Error,
+            &texts::REDIRECT_LOOP,
+            ONLY_THE_PAGE,
+        ),
+        rule(
+            "redirect-chain",
+            Severity::Warning,
+            &texts::REDIRECT_CHAIN,
+            ONLY_THE_PAGE,
+        ),
         rule(
             "internal-redirect-link",
             Severity::Warning,
             &texts::INTERNAL_REDIRECT_LINK,
+            &[Need::WholeSite],
         ),
         rule(
             "meta-refresh-loop",
             Severity::Error,
             &texts::META_REFRESH_LOOP,
+            &[Need::WholeSite],
         ),
-        rule("meta-refresh", Severity::Warning, &texts::META_REFRESH),
+        rule(
+            "meta-refresh",
+            Severity::Warning,
+            &texts::META_REFRESH,
+            &[Need::WholeSite, Need::Rule("meta-refresh-loop")],
+        ),
     ],
     limits: &[],
     check,

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::resources::only_loaded;
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, ONLY_THE_PAGE, Severity, Site, rule};
 use crate::detail::{Answer, Detail, LinkedFrom, Part, failure};
 use crate::explanations::{Lang, responses as texts};
 use crate::limits::{Limit, Unit};
@@ -14,21 +14,48 @@ use crate::urls;
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
-        rule("broken-page", Severity::Error, &texts::BROKEN_PAGE),
-        rule("fetch-error", Severity::Error, &texts::FETCH_ERROR),
+        rule(
+            "broken-page",
+            Severity::Error,
+            &texts::BROKEN_PAGE,
+            ONLY_THE_PAGE,
+        ),
+        rule(
+            "fetch-error",
+            Severity::Error,
+            &texts::FETCH_ERROR,
+            ONLY_THE_PAGE,
+        ),
         rule(
             "broken-external-link",
             Severity::Warning,
             &texts::BROKEN_EXTERNAL_LINK,
+            ONLY_THE_PAGE,
         ),
-        rule("http-page", Severity::Warning, &texts::HTTP_PAGE),
-        rule("slow-response", Severity::Notice, &texts::SLOW_RESPONSE),
+        rule(
+            "http-page",
+            Severity::Warning,
+            &texts::HTTP_PAGE,
+            ONLY_THE_PAGE,
+        ),
+        rule(
+            "slow-response",
+            Severity::Notice,
+            &texts::SLOW_RESPONSE,
+            &[Need::Limit(SLOW_MS)],
+        ),
         rule(
             "unreadable-answer",
             Severity::Error,
             &texts::UNREADABLE_ANSWER,
+            ONLY_THE_PAGE,
         ),
-        rule("no-404-status", Severity::Warning, &texts::NO_404_STATUS),
+        rule(
+            "no-404-status",
+            Severity::Warning,
+            &texts::NO_404_STATUS,
+            ONLY_THE_PAGE,
+        ),
     ],
     limits: &[SLOW_MS],
     check,

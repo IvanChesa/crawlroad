@@ -16,29 +16,45 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::resources::OTHERS_MAX;
-use super::{Family, Issues, Severity, Site, rule};
+use super::{Family, Issues, Need, Severity, Site, rule};
 use crate::detail::{Detail, LinkedFrom, Part, also};
 use crate::explanations::{Lang, addresses as texts};
 use crate::model::{HtmlData, LinkKind, Page};
 
 pub(super) const FAMILY: Family = Family {
     rules: &[
-        rule(CASE, Severity::Warning, &texts::CASE_DUPLICATE),
-        rule(SLASH, Severity::Warning, &texts::TRAILING_SLASH_DUPLICATE),
-        rule(PARAMETERS, Severity::Warning, &texts::PARAMETER_DUPLICATE),
+        rule(
+            CASE,
+            Severity::Warning,
+            &texts::CASE_DUPLICATE,
+            &[Need::WholeSite],
+        ),
+        rule(
+            SLASH,
+            Severity::Warning,
+            &texts::TRAILING_SLASH_DUPLICATE,
+            &[Need::WholeSite],
+        ),
+        rule(
+            PARAMETERS,
+            Severity::Warning,
+            &texts::PARAMETER_DUPLICATE,
+            &[Need::WholeSite],
+        ),
         rule(
             "tracked-internal-link",
             Severity::Warning,
             &texts::TRACKED_INTERNAL_LINK,
+            &[Need::WholeSite],
         ),
     ],
     limits: &[],
     check,
 };
 
-const CASE: &str = "case-duplicate";
-const SLASH: &str = "trailing-slash-duplicate";
-const PARAMETERS: &str = "parameter-duplicate";
+pub(super) const CASE: &str = "case-duplicate";
+pub(super) const SLASH: &str = "trailing-slash-duplicate";
+pub(super) const PARAMETERS: &str = "parameter-duplicate";
 
 /// What campaigns and advertisers add to an address to know where a visit comes
 /// from, in lower case. No page looks at them to decide what it shows.
