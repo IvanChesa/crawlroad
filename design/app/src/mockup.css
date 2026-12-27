@@ -1,0 +1,23 @@
+/* MOCKUP ONLY: the bar for reviewing it. Not part of the application. */
+.review {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.25rem; padding: .4rem 1rem; font-size: .875rem; border-bottom: 1.5px dashed var(--mute);
+  background: repeating-linear-gradient(-45deg, transparent 0 9px, rgb(127 127 127 / .14) 9px 18px), var(--paper);
+}
+.review p { margin: 0 auto 0 0; }
+.review label { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.review select { width: auto; min-width: 0; max-width: 17rem; min-height: 2rem; padding-block: .1rem; }
+.review input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--ink); }
+/* What the program cannot do today. */
+.ny { display: inline-block; padding: 0 .35rem; border: 1.5px dashed var(--mute); border-radius: 2px; font: 400 .8125rem/1.4 var(--text); color: var(--ink-2); white-space: nowrap; vertical-align: .06em; }
+.no-ny .ny { display: none; }
+.toast.is-mock { border-style: dashed; }
+@media (max-width: 52rem) {
+  .review { gap: .3rem .75rem; padding-inline: .75rem; }
+  .review p { display: none; }
+  .review label { flex: 0 1 auto; }
+  .review label:first-of-type { flex: 1 1 100%; } .review label:first-of-type select { flex: 1; max-width: none; }
+  .review select { padding-inline: .3rem; }
+  .review label:nth-of-type(2), .review label:nth-of-type(3) { flex: 1 1 8rem; font-size: 0; gap: 0; } .review label select { font-size: .875rem; flex: 1; }
+  .rv-check { flex-basis: 100%; }
+}
+@media (pointer: coarse) { .review select, .rv-check { min-height: 2.75rem; } }
