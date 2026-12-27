@@ -10,7 +10,7 @@ use regex::bytes::Regex as BytesRegex;
 use scraper::{ElementRef, Html, Node, Selector};
 use url::Url;
 
-use crate::model::{Hreflang, HtmlData, Link, LinkKind, Load, LoadKind, add_name};
+use crate::model::{Hreflang, HtmlData, Link, LinkKind, Load, LoadKind, MetaRefresh, add_name};
 use crate::{css, json_ld, urls};
 
 macro_rules! selector {
@@ -25,6 +25,7 @@ selector!(TITLE, "head > title");
 selector!(DESCRIPTION, r#"meta[name="description" i]"#);
 selector!(ROBOTS, r#"meta[name="robots" i]"#);
 selector!(CANONICAL, r#"link[rel~="canonical" i][href]"#);
+selector!(REFRESH, r#"meta[http-equiv="refresh" i][content]"#);
 selector!(HREFLANG, r#"link[rel~="alternate" i][hreflang][href]"#);
 selector!(VIEWPORT, r#"meta[name="viewport" i]"#);
 selector!(OPEN_GRAPH, r#"meta[property^="og:" i]"#);
@@ -227,6 +228,50 @@ pub fn link_header(value: &str, page_url: &Url) -> LinkHeader {
     found
 }
 
+/// Read the `content` of a meta refresh as browsers do: `5; url=/new`. Without
+/// an address the page reloads. One to a fragment of the page itself is left
+/// out: it only moves to that part of it.
+fn meta_refresh(content: &str, base: &Url, page_url: &Url) -> Option<MetaRefresh> {
+    let content = content.trim();
+    let rest = content.trim_start_matches(|c: char| c.is_ascii_digit());
+    let digits = &content[..content.len() - rest.len()];
+    if digits.is_empty() && !rest.starts_with('.') {
+        return None;
+    }
+    // More than fits in the number is, in any case, never.
+    let seconds = match digits {
+        "" => 0,
+        digits => digits.parse().unwrap_or(u32::MAX),
+    };
+    let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    if !rest.is_empty() && !rest.starts_with(|c: char| c == ';' || c == ',' || c.is_whitespace()) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    let rest = rest.strip_prefix([';', ',']).unwrap_or(rest).trim_start();
+    let named = rest
+        .get(..3)
+        .filter(|name| name.eq_ignore_ascii_case("url"))
+        .and_then(|_| rest[3..].trim_start().strip_prefix('='))
+        .map(str::trim_start);
+    let address = named.unwrap_or(rest);
+    let address = match address.chars().next() {
+        Some(quote @ ('"' | '\'')) => address[1..].split(quote).next().unwrap_or_default(),
+        _ => address,
+    };
+    let address = address.trim();
+    let url = if address.is_empty() {
+        page_url.clone()
+    } else {
+        urls::resolve(base, address)?
+    };
+    if address.contains('#') && url == *page_url {
+        return None;
+    }
+    let url = url.into();
+    Some(MetaRefresh { seconds, url })
+}
+
 /// The style sheets, scripts and fonts that a page asks for, once each. The
 /// images are among its links.
 fn loads(doc: &Html, base: &Url) -> Vec<Load> {
@@ -315,6 +360,12 @@ pub fn parse(html: &str, page_url: &Url) -> HtmlData {
         .collect();
     data.canonical_count = canonicals.len();
     data.canonical = canonicals.into_iter().next();
+
+    // The first one that can be understood is the one that counts.
+    data.meta_refresh = doc
+        .select(&REFRESH)
+        .filter_map(|el| el.value().attr("content"))
+        .find_map(|content| meta_refresh(content, &base, page_url));
 
     data.hreflang = doc
         .select(&HREFLANG)
@@ -465,6 +516,57 @@ mod tests {
             PAGE,
             &Url::parse("https://shop.test/zapatos?color=rojo").unwrap(),
         )
+    }
+
+    #[test]
+    fn meta_refresh_as_browsers_read_it() {
+        let url = Url::parse("https://a.com/dir/old").unwrap();
+        let read = |head: &str| {
+            let html = format!("<html><head>{head}</head><body>Hi</body></html>");
+            let found = parse(&html, &url).meta_refresh;
+            found.map(|found| (found.seconds, found.url))
+        };
+        for (content, seconds, to) in [
+            ("0; url=/new", 0, "https://a.com/new"),
+            ("5;URL='new#top'", 5, "https://a.com/dir/new"),
+            ("0;url=&quot;https://b.com/x&quot; ", 0, "https://b.com/x"),
+            (" 3 , Url = /new", 3, "https://a.com/new"),
+            ("0 /new", 0, "https://a.com/new"),
+            ("0;/new", 0, "https://a.com/new"),
+            ("0;urls/x", 0, "https://a.com/dir/urls/x"),
+            ("1.5; url=/new", 1, "https://a.com/new"),
+            (".5; url=/new", 0, "https://a.com/new"),
+            ("99999999999; url=/new", u32::MAX, "https://a.com/new"),
+            // It reloads.
+            ("30", 30, "https://a.com/dir/old"),
+            ("30;", 30, "https://a.com/dir/old"),
+            ("30; url=", 30, "https://a.com/dir/old"),
+            ("30; url=old", 30, "https://a.com/dir/old"),
+        ] {
+            let head = format!(r#"<meta http-equiv="Refresh" content="{content}">"#);
+            assert_eq!(read(&head), Some((seconds, to.into())), "{content}");
+        }
+        for ignored in [
+            "",
+            "url=/new",
+            "-1; url=/new",
+            "5x; url=/new",
+            "0; url=javascript:x()",
+            "0; url=#top",
+            "0; url=old#top",
+        ] {
+            let head = format!(r#"<meta http-equiv="refresh" content="{ignored}">"#);
+            assert_eq!(read(&head), None, "{ignored}");
+        }
+        let tag = |content: &str| format!(r#"<meta http-equiv="refresh" content="{content}">"#);
+        // The first one that is valid, and relative to the base.
+        let several = tag("x") + &tag("0; url=/first") + &tag("0; url=/second");
+        assert_eq!(read(&several), Some((0, "https://a.com/first".into())));
+        let based = r#"<base href="https://a.com/en/">"#.to_string() + &tag("0; url=home");
+        assert_eq!(read(&based), Some((0, "https://a.com/en/home".into())));
+        // For browsers without JavaScript, which are not the ones that matter.
+        let no_script = format!("<noscript>{}</noscript>", tag("0; url=/no-js"));
+        assert_eq!(read(&no_script), None);
     }
 
     #[test]

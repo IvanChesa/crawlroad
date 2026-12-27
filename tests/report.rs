@@ -339,7 +339,8 @@ async fn links_are_told_in_every_file() {
             "content_encoding",
             "cache_control",
             "loaded_as",
-            "loaded_by"
+            "loaded_by",
+            "meta_refresh"
         ]
     );
     let mut total = 0.0;
@@ -673,4 +674,59 @@ async fn the_report_has_the_types_of_each_page() {
     );
     // What the rules look at stays inside.
     assert!(!shoe.contains_key("json_ld_items"));
+}
+
+/// A meta refresh in the files: where the page goes, and the way to the one
+/// behind it.
+#[tokio::test]
+async fn the_report_has_the_meta_refresh_of_each_page() {
+    let site = serve(|_| {
+        let to = |content: &str| format!(r#"<meta http-equiv="refresh" content="{content}">"#);
+        HashMap::from([
+            (
+                "/",
+                html(
+                    "The start page of the site",
+                    "",
+                    r#"<a href="/old">Old</a> <a href="/slow">Slow</a>"#,
+                ),
+            ),
+            (
+                "/old",
+                html("Nobody reads this page", &to("0; url=/new"), ""),
+            ),
+            ("/new", html("The page behind the old one", "", "")),
+            (
+                "/slow",
+                html("Some people read this one", &to("5; url=/late"), ""),
+            ),
+            ("/late", html("The page behind the slow one", "", "")),
+        ])
+    })
+    .await;
+    let (_, files) = crawl_to("refresh", &[&site.url("/")]).await;
+    let data = data(&files["report.html"]);
+    let pages = data["pages"].as_array().unwrap();
+    let position = |path: &str| {
+        let url = site.url(path);
+        pages.iter().position(|page| page["u"] == url).unwrap()
+    };
+    let (old, new) = (&pages[position("/old")], &pages[position("/new")]);
+    assert_eq!(old["h"]["rf"], serde_json::json!([0, position("/new")]));
+    assert_eq!(old["why"], "meta refresh");
+    assert_eq!(new["via"], position("/old"));
+    assert_eq!(pages[position("/late")]["via"], position("/slow"));
+    assert_eq!(new["h"].get("rf"), None);
+
+    let mut csv = csv::Reader::from_reader(files["pages.csv"].as_bytes());
+    let last = csv.headers().unwrap().len() - 1;
+    assert_eq!(&csv.headers().unwrap()[last], "meta_refresh");
+    let rows: HashMap<String, String> = csv
+        .records()
+        .map(|row| row.unwrap())
+        .map(|row| (row[0].to_string(), row[last].to_string()))
+        .collect();
+    let slow = format!("5; url={}", site.url("/late"));
+    assert_eq!(rows[&site.url("/slow")], slow);
+    assert_eq!(rows[&site.url("/new")], "");
 }
