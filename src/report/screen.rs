@@ -5,8 +5,9 @@ use std::path::Path;
 
 use crate::NAME;
 use crate::checks::Severity;
-use crate::config::Settings;
+use crate::config::{Mode, Settings};
 use crate::explanations::Lang;
+use crate::report::sitemap_xml::Saved;
 
 /// A noun, for one and for any other number.
 pub(super) struct Noun(&'static str, &'static str);
@@ -29,6 +30,9 @@ pub(super) struct Words {
     pub blocked: &'static str,
     pub external_urls: &'static str,
     pub config_file: &'static str,
+    pub mode: &'static str,
+    pub own_headers: &'static str,
+    pub extracted: &'static str,
     // Their values.
     /// "312 in 9.4 s"
     pub in_time: &'static str,
@@ -40,9 +44,13 @@ pub(super) struct Words {
     limits_changed: Noun,
     rules_off: Noun,
     exclusions: Noun,
+    fields: Noun,
     nothing_changed: &'static str,
     pub interrupted: &'static str,
     pub truncated: &'static str,
+    /// The same, when links are not followed.
+    pub list_truncated: &'static str,
+    pub links_not_followed: &'static str,
     // What was found.
     headings: [&'static str; 3],
     pub errors: Noun,
@@ -65,6 +73,9 @@ const ENGLISH: Words = Words {
     blocked: "Blocked by robots",
     external_urls: "External URLs",
     config_file: "Settings file",
+    mode: "Mode",
+    own_headers: "Own headers",
+    extracted: "Extracted",
     in_time: "in",
     indexable: Noun("indexable", "indexable"),
     robots_failed: "could not be fetched",
@@ -74,9 +85,14 @@ const ENGLISH: Words = Words {
     limits_changed: Noun("limit changed", "limits changed"),
     rules_off: Noun("rule turned off", "rules turned off"),
     exclusions: Noun("URL pattern excluded", "URL patterns excluded"),
+    fields: Noun("field to extract", "fields to extract"),
     nothing_changed: "it changes nothing",
     interrupted: "Stopped before the end: the figures below are partial.",
     truncated: "The page limit was reached: raise --max-pages to crawl the whole site.",
+    list_truncated: "The page limit was reached: raise --max-pages to crawl all of them.",
+    links_not_followed: "Links were not followed, so what needs the whole site was not checked: orphan\n  \
+                         pages, clicks from the start, few links in, link score, similar pages, pages\n  \
+                         with little text, what a missing page answers, images and files.",
     headings: ["ERRORS", "WARNINGS", "NOTICES"],
     errors: Noun("error", "errors"),
     warnings: Noun("warning", "warnings"),
@@ -97,6 +113,9 @@ const SPANISH: Words = Words {
     blocked: "Bloqueadas (robots)",
     external_urls: "URL externas",
     config_file: "Archivo de ajustes",
+    mode: "Modo",
+    own_headers: "Cabeceras propias",
+    extracted: "Extraído",
     in_time: "en",
     indexable: Noun("indexable", "indexables"),
     robots_failed: "sin respuesta",
@@ -106,9 +125,15 @@ const SPANISH: Words = Words {
     limits_changed: Noun("límite cambiado", "límites cambiados"),
     rules_off: Noun("regla desactivada", "reglas desactivadas"),
     exclusions: Noun("patrón de URL excluido", "patrones de URL excluidos"),
+    fields: Noun("campo por extraer", "campos por extraer"),
     nothing_changed: "no cambia nada",
     interrupted: "El rastreo se detuvo antes de terminar: las cifras son parciales.",
     truncated: "Se alcanzó el límite de URL: sube --max-pages para rastrear la web entera.",
+    list_truncated: "Se alcanzó el límite de URL: sube --max-pages para rastrearlas todas.",
+    links_not_followed: "No se han seguido los enlaces, así que no se ha comprobado lo que necesita la web\n  \
+                         entera: páginas huérfanas, clics desde el inicio, pocos enlaces entrantes,\n  \
+                         puntuación de enlace, páginas parecidas o con poco texto, qué responde una\n  \
+                         página que no existe, imágenes y archivos.",
     headings: ["ERRORES", "AVISOS", "NOTAS"],
     errors: Noun("error", "errores"),
     warnings: Noun("aviso", "avisos"),
@@ -147,6 +172,55 @@ pub(super) fn crawl_delay(seconds: &str, lang: Lang) -> String {
     }
 }
 
+/// Which URLs were asked for, when it was not by following links.
+pub(super) fn mode(settings: &Settings, in_sitemaps: usize, lang: Lang) -> Option<String> {
+    let urls = |n| Words::of(lang).urls.count(n, lang);
+    Some(match (settings.mode, lang) {
+        (Mode::Site, _) => return None,
+        (Mode::List, Lang::En) => format!("a list of {}", urls(settings.list_urls)),
+        (Mode::List, Lang::Es) => format!("una lista de {}", urls(settings.list_urls)),
+        (Mode::Sitemap, Lang::En) => format!("only the sitemaps, with {}", urls(in_sitemaps)),
+        (Mode::Sitemap, Lang::Es) => format!("solo los sitemaps, con {}", urls(in_sitemaps)),
+    })
+}
+
+/// "Cookie, X-Preview (only to https://a.com)". Never their values. `elsewhere`
+/// counts the URLs of the site that are not on `origin`.
+pub(super) fn own_headers(names: &[String], origin: &str, elsewhere: usize, lang: Lang) -> String {
+    let names = names.join(", ");
+    let urls = Words::of(lang).urls.count(elsewhere, lang);
+    match (lang, elsewhere) {
+        (Lang::En, 0) => format!("{names} (only to {origin})"),
+        (Lang::Es, 0) => format!("{names} (solo a {origin})"),
+        (Lang::En, _) => {
+            format!("{names} (only to {origin}: {urls} on other origins went without them)")
+        }
+        (Lang::Es, _) => {
+            format!("{names} (solo a {origin}: {urls} de otros orígenes, sin ellas)")
+        }
+    }
+}
+
+/// "price on 120 pages".
+pub(super) fn extracted(name: &str, pages: usize, too_long: bool, lang: Lang) -> String {
+    let count = lang.number(pages);
+    let mut text = match (lang, pages) {
+        (Lang::En, 0) => format!("{name} on no page"),
+        (Lang::En, 1) => format!("{name} on 1 page"),
+        (Lang::En, _) => format!("{name} on {count} pages"),
+        (Lang::Es, 0) => format!("{name} en ninguna página"),
+        (Lang::Es, 1) => format!("{name} en 1 página"),
+        (Lang::Es, _) => format!("{name} en {count} páginas"),
+    };
+    if too_long {
+        text.push_str(match lang {
+            Lang::En => " (it took too long and was not looked for on the rest)",
+            Lang::Es => " (tardaba demasiado y no se ha buscado en el resto)",
+        });
+    }
+    text
+}
+
 /// What the settings file changed: "1 limit changed, 2 rules turned off".
 pub(super) fn config_file(settings: &Settings, lang: Lang) -> String {
     let words = Words::of(lang);
@@ -154,6 +228,7 @@ pub(super) fn config_file(settings: &Settings, lang: Lang) -> String {
         (&words.limits_changed, settings.limits.changed().len()),
         (&words.rules_off, settings.disabled_rules.len()),
         (&words.exclusions, settings.exclude.len()),
+        (&words.fields, settings.extract.len()),
     ]
     .iter()
     .filter(|(_, n)| *n > 0)
@@ -187,15 +262,16 @@ pub(super) fn explain_hint(lang: Lang) -> String {
 }
 
 /// Where the files are or, without a folder, how to get them.
-pub(super) fn output(dir: Option<&Path>, lang: Lang) -> String {
+pub(super) fn output(dir: Option<&Path>, extracted: bool, lang: Lang) -> String {
+    let extracted = if extracted { "extracted.csv, " } else { "" };
     match (dir.map(Path::display), lang) {
         (Some(dir), Lang::En) => format!(
-            "Full report in {dir}: open report.html (pages.csv, links.csv, issues.csv and \
-             crawl.json have the data)"
+            "Full report in {dir}: open report.html (pages.csv, links.csv, {extracted}issues.csv \
+             and crawl.json have the data)"
         ),
         (Some(dir), Lang::Es) => format!(
             "Informe completo en {dir}: abre report.html (los datos están en pages.csv, \
-             links.csv, issues.csv y crawl.json)"
+             links.csv, {extracted}issues.csv y crawl.json)"
         ),
         (None, Lang::En) => {
             "Add --output DIR to save the full report as HTML, CSV and JSON.".into()
@@ -204,6 +280,84 @@ pub(super) fn output(dir: Option<&Path>, lang: Lang) -> String {
             "Añade --output CARPETA para guardar el informe completo en HTML, CSV y JSON.".into()
         }
     }
+}
+
+/// What `--save-sitemap` wrote, and what is not in it.
+pub(super) fn sitemap_saved(path: &Path, saved: &Saved, lang: Lang) -> String {
+    let words = Words::of(lang);
+    let urls = |n| words.urls.count(n, lang);
+    let Saved {
+        parts,
+        origin,
+        elsewhere,
+        too_long,
+        failed,
+        ..
+    } = saved;
+    let path = path.display();
+    let count = urls(saved.urls);
+    let mut text = match (lang, parts.first(), parts.last()) {
+        (Lang::En, Some(first), Some(last)) => format!(
+            "Sitemap in {path}: {count}, in {} files from {} to {}. {path} is the index, and it \
+             expects them in {origin}/.",
+            parts.len(),
+            first.display(),
+            last.display()
+        ),
+        (Lang::Es, Some(first), Some(last)) => format!(
+            "Sitemap en {path}: {count}, en {} archivos, de {} a {}. {path} es el índice, y los \
+             espera en {origin}/.",
+            parts.len(),
+            first.display(),
+            last.display()
+        ),
+        (Lang::En, ..) => format!("Sitemap in {path}: {count}."),
+        (Lang::Es, ..) => format!("Sitemap en {path}: {count}."),
+    };
+    let mut note = |said: bool, english: String, spanish: String| {
+        if said {
+            text.push_str("\n  ");
+            text.push_str(match lang {
+                Lang::En => &english,
+                Lang::Es => &spanish,
+            });
+        }
+    };
+    note(
+        *failed > 0,
+        format!(
+            "{} gave no answer, a server error or an answer that cannot be read, so it does \
+             not have them: crawl again when the site is well.",
+            urls(*failed)
+        ),
+        format!(
+            "Sin contar {}, por falta de respuesta, error del servidor o respuesta que no se \
+             puede leer: repite el rastreo cuando la web vaya bien.",
+            urls(*failed)
+        ),
+    );
+    note(
+        *elsewhere > 0,
+        format!(
+            "{} not on {origin} left out: they need a sitemap of their own.",
+            urls(*elsewhere)
+        ),
+        format!(
+            "Sin contar {} de fuera de {origin}: necesitan su propio sitemap.",
+            urls(*elsewhere)
+        ),
+    );
+    note(
+        *too_long > 0,
+        format!("{} left out for being too long.", urls(*too_long)),
+        format!("Sin contar {}, por ser demasiado largas.", urls(*too_long)),
+    );
+    note(
+        saved.ignored_robots,
+        "robots.txt was ignored: it may have URLs that search engines cannot read.".into(),
+        "Se ha ignorado robots.txt: puede tener URL que los buscadores no pueden leer.".into(),
+    );
+    text
 }
 
 /// How the crawl is going: what is done and what is waiting.
@@ -233,6 +387,9 @@ mod tests {
                 words.blocked,
                 words.external_urls,
                 words.config_file,
+                words.mode,
+                words.own_headers,
+                words.extracted,
             ] {
                 assert!(label.chars().count() < 20, "{lang:?}: {label}");
             }

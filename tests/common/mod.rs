@@ -27,6 +27,8 @@ pub struct Site {
     hits: Arc<Mutex<Vec<String>>>,
     /// The Authorization header of each request, in the same order.
     auth: Arc<Mutex<Vec<Option<String>>>>,
+    /// Each request with all of its headers, in the same order.
+    heads: Arc<Mutex<Vec<String>>>,
 }
 
 impl Site {
@@ -47,6 +49,11 @@ impl Site {
     pub fn authorizations(&self) -> Vec<Option<String>> {
         self.auth.lock().unwrap().clone()
     }
+
+    /// Each request with all of its headers.
+    pub fn requests(&self) -> Vec<String> {
+        self.heads.lock().unwrap().clone()
+    }
 }
 
 /// Serve `routes` (built from the listening address) on a free local port.
@@ -57,14 +64,17 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
     let routes = Arc::new(routes(addr));
     let hits = Arc::new(Mutex::new(Vec::new()));
     let auth = Arc::new(Mutex::new(Vec::new()));
+    let heads = Arc::new(Mutex::new(Vec::new()));
 
     let log = hits.clone();
     let auth_log = auth.clone();
+    let heads_log = heads.clone();
     tokio::spawn(async move {
         while let Ok((mut socket, _)) = listener.accept().await {
             let routes = routes.clone();
             let log = log.clone();
             let auth_log = auth_log.clone();
+            let heads_log = heads_log.clone();
             tokio::spawn(async move {
                 let mut request = Vec::new();
                 let mut chunk = [0u8; 2048];
@@ -75,6 +85,7 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
                     }
                 }
                 let request = String::from_utf8_lossy(&request);
+                heads_log.lock().unwrap().push(request.to_string());
                 let path = request.split_whitespace().nth(1).unwrap_or("/");
                 // As a proxy, it is asked for whole URLs.
                 let path = match path.strip_prefix("http://") {
@@ -125,7 +136,12 @@ pub async fn serve(routes: impl FnOnce(SocketAddr) -> HashMap<&'static str, Repl
         }
     });
 
-    Site { addr, hits, auth }
+    Site {
+        addr,
+        hits,
+        auth,
+        heads,
+    }
 }
 
 /// A page with nothing to complain about, plus `extra_head` and `body`.

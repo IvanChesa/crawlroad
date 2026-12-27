@@ -96,6 +96,7 @@ const markOf = (p, lens) =>
 
 // ------------------------------------------------------------ state
 let R = null; // the prepared report
+let NAMED = null; // 'list' or 'sitemap' when only the URLs named there were asked for
 const S = { lens: 'response', hlKey: null, hl: null, sheet: null };
 const T = { q: '', resp: 'all', issue: 'any', kind: 'all', sort: 'issues', dir: -1, page: 0, rows: [], ruleSet: null };
 const M = { pitch: 0, cols: 0, bands: [] };
@@ -135,6 +136,7 @@ function prepare(m) {
     if (p) { p[SEV_KEY[rule.sev]]++; p.iss.push(row); rule.pages.push(row[1]); }
   }
   R = { m, origin, pages, rules, index: new Map(), host: new URL(m.seed).host };
+  NAMED = m.settings.mode ?? null;
   const linked = new Map(), unlinked = [], external = [];
   pages.forEach((p, i) => {
     p.i = i;
@@ -155,7 +157,8 @@ function prepare(m) {
     name: d === 0 ? TEXT.startPage : TEXT.clicksFromStart(d),
   }));
   if (unlinked.length) {
-    const kind = unlinked.some((i) => !pages[i].sm && pages[i].hb) ? 'unlinkedVersions' : 'unlinked';
+    // Without following links there are no clicks to count, and no links to miss.
+    const kind = NAMED ?? (unlinked.some((i) => !pages[i].sm && pages[i].hb) ? 'unlinkedVersions' : 'unlinked');
     R.bands.push({ kind, cells: unlinked.sort(byUrl), name: TEXT[kind].name });
   }
   if (external.length) R.bands.push({ kind: 'external', cells: external.sort(byUrl), name: TEXT.external.name });
@@ -166,7 +169,7 @@ function prepare(m) {
 // ------------------------------------------------------------ masthead
 /** The words that do not depend on the crawl. */
 function renderWords() {
-  for (const el of document.querySelectorAll('[data-t]')) el.innerHTML = TEXT.pageHtml[el.dataset.t].replace('{tool}', R.m.tool);
+  for (const el of document.querySelectorAll('[data-t]')) el.innerHTML = ((NAMED && TEXT.namedHtml[el.dataset.t]) ?? TEXT.pageHtml[el.dataset.t]).replace('{tool}', R.m.tool);
   for (const el of document.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', TEXT.pageLabels[el.dataset.tLabel]);
   for (const el of document.querySelectorAll('[data-t-hint]')) el.placeholder = TEXT.pageLabels[el.dataset.tHint];
 }
@@ -191,12 +194,12 @@ function renderMast() {
 
   const broken = sm.client_errors + sm.server_errors + sm.failed_requests;
   const files = sm.internal_urls - sm.html_pages - sm.redirects - broken - sm.blocked_by_robots;
-  $('#m-lede').textContent = TEXT.lede(m.tool, m.seed, sm, broken, files, TEXT.duration(m.duration))
+  $('#m-lede').textContent = TEXT.lede(m.tool, m.seed, sm, broken, files, TEXT.duration(m.duration), NAMED)
     + (m.settings.disabled_rules ? ` ${TEXT.rulesOff(m.settings.disabled_rules.length)}` : '');
 
   const partial = $('#m-partial');
   partial.hidden = !(m.truncated || m.interrupted);
-  partial.textContent = m.truncated ? TEXT.truncated(m.settings.max_pages) : m.interrupted ? TEXT.interrupted : '';
+  partial.textContent = m.truncated ? TEXT.truncated(m.settings.max_pages, NAMED) : m.interrupted ? TEXT.interrupted : '';
 
   const urlsWith = (sev) => new Set(R.rules.filter((r) => r.sev === sev).flatMap((r) => r.pages)).size;
   const passed = R.rules.filter((r) => !r.rows.length).length;
@@ -216,7 +219,7 @@ function fitHost() {
   if (need > have && have > 0) h1.style.fontSize = `${Math.max(34, Math.floor((size * have) / need))}px`;
 }
 
-// ------------------------------------------------------------ depth map
+// ------------------------------------------------------------ the map
 function renderMap() {
   const host = $('#roadbook');
   host.classList.add('is-fresh');
@@ -411,7 +414,7 @@ const SHOW_FIRST = 10, SHOW_MORE = 100;
 
 function renderFix() {
   const found = R.rules.filter((r) => r.rows.length), quiet = R.rules.filter((r) => !r.rows.length);
-  $('#fix-lede').textContent = TEXT.fixLede(R.rules.length, found.length);
+  $('#fix-lede').textContent = TEXT.fixLede(R.rules.length, found.length) + (NAMED ? ` ${TEXT.notRun}` : '');
   $('#fix-body').innerHTML = SEV.map((sev) => {
     const rules = found.filter((r) => r.sev === sev);
     const finds = rules.reduce((sum, r) => sum + r.rows.length, 0);
@@ -471,7 +474,7 @@ const linksIn = (p) => (onlyLoaded(p) ? null : p.n ?? 0);
 
 // `val` is what a column sorts by. URLs with no value go last in both directions.
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0), byNumber = (a, b) => a - b;
-const COLS = [
+let COLS = [
   { key: 'url', val: (p) => p.u, cmp: byText },
   { key: 'status', val: (p) => p.s, cmp: byNumber },
   { key: 'depth', num: true, val: (p) => p.d, cmp: byNumber },
@@ -483,6 +486,10 @@ const COLS = [
 ].map((c) => ({ ...c, ...TEXT.columns[c.key] }));
 
 function renderTableTools() {
+  if (NAMED) {
+    COLS = COLS.filter((c) => c.key !== 'depth' && c.key !== 'inl');
+    for (const col of document.querySelectorAll('.c-depth, .c-inl')) col.remove();
+  }
   $('#t-resp').innerHTML = [{ key: 'all', label: TEXT.all, test: () => true }, ...LENSES.response].map((g) => {
     const n = R.pages.filter(g.test).length;
     return n ? `<button type="button" class="chip" data-resp="${g.key}">${g.sign ? sign(g.sign) : ''}<span>${g.label}</span><b>${num(n)}</b></button>` : '';
@@ -517,9 +524,9 @@ function rowHtml(p) {
     `<span class="iss">${sign(SEV_SIGN[s])}${num(p[SEV_KEY[s]])}<span class="vh"> ${TEXT.severity[s].noun(p[SEV_KEY[s]])}</span></span>`).join('');
   return `<tr data-row="${p.i}"><td class="col-url">${urlButton(p.i, 'table')}<span class="sub only-narrow">${about}</span></td>`
     + `<td class="col-status"><span class="st">${sign(markOf(p, 'response'))}${esc(statusShort(p))}</span></td>`
-    + `<td class="col-depth num">${p.d ?? ''}</td><td class="col-index">${indexable}</td>`
+    + (NAMED ? '' : `<td class="col-depth num">${p.d ?? ''}</td>`) + `<td class="col-index">${indexable}</td>`
     + `<td class="col-title">${quiet ? `<span class="sub">${about}</span>` : about}</td>`
-    + `<td class="col-issues">${found}</td><td class="col-ms num">${ms(p.ms)}</td><td class="col-inl num">${onlyLoaded(p) ? '' : num(p.n ?? 0)}</td></tr>`;
+    + `<td class="col-issues">${found}</td><td class="col-ms num">${ms(p.ms)}</td>` + (NAMED ? '' : `<td class="col-inl num">${onlyLoaded(p) ? '' : num(p.n ?? 0)}</td>`) + '</tr>';
 }
 
 function renderTable() {
@@ -578,10 +585,11 @@ function renderAbout() {
       [A.ranToTheEnd, m.truncated ? A.stoppedAtLimit(st.max_pages) : m.interrupted ? A.wasInterrupted : TEXT.yes],
     ])],
     [A.settings, facts([
+      NAMED && [A.mode, A.modes[NAMED](st.list_urls)],
       [A.concurrency, num(st.concurrency)],
       [A.delay, st.delay_ms ? `${num(st.delay_ms)}\u00a0ms` : TEXT.none],
       [A.maxPages, num(st.max_pages)],
-      [A.maxDepth, st.max_depth == null ? TEXT.none : A.maxDepthValue(st.max_depth)],
+      !NAMED && [A.maxDepth, st.max_depth == null ? TEXT.none : A.maxDepthValue(st.max_depth)],
       [A.timeout, A.timeoutValue(st.timeout_secs)],
       [A.robots, st.respect_robots ? A.obeyed : A.ignored],
       [A.sitemaps, st.use_sitemaps ? A.read : A.notRead],
@@ -592,12 +600,14 @@ function renderAbout() {
       [A.exclude, filter(st.exclude)],
       [A.userAgent, `<span class="u">${brk(st.user_agent)}</span>`],
       st.credentials && [A.access, A.credentials],
+      st.headers && [A.headers, `${st.headers.map((name) => `<code>${esc(name)}</code>`).join(', ')}. ${A.headersOnlyHtml(esc(R.origin))}`],
+      st.extract && [A.extract, st.extract.map((field) => esc(field.name)).join(', ')],
       st.limits && [A.limits, Object.entries(st.limits).map(([name, value]) => `<code>${esc(name)}</code> = ${value}`).join('<br>')],
       st.disabled_rules && [A.rulesOff, st.disabled_rules.map((code) => `<code>${esc(code)}</code>`).join(', ')],
     ])],
     [A.files, facts(files)],
-    [A.howToRead, `<ul>${A.notes(m.limits).map((note) => `<li>${note}</li>`).join('')}</ul>`],
-    [A.again, `<p>${A.command}</p><pre><code>${esc(m.command)}</code></pre>${m.config ? `<p>${A.needsFileHtml(esc(m.config[0]))}</p><pre><code>${esc(m.config[1].trim())}</code></pre>` : ''}<p>${A.madeWithHtml(esc(m.tool), esc(m.version))}</p>`],
+    [A.howToRead, `<ul>${A.notes(m.limits, NAMED).map((note) => `<li>${note}</li>`).join('')}</ul>`],
+    [A.again, `<p>${A.command}</p><pre><code>${esc(m.command)}</code></pre>${m.list_file ? `<p>${A.needsListHtml(esc(m.list_file))}</p>` : ''}${m.headers_file ? `<p>${A.needsHeadersHtml(esc(m.headers_file))}</p>` : ''}${m.config ? `<p>${A.needsFileHtml(esc(m.config[0]))}</p><pre><code>${esc(m.config[1].trim())}</code></pre>` : ''}<p>${A.madeWithHtml(esc(m.tool), esc(m.version), !!st.extract)}</p>`],
   ].map(([title, body]) => `<div><h3>${title}</h3>${body}</div>`).join('');
 }
 
@@ -711,6 +721,15 @@ function sheetBody(p) {
     ]));
   }
 
+  if (p.xt) {
+    out.push(`<h2>${W.extracted}</h2>`, facts(p.xt.map((found, k) => [
+      esc(R.m.settings.extract[k].name),
+      !found ? W.tookTooLong
+      : !found[1] ? TEXT.none
+      : found[0].map((value) => said(p, value)).join('<br>') + (found[1] > found[0].length ? `<br>…${aside(W.valuesOf(found[0].length, found[1]))}` : ''),
+    ])));
+  }
+
   if (p.lo) {
     const at = (to) => (typeof to === 'number' ? urlButton(to) : `<span class="u">${esc(to)}</span>`);
     out.push(`<h2>${W.use}</h2>`, facts([
@@ -724,8 +743,8 @@ function sheetBody(p) {
 
   const redirecting = redirectingTo(p);
   out.push(`<h2>${W.links}</h2>`, facts([
-    !p.x && [W.clicks, p.d ?? W.notLinked],
-    [W.linkedFrom, redirecting.length ? W.onlyRedirected : W.pages(p.n ?? 0)],
+    !p.x && !NAMED && [W.clicks, p.d ?? W.notLinked],
+    [W.linkedFrom, NAMED ? W.pagesHere(p.n ?? 0) : redirecting.length ? W.onlyRedirected : W.pages(p.n ?? 0)],
     p.ls != null && [W.linkScore, W.linkScoreValue(p.ls)],
     h && [W.linksOut, W.linksOutValue(h.li ?? 0, h.le ?? 0)],
   ]));
@@ -810,7 +829,7 @@ function onClick(e) {
   const d = t.dataset;
   if (d.page != null) return openSheet(+d.page, d.ctx, t.closest('#sheet') ? S.sheet : null);
 
-  // depth map
+  // map
   if (d.group) {
     setHighlight(S.hlKey === `g:${d.group}` ? null : `g:${d.group}`, true);
     return $(`#legend [data-group="${d.group}"]`)?.focus();

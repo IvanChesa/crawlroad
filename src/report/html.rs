@@ -22,14 +22,15 @@ use super::Summary;
 use crate::checks::links::DEEP_CLICKS;
 use crate::checks::metadata::{DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN};
 use crate::checks::responses::SLOW_MS;
-use crate::checks::{Issue, RULES, Rule};
-use crate::config::Settings;
+use crate::checks::{Issue, rules_in};
+use crate::config::{LIST_FILE, Mode, Settings};
 use crate::config_file::CONFIG_FILE;
 use crate::detail::{Part, failure};
 use crate::explanations::{Lang, explanation_for, title_for};
 use crate::model::{
     CrawlResult, HreflangSource, HtmlData, LinkKind, LoadKind, Page, RobotsInfo, SitemapFile,
 };
+use crate::own_headers::HEADERS_FILE;
 use crate::{BRAND, REPOSITORY};
 
 const PAGE: &str = include_str!("assets/report.html");
@@ -46,6 +47,8 @@ const HREFLANG_MAX: usize = 100;
 const NAMED_BY_MAX: usize = 12;
 /// Main headings listed for each page.
 const H1_MAX: usize = 10;
+/// Values listed of each field that was extracted.
+const EXTRACTED_MAX: usize = 10;
 /// Texts taken from a page are cut at this length, so that one page with a
 /// huge title cannot make the report unreadable.
 const TEXT_MAX: usize = 1000;
@@ -206,6 +209,11 @@ struct Data<'a> {
     /// The name of the settings file that `command` needs, and what it says.
     #[serde(skip_serializing_if = "Option::is_none")]
     config: Option<[&'a str; 2]>,
+    /// The other files that `command` needs: a list of URLs and one of headers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    list_file: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    headers_file: Option<&'static str>,
     settings: &'a Settings,
     /// Seconds.
     duration: f64,
@@ -217,7 +225,7 @@ struct Data<'a> {
     summary: Summary,
     limits: Limits,
     /// Code, severity, title, what it means, why it matters, how to fix it. Only
-    /// the rules that were on.
+    /// the rules that ran.
     rules: Vec<[Cow<'static, str>; 6]>,
     pages: Vec<PageRow<'a>>,
     issues: Vec<IssueRow<'a>>,
@@ -318,10 +326,18 @@ struct PageRow<'a> {
     hb: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     hbn: Option<usize>,
+    /// What each field of `settings.extract` found.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    xt: Vec<Option<Values<'a>>>,
     /// Only for pages that were read.
     #[serde(skip_serializing_if = "Option::is_none")]
     h: Option<HtmlRow<'a>>,
 }
+
+/// The first values of a field, and how many there are. `None` in its place
+/// means that it took too long.
+#[derive(Serialize)]
+struct Values<'a>(Vec<Cow<'a, str>>, usize);
 
 #[derive(Serialize)]
 struct LoadedRow<'a> {
@@ -483,7 +499,7 @@ impl<'a> Data<'a> {
             .map(|(i, page)| (page.url.as_str(), i))
             .collect();
         let limits = &crawl.settings.limits;
-        let rules = rules_on(crawl)
+        let rules = rules_in(&crawl.settings)
             .map(|rule| {
                 let texts = explanation_for(rule, lang, limits);
                 [
@@ -504,6 +520,8 @@ impl<'a> Data<'a> {
             started: &crawl.started,
             command: command(crawl, lang),
             config: crawl.config.as_deref().map(|text| [CONFIG_FILE, text]),
+            list_file: (crawl.settings.mode == Mode::List).then_some(LIST_FILE),
+            headers_file: (!crawl.settings.headers.is_empty()).then_some(HEADERS_FILE),
             settings: &crawl.settings,
             duration: crawl.duration.as_secs_f64(),
             truncated: crawl.truncated,
@@ -523,12 +541,6 @@ impl<'a> Data<'a> {
             issues: issue_rows(crawl, issues, &index, lang),
         }
     }
-}
-
-/// The rules that `crawl` was judged with.
-fn rules_on(crawl: &CrawlResult) -> impl Iterator<Item = &'static Rule> {
-    let off = &crawl.settings.disabled_rules;
-    RULES.iter().filter(|rule| !off.contains(&rule.code))
 }
 
 /// The command that repeats the crawl and writes this same report. The one in
@@ -693,8 +705,22 @@ fn page_rows<'a>(
                 hln: (versions > HREFLANG_MAX).then_some(versions),
                 hb: named_by,
                 hbn: (names > NAMED_BY_MAX).then_some(names),
+                xt: extracted(page),
                 h: page.html.as_ref().map(|html| html_row(page, html, index)),
             }
+        })
+        .collect()
+}
+
+/// The values of each field, cut like any other text of a page.
+fn extracted(page: &Page) -> Vec<Option<Values<'_>>> {
+    let fields = page.extracted.0.iter();
+    fields
+        .map(|(_, values)| {
+            let values = values.as_ref()?;
+            let first = values.iter().take(EXTRACTED_MAX);
+            let first = first.map(|value| clip(value).0).collect();
+            Some(Values(first, values.len()))
         })
         .collect()
 }
@@ -785,7 +811,7 @@ fn issue_rows<'a>(
     index: &HashMap<&str, usize>,
     lang: Lang,
 ) -> Vec<IssueRow<'a>> {
-    let rules: HashMap<&str, usize> = rules_on(crawl)
+    let rules: HashMap<&str, usize> = rules_in(&crawl.settings)
         .enumerate()
         .map(|(i, rule)| (rule.code, i))
         .collect();

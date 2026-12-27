@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::config::Settings;
+use crate::extract::Extracted;
 use crate::json_ld::{InvalidBlock, Items};
 use crate::main_text::MainText;
 
@@ -230,7 +231,8 @@ pub struct Page {
     pub url: String,
     pub internal: bool,
     /// Clicks from the start URL. `None` when the URL was only found in a
-    /// sitemap or in an hreflang annotation (nothing links to it).
+    /// sitemap or in an hreflang annotation (nothing links to it), and always
+    /// when the crawl does not follow links.
     pub depth: Option<u32>,
     pub status: Option<u16>,
     /// Why the request failed, when it did.
@@ -245,7 +247,8 @@ pub struct Page {
     pub in_sitemap: bool,
     pub x_robots_tag: Option<String>,
     /// How much the links of the site point to this page; the average is 1.
-    /// Only for the pages that were read. See [`crate::link_graph`].
+    /// Only for the pages that were read, and when links are followed. See
+    /// [`crate::link_graph`].
     pub link_score: Option<f64>,
     /// hreflang annotations in the `Link` header.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -272,6 +275,9 @@ pub struct Page {
     /// Who loads this URL, when it is a style sheet, a script or a font.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loaded: Option<Loaded>,
+    /// The fields of the settings file, for a page that was read.
+    #[serde(skip_serializing_if = "Extracted::is_empty")]
+    pub extracted: Extracted,
     pub html: Option<HtmlData>,
 }
 

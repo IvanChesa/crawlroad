@@ -23,7 +23,11 @@ texts are in the file with the same name in `src/explanations/`.
    of the family, with its phrase in both languages in `parts`.
 5. **Tests**, in the same file. `checks::testing` has pages, links and crawls to
    start from, and `assert_said` checks a finding in English, Spanish and JSON.
-6. **Documentation.** `README.md` ("What it checks") and `CHANGELOG.md`.
+6. **Does it need the whole site?** With `--list` and `--sitemap-only` links are
+   not followed, and there are no images nor files. If the rule would then say
+   something false, or nothing, add its code to `NEED_LINKS_FOLLOWED` in
+   `src/checks/mod.rs`.
+7. **Documentation.** `README.md` ("What it checks") and `CHANGELOG.md`.
 
 No order to keep: a new rule is reported after the older ones of its severity.
 Do not add it to `VERSION_0_1`.

@@ -608,7 +608,10 @@ async fn versions_out_of_reach_are_not_judged() {
         cfg.exclude = vec![regex::Regex::new("/(de|ca)$").unwrap()];
     })
     .await;
-    assert_eq!(about_others(&issues), Vec::<String>::new());
+    // Of the versions that no page links to, the ones that are not excluded are
+    // read and judged as usual.
+    let read = ["/blog-es", "/guia.pdf"].map(|path| site.url(path));
+    assert_eq!(about_others(&issues), read);
     assert_eq!(site.hits("/de"), 0);
 }
 

@@ -6,19 +6,19 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use reqwest::header::{
     ACCEPT, ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, DATE, EXPIRES,
     HeaderMap, HeaderValue, LINK, LOCATION, STRICT_TRANSPORT_SECURITY,
 };
-use reqwest::{Client, ClientBuilder, redirect};
+use reqwest::{Client, ClientBuilder, Response, redirect};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 use url::Url;
 
-use crate::config::{Config, Settings};
+use crate::config::{Config, Mode, Settings};
 use crate::loads::{Loads, Parent};
-use crate::model::{CrawlResult, Edge, LinkKind, Load, LoadKind, Page, RobotsInfo};
+use crate::model::{CrawlResult, Edge, LinkKind, Load, LoadKind, Page, RobotsInfo, SitemapFile};
 use crate::robots::Robots;
 use crate::urls::{self, Scope};
 use crate::{
@@ -28,6 +28,8 @@ use crate::{
 
 /// robots.txt is cut at this size, like Google does.
 const MAX_ROBOTS_BYTES: usize = 500 * 1024;
+/// Redirects followed to get to robots.txt or to a sitemap.
+const MAX_AUX_REDIRECTS: usize = 5;
 
 /// An address that no site has, to see what it answers then. It is always the
 /// same, so that whoever looks at the logs of the server knows what it is.
@@ -76,9 +78,11 @@ impl Frontier {
         }
     }
 
-    /// Queue a URL of the site that no page links to.
-    fn push_unlinked(&mut self, url: &str) {
-        if let Ok(url) = Url::parse(url) {
+    /// Queue a URL of the site that is not there because of a link.
+    fn push_unlinked(&mut self, url: &str, cfg: &Config) {
+        if let Ok(url) = Url::parse(url)
+            && cfg.passes_filters(url.as_str())
+        {
             self.push(Task {
                 url,
                 depth: None,
@@ -250,12 +254,11 @@ fn build_client(cfg: &Config) -> Result<Client> {
         .context("could not set up the HTTP client")
 }
 
-/// The one for robots.txt and the sitemaps, which are fetched following
-/// redirects.
+/// The one for robots.txt and the sitemaps. See [`get_following`].
 fn build_aux_client(cfg: &Config) -> Result<Client> {
     let headers = HeaderMap::from_iter([(ACCEPT, HeaderValue::from_static(PAGE))]);
     client_builder(cfg)
-        .redirect(redirect::Policy::limited(5))
+        .redirect(redirect::Policy::none())
         .default_headers(headers)
         .build()
         .context("could not set up the HTTP client")
@@ -276,9 +279,34 @@ fn robots_url(url: &Url) -> Url {
     robots
 }
 
+/// Ask for `url` and go where it redirects. Hop by hop, and not left to the HTTP
+/// library, because it would take the headers of [`Config::headers`] to other
+/// sites. If it fails, the reason.
+pub(crate) async fn get_following(
+    client: &Client,
+    mut url: Url,
+    cfg: &Config,
+) -> Result<Response, String> {
+    for _ in 0..=MAX_AUX_REDIRECTS {
+        let response = cfg.request(client, url.clone()).send().await;
+        let response = response.map_err(|error| describe_error(&error))?;
+        let next = match response.status().as_u16() {
+            301 | 302 | 303 | 307 | 308 => response.headers().get(LOCATION),
+            _ => None,
+        };
+        let next = next
+            .and_then(|location| url.join(&String::from_utf8_lossy(location.as_bytes())).ok())
+            .filter(|next| matches!(next.scheme(), "http" | "https"));
+        match next {
+            Some(next) => url = next,
+            None => return Ok(response),
+        }
+    }
+    Err("redirect failed: too many redirects".into())
+}
+
 async fn fetch_robots(client: &Client, url: &Url, cfg: &Config) -> Robots {
-    let request = client.get(cfg.authorized(robots_url(url)));
-    let Ok(response) = request.send().await else {
+    let Ok(response) = get_following(client, robots_url(url), cfg).await else {
         return Robots::allow_all(None);
     };
     let status = response.status().as_u16();
@@ -307,7 +335,7 @@ async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
 
     let started = Instant::now();
     let accept = if task.load.is_some() { ANYTHING } else { PAGE };
-    let request = client.get(cfg.authorized(task.url.clone()));
+    let request = cfg.request(client, task.url.clone());
     let mut response = match request.header(ACCEPT, accept).send().await {
         Ok(response) => response,
         Err(error) => {
@@ -419,6 +447,7 @@ async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
     let encoding = page.content_encoding.clone().unwrap_or_default();
     let max = cfg.max_body_bytes;
     let url = task.url.clone();
+    let extract = cfg.extract.clone();
     let failed = page.error.is_some();
     let done = tokio::task::spawn_blocking(move || {
         let (body, error) = headers::decompress(body, &encoding, max);
@@ -430,15 +459,18 @@ async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
         };
         // If nothing can be read, nothing is known of what the page says.
         let html = html.filter(|_| !(failed || error.is_some()) || !body.is_empty());
-        (body.len() as u64, error, html, loads)
+        let extracted = html.as_ref().filter(|_| !extract.is_empty());
+        let extracted = extracted.map(|_| extract.run(&text)).unwrap_or_default();
+        (body.len() as u64, error, html, loads, extracted)
     });
-    if let Ok((size, error, html, loads)) = done.await {
+    if let Ok((size, error, html, loads, extracted)) = done.await {
         page.size_bytes = Some(size);
         // What is cut cannot be undone to the end, and that is not an error.
         if let Some(error) = error.filter(|_| !cut) {
             page.error = Some(format!("bad response body: {error}"));
         }
         page.html = html;
+        page.extracted = extracted;
         fetched.loads = loads;
     }
     fetched
@@ -540,6 +572,41 @@ fn recompute_depths(seed: &str, pages: &mut [Page], edges: &[Edge]) {
     }
 }
 
+/// The URLs that a crawl of only the sitemaps asks for. That there are none is an
+/// error: a report about nothing would say that nothing is wrong.
+fn only_in_sitemaps(sitemaps: &Sitemaps, cfg: &Config) -> Result<Vec<String>> {
+    let read = |file: &&SitemapFile| file.status == Some(200);
+    if !sitemaps.files.iter().any(|file| read(&file)) {
+        let tried = sitemaps.files.iter().map(|file| {
+            let why = file.error.clone();
+            let why = why.or(file.status.map(|status| status.to_string()));
+            format!("{} ({})", file.url, why.unwrap_or_default())
+        });
+        bail!(
+            "there is no sitemap to read. Tried {}",
+            tried.collect::<Vec<_>>().join(", ")
+        );
+    }
+    let host = cfg.seed.host_str().unwrap_or_default();
+    if sitemaps.pages.is_empty() {
+        let pages = sitemaps.files.iter().filter(|file| !file.is_index);
+        match pages.map(|file| file.entries).sum::<usize>() {
+            0 => bail!("the sitemaps of {host} are empty"),
+            1 => bail!("the sitemaps of {host} have 1 URL, and it is not on {host}"),
+            n => bail!("the sitemaps of {host} have {n} URLs, and none is on {host}"),
+        }
+    }
+    let wanted = sitemaps.pages.iter().filter(|url| cfg.passes_filters(url));
+    let wanted: Vec<String> = wanted.cloned().collect();
+    if wanted.is_empty() {
+        bail!(
+            "the filters (--include, --exclude and the ones of the settings file) leave out \
+             every URL of the sitemaps"
+        );
+    }
+    Ok(wanted)
+}
+
 /// Crawl the site described by `cfg`.
 ///
 /// `stop` ends the crawl early when it completes (the CLI passes Ctrl-C);
@@ -586,21 +653,36 @@ where
         }
         robots_cache.insert(seed.origin().ascii_serialization(), robots);
     }
+    let mut frontier = Frontier::default();
+    match cfg.mode {
+        Mode::Site => frontier.push(Task {
+            url: seed.clone(),
+            depth: Some(0),
+            internal: true,
+            follow: true,
+            load: None,
+        }),
+        // What the list says goes before what the filters do.
+        Mode::List => cfg.list.iter().for_each(|url| {
+            frontier.push(Task {
+                url: url.clone(),
+                depth: None,
+                internal: true,
+                follow: false,
+                load: None,
+            });
+        }),
+        Mode::Sitemap => only_in_sitemaps(&sitemaps, &cfg)?
+            .iter()
+            .for_each(|url| frontier.push_unlinked(url, &cfg)),
+    }
+    let follows_links = cfg.mode.follows_links();
     let Sitemaps {
         files: sitemap_files,
         pages: sitemap_pages,
         hreflang: mut sitemap_hreflang,
     } = sitemaps;
     let in_sitemap: HashSet<&str> = sitemap_pages.iter().map(String::as_str).collect();
-
-    let mut frontier = Frontier::default();
-    frontier.push(Task {
-        url: seed.clone(),
-        depth: Some(0),
-        internal: true,
-        follow: true,
-        load: None,
-    });
 
     let mut running: JoinSet<(Task, Fetched)> = JoinSet::new();
     let mut pages: Vec<Page> = Vec::new();
@@ -682,19 +764,17 @@ where
             // Nothing left to follow. Last passes: URLs that no page links to,
             // but that are listed in the sitemap and then, as long as there are
             // new ones, that a page names as its version in another language.
-            // Only meaningful when the crawl was allowed to reach the whole
-            // site.
-            if !truncated && cfg.covers_whole_site() {
+            if !truncated && cfg.looks_for_unlinked() {
                 if !sitemap_pass_done {
                     sitemap_pass_done = true;
                     sitemap_pages
                         .iter()
-                        .for_each(|url| frontier.push_unlinked(url));
+                        .for_each(|url| frontier.push_unlinked(url, &cfg));
                 }
                 if frontier.queue.is_empty() {
                     std::mem::take(&mut alternates)
                         .iter()
-                        .for_each(|url| frontier.push_unlinked(url));
+                        .for_each(|url| frontier.push_unlinked(url, &cfg));
                 }
                 if !frontier.queue.is_empty() {
                     continue;
@@ -703,7 +783,7 @@ where
             // And when there are no pages left, what they load: first what they
             // name, and then what the style sheets do. They go last so that they
             // never take the place of a page when there is a limit.
-            if !truncated && cfg.check_resources {
+            if !truncated && cfg.check_resources && follows_links {
                 first_load.get_or_insert(pages.len());
                 for (url, kind, depth) in loads.take_new() {
                     frontier.push_load(&url, kind, depth, &cfg, &scope);
@@ -759,7 +839,9 @@ where
         if let Some(html) = page.html.as_mut() {
             let depth = task.depth.filter(|_| task.follow).map(|d| d + 1);
             for load in std::mem::take(&mut html.loads) {
-                loads.add(load, Parent::Page(pages.len()), depth);
+                if follows_links {
+                    loads.add(load, Parent::Page(pages.len()), depth);
+                }
             }
             // One that does not wait is a redirect. One that waits is like a
             // link: people can read the page, and go or not.
@@ -824,7 +906,10 @@ where
     recompute_depths(seed.as_str(), &mut pages, &edges);
     let first_load = first_load.unwrap_or(pages.len());
     loads.settle(&mut pages, first_load);
-    link_graph::set_scores(&mut pages, &edges);
+    // Without following links, most of the ones a page has are not known.
+    if follows_links {
+        link_graph::set_scores(&mut pages, &edges);
+    }
 
     let settings = Settings::new(&cfg);
     Ok(CrawlResult {

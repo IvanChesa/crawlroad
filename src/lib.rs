@@ -14,7 +14,9 @@
 //!
 //! [`config`] has the settings of a crawl, which can come from a file
 //! ([`config_file`]). [`explanations`] says what each rule means and how to fix
-//! it, and [`limits`] holds the numbers they compare with.
+//! it, and [`limits`] holds the numbers they compare with. [`list`],
+//! [`own_headers`] and [`extract`] read what people ask for on top of a normal
+//! crawl.
 
 pub mod checks;
 pub mod config;
@@ -23,20 +25,24 @@ pub mod crawler;
 pub mod css;
 pub mod detail;
 pub mod explanations;
+pub mod extract;
 pub mod headers;
 pub mod json_ld;
 pub mod limits;
 pub mod link_graph;
+pub mod list;
 pub mod loads;
 pub mod main_text;
 pub mod model;
 pub mod not_found;
+pub mod own_headers;
 pub mod parse;
 pub mod report;
 pub mod robots;
 pub mod similar;
 pub mod sitemap;
 pub mod suggest;
+pub mod text_file;
 pub mod urls;
 
 /// The name of the program, as in `Cargo.toml`: the command, and how it

@@ -234,7 +234,8 @@ struct OwnText<'a> {
 ///
 /// The start page has to have the block too. That tells a menu from the text
 /// of a template: the pages "Plumber in Madrid", "Plumber in Seville"… can be
-/// most of the site, and what they repeat is their text.
+/// most of the site, and what they repeat is their text. Without following links
+/// there may be no start page, so nothing is taken out.
 fn own_texts<'a>(site: &Site<'a>) -> Vec<OwnText<'a>> {
     let mut by_language: HashMap<String, Vec<(&Page, &HtmlData)>> = HashMap::new();
     for (page, html) in site.html_pages() {
@@ -243,8 +244,10 @@ fn own_texts<'a>(site: &Site<'a>) -> Vec<OwnText<'a>> {
             .or_default()
             .push((page, html));
     }
+    let has_start = site.crawl.settings.mode.follows_links();
     let repeated: HashMap<String, HashSet<u64>> = by_language
         .into_iter()
+        .filter(|_| has_start)
         .map(|(language, pages)| (language, repeated_blocks(&pages)))
         .collect();
     site.html_pages()

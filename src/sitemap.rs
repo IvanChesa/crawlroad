@@ -165,7 +165,7 @@ pub async fn collect(client: &Client, start: Vec<Url>, scope: &Scope, cfg: &Conf
             entries: 0,
             error: None,
         };
-        match fetch(client, cfg.authorized(url)).await {
+        match fetch(client, url, cfg).await {
             Err(error) => file.error = Some(error),
             Ok((status, body)) => {
                 file.status = Some(status);
@@ -220,12 +220,8 @@ pub async fn collect(client: &Client, start: Vec<Url>, scope: &Scope, cfg: &Conf
     }
 }
 
-async fn fetch(client: &Client, url: Url) -> Result<(u16, Vec<u8>), String> {
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|e| crate::crawler::describe_error(&e))?;
+async fn fetch(client: &Client, url: Url, cfg: &Config) -> Result<(u16, Vec<u8>), String> {
+    let mut response = crate::crawler::get_following(client, url, cfg).await?;
     let status = response.status().as_u16();
     let mut body = Vec::new();
     if status == 200 {

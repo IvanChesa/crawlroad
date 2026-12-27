@@ -69,6 +69,14 @@ const TEXT = (() => {
       openUrl: 'Abrir esta URL en otra pestaña',
       copyUrl: 'Copiar la URL',
     },
+    /// What changes of it when only the URLs of a list or of the sitemaps were
+    /// asked for: there are no clicks to order them by.
+    namedHtml: {
+      navMap: 'Mapa',
+      mapTitle: 'Mapa de las URL',
+      mapLede: 'Todas las URL que se han pedido, por orden de dirección. Cada marca es una URL<span class="no-print">: señálala para ver cuál es y púlsala para abrir todo lo que se sabe de ella</span>.',
+      urlsLede: 'Todas las URL del rastreo<span class="no-print">. Abre una para ver qué anotó el rastreador</span>.<span class="print-only"> En papel solo salen las filas que se veían en pantalla: en <code>pages.csv</code> están todas.</span>',
+    },
     pageLabels: {
       tally: 'Qué han encontrado las comprobaciones',
       sections: 'Apartados del informe',
@@ -121,23 +129,25 @@ const TEXT = (() => {
     verdictWarnings: (n, total) => `Sin errores. ${num(n)} de ${urls(total)} ${n === 1 ? 'tiene' : 'tienen'} avisos que conviene revisar.`,
     verdictClean: (total) => `Ni errores ni avisos en ${urls(total)}.`,
     verdictEmpty: 'No se ha rastreado ninguna URL.',
-    lede: (tool, seed, s, broken, files, duration) => {
+    lede: (tool, seed, s, broken, files, duration, named) => {
       const parts = [`${count(s.html_pages, 'página', 'páginas')} (${count(s.indexable_pages, 'indexable', 'indexables')})`];
       if (files > 0) parts.push(count(files, 'imagen u otro archivo', 'imágenes y otros archivos'));
       if (s.redirects) parts.push(count(s.redirects, 'redirección', 'redirecciones'));
       if (broken) parts.push(count(broken, 'URL rota', 'URL rotas'));
       if (s.blocked_by_robots) parts.push(`${count(s.blocked_by_robots, 'bloqueada', 'bloqueadas')} por robots.txt`);
-      return `${tool} empezó en ${seed}, siguió todos los enlaces y encontró ${urls(s.internal_urls)}: ${list(parts)}.`
+      return (named
+        ? `${tool} pidió solo las URL de ${named === 'list' ? 'una lista' : 'los sitemaps'}, sin seguir enlaces. Con sus redirecciones, ${urls(s.internal_urls)}: ${list(parts)}.`
+        : `${tool} empezó en ${seed}, siguió todos los enlaces y encontró ${urls(s.internal_urls)}: ${list(parts)}.`)
         + (s.external_urls_checked ? ` También comprobó ${urls(s.external_urls_checked)} de otras webs.` : '')
         + ` El rastreo duró ${duration}.`;
     },
-    truncated: (limit) => `El rastreo se detuvo al llegar a su límite de ${urls(limit)}. La web tiene más URL de las que recoge este informe.`,
+    truncated: (limit, named) => `El rastreo se detuvo al llegar a su límite de ${urls(limit)}. ${named === 'list' ? 'La lista tiene' : named ? 'Los sitemaps tienen' : 'La web tiene'} más URL de las que recoge este informe.`,
     interrupted: 'El rastreo se interrumpió antes de terminar. Este informe solo recoge las URL a las que había llegado.',
     onUrls: (n) => `en ${urls(n)}`,
     ofChecks: (n) => `de ${num(n)} comprobaciones`,
     foundNothing: 'sin hallazgos',
 
-    // ---------------------------------------------------------- depth map
+    // ---------------------------------------------------------- the map
     lenses: {
       response: {
         note: 'OK es una respuesta 200. Rota es un error 4xx o 5xx, o ninguna respuesta. Los cuadrados pequeños son imágenes y otros archivos.',
@@ -166,6 +176,8 @@ const TEXT = (() => {
     clicksUnit: (n) => (n === 1 ? 'clic' : 'clics'),
     unlinked: { name: 'En el sitemap, pero ninguna página las enlaza', short: 'Sin enlaces', unit: 'solo en el sitemap' },
     unlinkedVersions: { name: 'En el sitemap o en hreflang, pero ninguna página las enlaza', short: 'Sin enlaces', unit: 'sitemap o hreflang' },
+    list: { name: 'Las URL de la lista y adonde redirigen', short: 'Lista', unit: 'sin seguir enlaces' },
+    sitemap: { name: 'Las URL de los sitemaps y adonde redirigen', short: 'Sitemap', unit: 'sin seguir enlaces' },
     external: { name: 'En otras webs', short: 'Fuera', unit: 'otras webs' },
     rowLabel: (name, n) => `${name}: ${urls(n)}`,
     deeper: (clicks) => `A más de ${count(clicks, 'clic', 'clics')}. Los buscadores visitan menos las páginas tan alejadas.`,
@@ -180,6 +192,7 @@ const TEXT = (() => {
     fixLede: (checks, found) => (found
       ? `Cada URL ha pasado por ${num(checks)} comprobaciones, y ${num(found)} de ellas ${found === 1 ? 'ha' : 'han'} encontrado algo. En cada una verás qué significa, por qué importa, cómo se arregla y en qué URL está.`
       : `Cada URL ha pasado por ${num(checks)} comprobaciones y ninguna ha encontrado nada.`),
+    notRun: 'No se ha comprobado lo que necesita la web entera: páginas huérfanas, clics desde el inicio, pocos enlaces entrantes, páginas que faltan en el sitemap, páginas parecidas o con poco texto, qué responde una página que no existe, imágenes y archivos.',
     rulesOff: (n) => `${n === 1 ? 'Se desactivó' : 'Se desactivaron'} ${count(n, 'comprobación', 'comprobaciones')} para este rastreo: mira «El rastreo».`,
     findingsOn: (finds, n) => `${count(finds, 'hallazgo', 'hallazgos')}${n ? ` en ${urls(n)}` : ''}.`,
     allClean: { error: (n) => `Ninguno. Las ${num(n)} comprobaciones de errores no han encontrado nada.`, warning: (n) => `Ninguno. Las ${num(n)} comprobaciones de avisos no han encontrado nada.`, notice: (n) => `Ninguna. Las ${num(n)} comprobaciones de notas no han encontrado nada.` },
@@ -229,6 +242,8 @@ const TEXT = (() => {
       stoppedAtLimit: (limit) => `No: se detuvo en el límite de ${urls(limit)}`,
       wasInterrupted: 'No: se interrumpió',
       settings: 'Ajustes',
+      mode: 'Se pidieron',
+      modes: { list: (n) => `Una lista de ${urls(n)}, sin seguir enlaces`, sitemap: () => 'Solo las URL de los sitemaps, sin seguir enlaces' },
       concurrency: 'Peticiones a la vez',
       delay: 'Pausa entre peticiones',
       maxPages: 'Límite de URL',
@@ -255,6 +270,9 @@ const TEXT = (() => {
       userAgent: 'Se identificó como',
       access: 'Acceso',
       credentials: 'Con usuario y contraseña, que no se guardan aquí',
+      headers: 'Cabeceras añadidas',
+      headersOnlyHtml: (origin) => `Solo se envían a ${origin}; sus valores no se guardan aquí`,
+      extract: 'Campos extraídos',
       limits: 'Límites cambiados',
       rulesOff: 'Comprobaciones desactivadas',
       files: 'robots.txt y sitemaps',
@@ -263,18 +281,20 @@ const TEXT = (() => {
       sitemapIndex: (n) => `índice de ${count(n, 'sitemap', 'sitemaps')}`,
       urlsInSitemaps: 'URL en los sitemaps',
       howToRead: 'Cómo leer este informe',
-      notes: (limits) => [
+      notes: (limits, named) => [
         'Las páginas se leen tal como las envía el servidor. No se ejecutan los scripts, así que no se ven los enlaces ni los textos que solo aparecen con JavaScript.',
-        'La profundidad de una URL es el menor número de clics desde la URL de inicio. Seguir una redirección no cuenta como clic.',
-        'Las imágenes, las hojas CSS, los scripts y los demás archivos se piden para ver si responden. Solo se lee el contenido de las páginas HTML, y el de las hojas CSS para encontrar sus fuentes.',
-        `Límites: un title debería tener entre ${limits.title[0]} y ${limits.title[1]} caracteres, y una meta description, entre ${limits.description[0]} y ${limits.description[1]}. Una respuesta es lenta a partir de ${count(limits.slow_ms / 1000, 'segundo', 'segundos')}, y una página está muy alejada a más de ${count(limits.deep_clicks, 'clic', 'clics')}.`,
-        'La puntuación de enlace de una página dice cuánto apuntan a ella los enlaces de esta web. Sale solo de los enlaces de links.csv que cuentan para ella, con el método de PageRank: 1 es la página media de esta web y 2, el doble. No dice nada de los enlaces de otras webs ni de la posición en un buscador.',
+        named ? 'Solo se han pedido las URL indicadas y aquellas a las que redirigen. Lo que dice este informe de los enlaces entre páginas cuenta solo las páginas que recoge, y no se ha comprobado lo que necesita la web entera.' : 'La profundidad de una URL es el menor número de clics desde la URL de inicio. Seguir una redirección no cuenta como clic.',
+        !named && 'Las imágenes, las hojas CSS, los scripts y los demás archivos se piden para ver si responden. Solo se lee el contenido de las páginas HTML, y el de las hojas CSS para encontrar sus fuentes.',
+        `Límites: un title debería tener entre ${limits.title[0]} y ${limits.title[1]} caracteres, y una meta description, entre ${limits.description[0]} y ${limits.description[1]}. Una respuesta es lenta a partir de ${count(limits.slow_ms / 1000, 'segundo', 'segundos')}${named ? '' : `, y una página está muy alejada a más de ${count(limits.deep_clicks, 'clic', 'clics')}`}.`,
+        !named && 'La puntuación de enlace de una página dice cuánto apuntan a ella los enlaces de esta web. Sale solo de los enlaces de links.csv que cuentan para ella, con el método de PageRank: 1 es la página media de esta web y 2, el doble. No dice nada de los enlaces de otras webs ni de la posición en un buscador.',
         'No hay una puntuación global. Los errores son cosas rotas, los avisos es probable que perjudiquen y las notas a menudo son intencionadas: lo que cuenta es cuáles importan en esta web.',
-      ],
+      ].filter(Boolean),
       again: 'Repetir el rastreo',
       command: 'Este comando repite el rastreo:',
+      needsListHtml: (file) => `Necesita la lista de URL en un archivo llamado <code>${file}</code>, una por línea, en la carpeta donde lo ejecutes.`,
+      needsHeadersHtml: (file) => `Necesita las cabeceras en un archivo llamado <code>${file}</code>, una por línea y con sus valores, en la carpeta donde lo ejecutes.`,
       needsFileHtml: (file) => `El comando solo no basta. Necesita un archivo llamado <code>${file}</code> en la carpeta donde lo ejecutes, con estos ajustes:`,
-      madeWithHtml: (tool, version) => `Hecho con ${tool} ${version}. Junto a este archivo, <code>pages.csv</code>, <code>links.csv</code>, <code>issues.csv</code> y <code>crawl.json</code> tienen los mismos datos al completo, con los textos en inglés.`,
+      madeWithHtml: (tool, version, extracted) => `Hecho con ${tool} ${version}. Junto a este archivo, <code>pages.csv</code>, <code>links.csv</code>, ${extracted ? '<code>extracted.csv</code>, ' : ''}<code>issues.csv</code> y <code>crawl.json</code> tienen los mismos datos al completo, con los textos en inglés.`,
     },
 
     // ---------------------------------------------------------- the sheet of one URL
@@ -353,6 +373,9 @@ const TEXT = (() => {
       present: 'Sí',
       missing: 'Falta',
       insecure: 'Recursos por HTTP',
+      extracted: 'Campos extraídos',
+      tookTooLong: 'No se ha buscado: tardaba demasiado',
+      valuesOf: (shown, total) => `(los ${num(shown)} primeros de ${num(total)}; están todos en extracted.csv)`,
       use: 'Uso',
       usedBy: 'Lo cargan',
       usedByOne: 'La página',
@@ -363,6 +386,7 @@ const TEXT = (() => {
       notLinked: 'Ninguna página la enlaza',
       linkedFrom: 'Enlazada desde',
       pages: (n) => count(n, 'página', 'páginas'),
+      pagesHere: (n) => `${n ? count(n, 'página', 'páginas') : 'Ninguna página'} de este rastreo`,
       onlyRedirected: 'Ninguna página: se llega por una redirección',
       linkScore: 'Puntuación de enlace',
       linkScoreValue: (score) => `${twoDecimals.format(score)} (la página media tiene 1)`,

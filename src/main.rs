@@ -11,12 +11,19 @@ use url::Url;
 
 use crawlroad::NAME;
 use crawlroad::checks::{self, RULES, Severity};
-use crawlroad::config::Config;
+use crawlroad::config::{Config, Mode};
 use crawlroad::config_file::ConfigFile;
 use crawlroad::crawler::{self, Progress};
 use crawlroad::explanations::Lang;
+use crawlroad::list;
+use crawlroad::own_headers::OwnHeaders;
 use crawlroad::report;
 use crawlroad::suggest::did_you_mean;
+
+// The parts of `--help`.
+const WHAT: &str = "What to crawl";
+const HOW: &str = "How to ask for it";
+const RESULTS: &str = "Results";
 
 /// Crawl a website and report its SEO problems: broken links, redirect
 /// chains, missing or duplicate titles, sitemap and robots.txt mistakes.
@@ -30,89 +37,114 @@ struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
 
-    /// Where to start, e.g. https://example.com
+    /// Where to start, e.g. https://example.com. With --list and --sitemap-only,
+    /// the site they are for
     #[arg(required = true)]
     url: Option<String>,
 
-    /// Write report.html, pages.csv, links.csv, issues.csv and crawl.json to
-    /// this folder
-    #[arg(short, long, value_name = "DIR")]
-    output: Option<PathBuf>,
+    /// Crawl only the URLs of this file, one per line, without following links.
+    /// With '-', the ones of the standard input
+    #[arg(long, value_name = "FILE", help_heading = WHAT)]
+    #[arg(conflicts_with_all = [
+        "sitemap_only", "max_depth", "include", "exclude", "check_external", "save_sitemap",
+    ])]
+    list: Option<PathBuf>,
 
-    /// Requests in flight at the same time
-    #[arg(short, long, default_value_t = 5, value_name = "N")]
-    concurrency: usize,
-
-    /// Minimum time between two requests to the same host, in milliseconds
-    #[arg(long, default_value_t = 0, value_name = "MS")]
-    delay: u64,
+    /// Crawl only the URLs of the XML sitemaps, without following links
+    #[arg(long, help_heading = WHAT)]
+    #[arg(conflicts_with_all = ["max_depth", "no_sitemap", "check_external", "save_sitemap"])]
+    sitemap_only: bool,
 
     /// Stop after this many internal URLs
-    #[arg(long, default_value_t = 10_000, value_name = "N")]
+    #[arg(long, default_value_t = 10_000, value_name = "N", help_heading = WHAT)]
     max_pages: usize,
 
     /// Do not go deeper than this many clicks from the start URL
-    #[arg(long, value_name = "N")]
+    #[arg(long, value_name = "N", help_heading = WHAT)]
     max_depth: Option<u32>,
 
-    /// Give up on a request after this many seconds
-    #[arg(long, default_value_t = 20, value_name = "SECS")]
-    timeout: u64,
-
-    /// User-Agent header to send
-    #[arg(long, value_name = "UA")]
-    user_agent: Option<String>,
-
-    /// Crawl URLs that robots.txt disallows, and ignore its crawl-delay
-    #[arg(long)]
-    ignore_robots: bool,
-
-    /// Do not read the XML sitemaps
-    #[arg(long)]
-    no_sitemap: bool,
-
-    /// Also request external links to find the broken ones
-    #[arg(long)]
-    check_external: bool,
-
-    /// Do not request the CSS, the scripts and the fonts of the pages
-    #[arg(long)]
-    no_resources: bool,
-
-    /// Treat subdomains (blog.example.com) as part of the site
-    #[arg(long)]
-    include_subdomains: bool,
-
     /// Only follow internal links matching this regex (repeatable)
-    #[arg(long, value_name = "REGEX")]
+    #[arg(long, value_name = "REGEX", help_heading = WHAT)]
     include: Vec<Regex>,
 
     /// Never follow internal links matching this regex (repeatable). Takes the
     /// place of the ones in the settings file
-    #[arg(long, value_name = "REGEX")]
+    #[arg(long, value_name = "REGEX", help_heading = WHAT)]
     exclude: Vec<Regex>,
 
-    /// Settings file with limits, rules and exclusions [default:
-    /// crawlroad.toml in the current folder, if there is one]
-    #[arg(long, value_name = "FILE")]
-    config: Option<PathBuf>,
+    /// Treat subdomains (blog.example.com) as part of the site
+    #[arg(long, help_heading = WHAT)]
+    include_subdomains: bool,
 
-    /// URLs shown per issue in the summary
-    #[arg(long, default_value_t = 5, value_name = "N")]
-    examples: usize,
+    /// Also request external links to find the broken ones
+    #[arg(long, help_heading = WHAT)]
+    check_external: bool,
 
-    /// Exit with status 1 when issues of this level (or worse) are found
-    #[arg(long, value_enum, value_name = "LEVEL")]
-    fail_on: Option<FailOn>,
+    /// Do not request the CSS, the scripts and the fonts of the pages
+    #[arg(long, help_heading = WHAT)]
+    no_resources: bool,
 
-    /// Do not show progress while crawling
-    #[arg(short, long)]
-    quiet: bool,
+    /// Do not read the XML sitemaps
+    #[arg(long, help_heading = WHAT)]
+    no_sitemap: bool,
+
+    /// Crawl URLs that robots.txt disallows, and ignore its crawl-delay
+    #[arg(long, help_heading = WHAT)]
+    ignore_robots: bool,
+
+    /// Requests in flight at the same time
+    #[arg(short, long, default_value_t = 5, value_name = "N", help_heading = HOW)]
+    concurrency: usize,
+
+    /// Minimum time between two requests to the same host, in milliseconds
+    #[arg(long, default_value_t = 0, value_name = "MS", help_heading = HOW)]
+    delay: u64,
+
+    /// Give up on a request after this many seconds
+    #[arg(long, default_value_t = 20, value_name = "SECS", help_heading = HOW)]
+    timeout: u64,
+
+    /// User-Agent header to send
+    #[arg(long, value_name = "UA", help_heading = HOW)]
+    user_agent: Option<String>,
+
+    /// Header to add, such as a cookie: 'Name: value', or '@FILE' to read them
+    /// from a file, one per line (repeatable). Sent only to the origin of the
+    /// URL, and never saved
+    #[arg(long, value_name = "HEADER", help_heading = HOW)]
+    header: Vec<String>,
+
+    /// Write report.html, pages.csv, links.csv, issues.csv and crawl.json to
+    /// this folder
+    #[arg(short, long, value_name = "DIR", help_heading = RESULTS)]
+    output: Option<PathBuf>,
+
+    /// Write a sitemap with the pages found that can be indexed
+    #[arg(long, value_name = "FILE", conflicts_with = "max_depth", help_heading = RESULTS)]
+    save_sitemap: Option<PathBuf>,
 
     /// Language of report.html and of the summary. The CSV files and
     /// crawl.json do not change
     #[arg(long, value_parser = lang_parser(), default_value = "en", value_name = "LANG")]
+    #[arg(help_heading = RESULTS)]
     lang: Lang,
+
+    /// URLs shown per issue in the summary
+    #[arg(long, default_value_t = 5, value_name = "N", help_heading = RESULTS)]
+    examples: usize,
+
+    /// Exit with status 1 when issues of this level (or worse) are found
+    #[arg(long, value_enum, value_name = "LEVEL", help_heading = RESULTS)]
+    fail_on: Option<FailOn>,
+
+    /// Do not show progress while crawling
+    #[arg(short, long, help_heading = RESULTS)]
+    quiet: bool,
+
+    /// Settings file with limits, rules, exclusions and fields to extract
+    /// [default: crawlroad.toml in the current folder, if there is one]
+    #[arg(long, value_name = "FILE")]
+    config: Option<PathBuf>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -224,6 +256,24 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     if !cli.exclude.is_empty() {
         cfg.exclude = cli.exclude;
     }
+    cfg.headers = OwnHeaders::read(&cli.header)?;
+    if cfg.headers.has_authorization() && cfg.has_credentials() {
+        bail!(
+            "the URL has a user name or a password, and --header has an Authorization: only one \
+             of them can be sent"
+        );
+    }
+    if let Some(path) = &cli.list {
+        cfg.mode = Mode::List;
+        cfg.list = list::read(path, &cfg.seed, cfg.include_subdomains)?;
+        // The list says what to crawl, whatever the settings file leaves out.
+        cfg.exclude.clear();
+    } else if cli.sitemap_only {
+        cfg.mode = Mode::Sitemap;
+    }
+    if let Some(path) = &cli.save_sitemap {
+        report::check_sitemap_path(path)?;
+    }
 
     let show_progress = !cli.quiet && std::io::stderr().is_terminal();
     let stop = async {
@@ -249,7 +299,10 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     if let Some(dir) = &cli.output {
         report::write_files(dir, &crawl, &issues, cli.lang)?;
     }
-    report::print_output(cli.output.as_deref(), cli.lang);
+    report::print_output(cli.output.as_deref(), &crawl, cli.lang);
+    if let Some(path) = &cli.save_sitemap {
+        report::save_sitemap(path, &crawl, cli.lang)?;
+    }
 
     let failed = cli.fail_on.is_some_and(|level| {
         issues
@@ -303,6 +356,54 @@ mod tests {
         // One thing or the other.
         for args in ["--quiet", "example.com explain", "--quiet explain noindex"] {
             assert!(parse(args).is_err(), "{args}");
+        }
+    }
+
+    #[test]
+    fn what_does_not_go_together_is_told() {
+        let error = |args: &str| {
+            let args = format!("{NAME} example.com {args}");
+            Cli::try_parse_from(args.split(' '))
+                .unwrap_err()
+                .to_string()
+        };
+        for (mode, others) in [
+            (
+                "--list a.txt",
+                &[
+                    "--sitemap-only",
+                    "--max-depth 2",
+                    "--include x",
+                    "--exclude x",
+                    "--check-external",
+                    "--save-sitemap a.xml",
+                ][..],
+            ),
+            (
+                "--sitemap-only",
+                &[
+                    "--max-depth 2",
+                    "--no-sitemap",
+                    "--check-external",
+                    "--save-sitemap a.xml",
+                ],
+            ),
+            ("--save-sitemap a.xml", &["--max-depth 2"]),
+        ] {
+            for other in others {
+                let error = error(&format!("{mode} {other}"));
+                assert!(error.contains("cannot be used with"), "{error}");
+                for option in [mode, other] {
+                    assert!(error.contains(option.split(' ').next().unwrap()), "{error}");
+                }
+            }
+        }
+        for args in [
+            "--list - --no-sitemap --no-resources",
+            "--sitemap-only --exclude x",
+        ] {
+            let args = format!("{NAME} example.com {args}");
+            assert!(Cli::try_parse_from(args.split(' ')).is_ok(), "{args}");
         }
     }
 
