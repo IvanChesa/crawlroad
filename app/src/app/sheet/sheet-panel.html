@@ -1,0 +1,70 @@
+<dialog
+  #dialog
+  class="sheet"
+  aria-labelledby="sheet-h"
+  (cancel)="$event.preventDefault(); sheet.close()"
+>
+  @if (page(); as page) {
+    <div class="sheet-in">
+      <header class="sheet-head">
+        <p class="sheet-status">
+          <svg [appSign]="mark()"></svg><b>{{ urlWords.status(page) }}</b>
+          @if (urlWords.hasKind(page)) {
+            <span>{{ urlWords.kind(page) }}</span>
+          }
+        </p>
+        <button type="button" class="btn is-small" (click)="sheet.close()">
+          {{ t().pageHtml.close }}
+        </button>
+        <h1 #heading id="sheet-h" tabindex="-1" [attr.aria-label]="page.u" [appUrl]="page.u"></h1>
+        <p class="sheet-links">
+          @if (link(); as link) {
+            <a [href]="link" target="_blank" rel="noopener noreferrer">{{
+              t().pageHtml.openUrl
+            }}</a>
+          }
+          <button type="button" class="linkbtn" (click)="copy(page.u)">
+            {{ t().pageHtml.copyUrl }}
+          </button>
+        </p>
+      </header>
+      <div #body class="sheet-body" tabindex="0" role="region" aria-labelledby="sheet-h">
+        <app-sheet-body class="holder" [page]="page" />
+      </div>
+      @if (position() || backTo()) {
+        <footer class="sheet-foot">
+          @if (position()) {
+            <button
+              type="button"
+              class="btn is-small"
+              id="sheet-previous"
+              [disabled]="!sheet.now()?.at"
+              (click)="step(-1, 'next')"
+            >
+              {{ t().pageHtml.previous }}
+            </button>
+          }
+          <div class="sheet-mid">
+            @if (backTo()) {
+              <button type="button" class="linkbtn" (click)="sheet.back()">{{ backTo() }}</button>
+            }
+            @if (position()) {
+              <p>{{ position() }}</p>
+            }
+          </div>
+          @if (position()) {
+            <button
+              id="sheet-next"
+              type="button"
+              class="btn is-small"
+              [disabled]="isAtEnd()"
+              (click)="step(1, 'previous')"
+            >
+              {{ t().pageHtml.next }}
+            </button>
+          }
+        </footer>
+      }
+    </div>
+  }
+</dialog>

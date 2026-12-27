@@ -1,0 +1,32 @@
+/* motion
+   One moment: when a crawl ends, the strip rolls out with its problems. */
+@media (prefers-reduced-motion: no-preference) {
+  .has-ended .strip-roll {
+    animation: roll 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  @keyframes roll {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  .sheet:modal {
+    animation: in 0.18s ease-out;
+  }
+  @keyframes in {
+    from {
+      translate: 1.5rem 0;
+      opacity: 0;
+    }
+  }
+  .trip-road i {
+    transition: width 0.2s linear;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-fold .icon {
+    transition: none;
+  }
+}

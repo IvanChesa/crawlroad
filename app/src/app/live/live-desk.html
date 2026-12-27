@@ -1,0 +1,29 @@
+<app-back-bar />
+@if (live.job(); as job) {
+  <div class="desk-in">
+    <h1 appHeading class="vh">{{ w().live.title(job.site) }}</h1>
+    @if (!live.count()) {
+      <p class="wait">{{ w().live.wait(job.settings.timeout_secs) }}</p>
+    } @else {
+      <div class="live">
+        <section>
+          <h2>{{ crawl().named ? t().namedHtml.mapTitle : t().pageHtml.mapTitle }}</h2>
+          <p class="small">{{ crawl().named ? w().live.mapTextNamed : w().live.mapText }}</p>
+          <app-depth-map [crawl]="crawl()" [count]="live.count()" />
+        </section>
+        <section class="last">
+          <h2>{{ w().live.lastAnswers }}</h2>
+          <ol>
+            @for (item of last(); track item.page.i) {
+              <li>
+                <svg [appSign]="item.mark"></svg><b>{{ urlWords.shortStatus(item.page) }}</b
+                ><span class="u">{{ item.page.path }}</span
+                ><span class="ms">{{ item.page.ms == null ? '' : t().ms(item.page.ms) }}</span>
+              </li>
+            }
+          </ol>
+        </section>
+      </div>
+    }
+  </div>
+}

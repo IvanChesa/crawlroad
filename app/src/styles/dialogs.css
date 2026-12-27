@@ -1,0 +1,70 @@
+.ask {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  color: var(--ink);
+  background: var(--field);
+  border: var(--box) solid var(--line);
+  overflow-y: auto;
+}
+.ask form {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ask h1 {
+  font-size: 2rem;
+  line-height: 1.05;
+}
+.ask p {
+  text-wrap: pretty;
+}
+.ask-do {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+.ask-other {
+  text-align: right;
+}
+.settings {
+  margin: 0;
+  border-top: var(--box) solid var(--line);
+}
+.settings > div {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 0.3rem 1.25rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+.settings dt {
+  font-weight: 600;
+}
+.settings dd {
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.settings dd p {
+  color: var(--ink-2);
+}
+.settings .btn {
+  color: var(--ink);
+}
+.toast {
+  position: fixed;
+  z-index: 35;
+  left: 50%;
+  bottom: 1.25rem;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(40rem, calc(100vw - 2rem));
+  padding: 0.65rem 1rem;
+  background: var(--field);
+  border: 2px solid var(--ink);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.25);
+}

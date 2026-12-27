@@ -1,0 +1,96 @@
+<ul class="chips" [attr.aria-label]="t().pageLabels.legend">
+  @for (group of legend(); track group.key) {
+    <li>
+      <button
+        type="button"
+        class="chip"
+        [attr.aria-pressed]="lit()?.group === group.key"
+        (click)="light(group.key)"
+      >
+        <svg [appSign]="group.mark"></svg><span>{{ group.label }}</span
+        ><b>{{ t().num(group.n) }}</b>
+      </button>
+    </li>
+  }
+</ul>
+@if (litText(); as text) {
+  <p class="map-hl">
+    <span [appRich]="text"></span>
+    <button type="button" class="btn is-small" (click)="lightAll()">{{ t().showAll }}</button>
+  </p>
+}
+<div class="roadbook">
+  @for (row of rows(); track row.key; let k = $index) {
+    @if (row.deeper) {
+      <p class="band-mark">{{ row.deeper }}</p>
+    }
+    <div class="band">
+      <div class="band-dist" [class.is-text]="isText(row.key)">
+        <b>{{ row.short }}</b><span>{{ row.unit }}</span>
+      </div>
+      @let at = placeOf(row.key);
+      <div
+        #list
+        class="band-strip"
+        role="listbox"
+        aria-describedby="map-help"
+        [attr.aria-label]="t().rowLabel(row.name, row.cells.length)"
+        [attr.aria-activedescendant]="'mark-' + k + '-' + at"
+        [tabindex]="(openRow() ?? rows()[0].key) === row.key ? 0 : -1"
+        (mousemove)="point($event, k)"
+        (mouseleave)="leave()"
+        (click)="press($event, k)"
+        (keydown)="walk($event, k)"
+        (blur)="pointed.set(null)"
+      >
+        <svg
+          focusable="false"
+          aria-hidden="true"
+          [attr.width]="row.width"
+          [attr.height]="row.height"
+        >
+          @for (path of row.paths; track path.className) {
+            <path
+              [attr.class]="path.className"
+              [attr.d]="path.d"
+              [attr.stroke-width]="path.stroke"
+            />
+          }
+          @if (pointed(); as spot) {
+            @if (spot.row === k && !spot.byKeyboard) {
+              <rect
+                class="ring"
+                [attr.x]="(spot.at % columns()) * size()"
+                [attr.y]="floor(spot.at / columns()) * size()"
+                [attr.width]="size()"
+                [attr.height]="size()"
+              />
+            }
+          }
+        </svg>
+        <div
+          class="cur"
+          role="option"
+          aria-selected="false"
+          [id]="'mark-' + k + '-' + at"
+          [attr.aria-label]="spoken(row.cells[at])"
+          [attr.aria-posinset]="at + 1"
+          [attr.aria-setsize]="row.cells.length"
+          [style.margin-inline-start.px]="(at % columns()) * size()"
+          [style.margin-block-start.px]="floor(at / columns()) * size() - row.height"
+          [style.width.px]="size()"
+          [style.height.px]="size()"
+        ></div>
+      </div>
+      <div class="band-note">
+        <b>{{ row.title }}</b><span>{{ row.note }}</span>
+      </div>
+    </div>
+  }
+</div>
+<p class="vh" id="map-help">{{ t().pageHtml.mapHelp }}</p>
+@if (pointedPage(); as page) {
+  @if (tip(); as spot) {
+    <app-map-tip [page]="page" [spot]="spot" />
+  }
+}

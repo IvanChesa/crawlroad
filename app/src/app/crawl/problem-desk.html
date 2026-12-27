@@ -1,0 +1,101 @@
+<app-back-bar />
+@if (rule(); as rule) {
+  <article class="desk-in is-problem">
+    <header>
+      <p class="kind">
+        <svg [appSign]="sign()"></svg>{{ kind() }}<code>{{ rule.code }}</code>
+      </p>
+      <h1 appHeading [appRich]="rule.title"></h1>
+      <p class="big">{{ w().problem.on(rule.pages.length) }}</p>
+    </header>
+    <details class="why" [open]="isExplained" (toggle)="foldExplanation($event)">
+      <summary>{{ w().problem.explain }}</summary>
+      <dl class="explain">
+        <div>
+          <dt>{{ t().meaning }}</dt>
+          <dd [appRich]="rule.meaning"></dd>
+        </div>
+        <div>
+          <dt>{{ t().whyItMatters }}</dt>
+          <dd [appRich]="rule.why"></dd>
+        </div>
+        <div class="fix">
+          <dt>{{ t().howToFix }}</dt>
+          <dd [appRich]="rule.fix"></dd>
+        </div>
+      </dl>
+    </details>
+    @if (isWidespread()) {
+      <p class="aside">{{ t().widespread(rule.pages.length, crawl().htmlPages) }}</p>
+    }
+    @if (rule.pages.length) {
+      <div class="row tools">
+        <button type="button" class="btn" (click)="copyTask(rule)">
+          {{ w().problem.copyTask }}
+        </button>
+        <button type="button" class="btn" (click)="copyUrls(rule)">
+          {{ t().copyUrls(rule.pages.length) }}
+        </button>
+        <a
+          class="btn"
+          [routerLink]="['/crawl', crawl().id, 'map']"
+          [queryParams]="{ problem: rule.code }"
+          >{{ w().problem.onMap }}</a
+        >
+      </div>
+    }
+    <ul class="finds">
+      @for (row of rows(); track $index) {
+        <li [class.is-shown]="row[1] === inSheet()">
+          <span>
+            @if (crawl().pages[row[1]]) {
+              <button
+                type="button"
+                [appPage]="row[1]"
+                [list]="rule.pages"
+                listName="problem"
+              ></button>
+            } @else {
+              <span class="u" [appUrl]="row[3] ?? crawl().data.seed"></span>
+            }
+          </span>
+          <span [appDetail]="row"></span>
+        </li>
+      }
+    </ul>
+    @if (left()) {
+      <p class="more">
+        <button type="button" class="btn" (click)="showMore()">
+          {{ t().showMore(nextLot()) }}
+        </button>
+        <span>{{ t().shownOf(rows().length, rule.rows.length) }}</span>
+      </p>
+    }
+  </article>
+  <div class="go-on">
+    @if (beside().before; as before) {
+      <a class="btn is-small" [routerLink]="before" [attr.aria-label]="w().problem.previousBox"
+        ><svg appIcon="left"></svg
+      ></a>
+    }
+    @if (beside().after; as after) {
+      <a class="btn is-small" [routerLink]="after" [attr.aria-label]="w().problem.nextBox"
+        ><svg appIcon="right"></svg
+      ></a>
+    }
+    <button type="button" class="btn" [class.is-main]="!isLookedAt()" (click)="look()">
+      @if (isLookedAt()) {
+        {{ w().problem.lookAgain }}
+      } @else {
+        <svg appIcon="tick"></svg>{{ w().problem.looked }}
+      }
+    </button>
+  </div>
+} @else {
+  <div class="desk-in">
+    <h1 appHeading>{{ w().problem.gone }}</h1>
+    <p class="row">
+      <a class="btn is-main" [routerLink]="['/crawl', crawl().id, 'map']">{{ w().strip.crawl }}</a>
+    </p>
+  </div>
+}
