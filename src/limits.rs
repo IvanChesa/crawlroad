@@ -26,6 +26,8 @@ pub enum Unit {
     Kilobytes,
     /// "7 days".
     Days,
+    /// How much two things have in common, from 50 to 100: "90%".
+    Percent,
 }
 
 /// A number that a rule compares with, and that people can change.
@@ -51,6 +53,7 @@ impl Limit {
     fn say(&self, value: u64, lang: Lang) -> String {
         let (one, many) = match (self.unit, lang) {
             (Unit::Number, _) => return lang.number(value),
+            (Unit::Percent, _) => return lang.percent(value),
             (Unit::Milliseconds, Lang::En) => ("second", "seconds"),
             (Unit::Milliseconds, Lang::Es) => ("segundo", "segundos"),
             (Unit::Clicks, Lang::En) => ("click", "clicks"),
@@ -135,6 +138,7 @@ mod tests {
             (Unit::Kilobytes, 500, "500 KB", "500 KB"),
             (Unit::Days, 1, "1 day", "1 día"),
             (Unit::Days, 7, "7 days", "7 días"),
+            (Unit::Percent, 90, "90%", "90 %"),
         ] {
             assert_eq!(say(unit, value, Lang::En), en);
             assert_eq!(say(unit, value, Lang::Es), es);

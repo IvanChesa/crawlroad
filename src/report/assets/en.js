@@ -113,6 +113,7 @@ const TEXT = (() => {
       'request failed': 'request failed',
       'non-200 status': 'non-200 status',
       noindex: 'noindex',
+      'unreadable answer': 'cannot be read',
       canonicalised: 'canonicalised',
       'meta refresh': 'a meta refresh sends it on',
     },
@@ -189,7 +190,7 @@ const TEXT = (() => {
     fixLede: (checks, found) => (found
       ? `${num(checks)} checks ran on every URL and ${num(found)} of them found something. Each one says what it means, why it matters, how to fix it and where it is.`
       : `${num(checks)} checks ran on every URL and none of them found anything.`),
-    notRun: 'The checks that need the whole site did not run: orphan pages, clicks from the start, few links in, pages missing from the sitemap, images and files.',
+    notRun: 'The checks that need the whole site did not run: orphan pages, clicks from the start, few links in, pages missing from the sitemap, similar pages, pages with little text, what a missing page answers, images and files.',
     rulesOff: (n) => `${count(n, 'check')} ${n === 1 ? 'was' : 'were'} turned off for this crawl: see “About this crawl”.`,
     findingsOn: (finds, n) => `${count(finds, 'finding')}${n ? ` on ${urls(n)}` : ''}.`,
     allClean: { error: (n) => `None. All ${num(n)} error checks came back clean.`, warning: (n) => `None. All ${num(n)} warning checks came back clean.`, notice: (n) => `None. All ${num(n)} notice checks came back clean.` },

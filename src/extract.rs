@@ -26,6 +26,10 @@ use serde::ser::{Serialize, Serializer};
 
 /// For one field on one page. The usual is a few milliseconds.
 const TIME_MAX: Duration = Duration::from_secs(5);
+/// Selectors go through the page by recursion, and one with thousands of nested
+/// elements would end the whole program for lack of stack. Only what is used of
+/// it takes memory.
+const STACK_BYTES: usize = 64 * 1024 * 1024;
 /// Values kept of one field on one page.
 pub const VALUES_MAX: usize = 100;
 /// Characters kept of each value.
@@ -231,7 +235,8 @@ impl Extraction {
             // there are few of them: one for each page that was being read then.
             let (send, receive) = mpsc::channel();
             let (fields, html, from) = (self.0.clone(), html.clone(), next);
-            std::thread::spawn(move || {
+            let thread = std::thread::Builder::new().stack_size(STACK_BYTES);
+            let _ = thread.spawn(move || {
                 let mut doc = None;
                 for (i, field) in fields.iter().enumerate().skip(from) {
                     let mut values = None;
@@ -388,5 +393,14 @@ mod tests {
         let second = extraction.run("<title>U</title>").0;
         assert_eq!(second[1].1, None);
         assert_eq!(second[2].1.as_deref(), Some(&["U".to_string()][..]));
+    }
+
+    /// It used to end the whole program, for lack of stack.
+    #[test]
+    fn a_page_with_many_nested_elements() {
+        let extraction = extraction("deep = { css = 'body:has(b)' }").unwrap();
+        let html = "<div><i>a</i>".repeat(6000);
+        let found = extraction.run_within(&html, Duration::from_secs(60)).0;
+        assert_eq!(found[0].1, Some(Vec::new()));
     }
 }

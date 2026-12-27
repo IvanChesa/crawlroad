@@ -86,10 +86,13 @@ const LENSES = {
   ],
 };
 for (const [lens, groups] of Object.entries(LENSES)) for (const g of groups) Object.assign(g, TEXT.lenses[lens].groups[g.key]);
+/** A page that could not be read to the end: what it seems to lack may be in the rest. */
+const unreadable = (p) => !p.x && !p.lo && !!p.e && p.s === 200 && /^(text\/html|application\/xhtml\+xml)/i.test(p.ct ?? '');
+const isPage = (p) => !!p.h || unreadable(p);
 const markOf = (p, lens) =>
   lens === 'issues'
-    ? (p.err ? 'broken' : p.warn ? 'warn' : p.note ? 'note' : p.h ? 'ok' : 'file')
-    : p.cls === 'ok' ? (p.h ? 'ok' : 'file') : p.cls;
+    ? (p.err ? 'broken' : p.warn ? 'warn' : p.note ? 'note' : isPage(p) ? 'ok' : 'file')
+    : p.cls === 'ok' ? (isPage(p) ? 'ok' : 'file') : p.cls;
 
 // ------------------------------------------------------------ state
 let R = null; // the prepared report
@@ -102,7 +105,7 @@ const PER_PAGE = 50;
 const statusText = (p) => (p.s ? `${p.s}${TEXT.reasons[p.s] ? ' ' + TEXT.reasons[p.s] : ''}` : p.rb ? TEXT.blocked : p.e ? TEXT.noAnswer : TEXT.notRequested);
 const statusShort = (p) => (p.s ? String(p.s) : p.rb ? TEXT.blockedShort : p.e ? TEXT.noAnswerShort : TEXT.notRequestedShort);
 const kindOf = (p) => TEXT.kinds[
-  p.lo && p.cls !== 'redirect' ? p.lo.kind : p.x ? 'external' : p.h ? 'page' : p.cls === 'redirect' ? 'redirect' : p.cls !== 'ok' || !p.ct ? 'url'
+  p.lo && p.cls !== 'redirect' ? p.lo.kind : p.x ? 'external' : isPage(p) ? 'page' : p.cls === 'redirect' ? 'redirect' : p.cls !== 'ok' || !p.ct ? 'url'
   : p.ct.startsWith('image/') ? 'image' : p.ct === 'application/pdf' ? 'pdf' : p.ct.startsWith('text/html') ? 'page' : 'file'];
 /** What a row of the table says where a page would show its title. */
 const aboutOf = (p) =>
@@ -159,7 +162,7 @@ function prepare(m) {
     R.bands.push({ kind, cells: unlinked.sort(byUrl), name: TEXT[kind].name });
   }
   if (external.length) R.bands.push({ kind: 'external', cells: external.sort(byUrl), name: TEXT.external.name });
-  R.htmlPages = pages.filter((p) => p.h).length;
+  R.htmlPages = pages.filter(isPage).length;
   return R;
 }
 
@@ -345,7 +348,7 @@ function point(band, k, keys) {
   const page = R.pages[band.b.cells[k]];
   const found = SEV.filter((s) => page[SEV_KEY[s]]).map((s) => `<span>${sign(SEV_SIGN[s])} ${TEXT.severity[s].count(page[SEV_KEY[s]])}</span>`).join('');
   tip.innerHTML = `<p class="tip-s">${sign(markOf(page, 'response'))} ${esc(statusText(page))}</p><p>${esc(page.path)}</p>`
-    + (page.h?.t ? `<p class="tip-t">${said(page, page.h.t)}</p>` : page.h ? `<p class="tip-t">${TEXT.noTitle}</p>` : statusText(page).includes(aboutOf(page)) ? '' : `<p class="tip-t">${esc(aboutOf(page))}</p>`)
+    + (page.h?.t ? `<p class="tip-t">${said(page, page.h.t)}</p>` : page.h && !unreadable(page) ? `<p class="tip-t">${TEXT.noTitle}</p>` : statusText(page).includes(aboutOf(page)) ? '' : `<p class="tip-t">${esc(aboutOf(page))}</p>`)
     + (found ? `<p class="tip-i">${found}</p>` : '');
   tip.hidden = false;
   const box = band.svg.getBoundingClientRect();
@@ -464,7 +467,7 @@ function addFinds(det, howMany) {
 
 // ------------------------------------------------------------ all URLs
 /** A file, or a URL of another site: whether it can be indexed says nothing. */
-const notForSearch = (p) => p.x || onlyLoaded(p) || (!p.h && p.cls === 'ok');
+const notForSearch = (p) => p.x || onlyLoaded(p) || (!isPage(p) && p.cls === 'ok');
 /** What a page loads has no links, and that is not a zero. */
 const onlyLoaded = (p) => !!p.lo && !p.n;
 const linksIn = (p) => (onlyLoaded(p) ? null : p.n ?? 0);
@@ -515,7 +518,7 @@ function syncTableTools() {
 }
 
 function rowHtml(p) {
-  const [about, quiet] = p.h ? (p.h.t ? [said(p, p.h.t), false] : [TEXT.noTitle, true]) : [esc(aboutOf(p)), true];
+  const [about, quiet] = p.h && (p.h.t || !unreadable(p)) ? (p.h.t ? [said(p, p.h.t), false] : [TEXT.noTitle, true]) : [esc(aboutOf(p)), true];
   const indexable = notForSearch(p) ? '' : p.ix ? TEXT.yes : `${TEXT.no}<span class="sub">${esc(whyNot(p))}</span>`;
   const found = SEV.filter((s) => p[SEV_KEY[s]]).map((s) =>
     `<span class="iss">${sign(SEV_SIGN[s])}${num(p[SEV_KEY[s]])}<span class="vh"> ${TEXT.severity[s].noun(p[SEV_KEY[s]])}</span></span>`).join('');
@@ -528,7 +531,7 @@ function rowHtml(p) {
 
 function renderTable() {
   const q = T.q.trim().toLowerCase();
-  const kind = { all: () => true, page: (p) => !!p.h, file: (p) => !p.x && !p.h && p.cls === 'ok', ext: (p) => !!p.x }[T.kind];
+  const kind = { all: () => true, page: isPage, file: (p) => !p.x && !isPage(p) && p.cls === 'ok', ext: (p) => !!p.x }[T.kind];
   const issue = { any: () => true, err: (p) => p.err > 0, warn: (p) => p.warn > 0, note: (p) => p.note > 0, none: (p) => !p.w8 }[T.issue]
     ?? ((p) => T.ruleSet.has(p.i));
   const col = COLS.find((c) => c.key === T.sort);
@@ -642,7 +645,7 @@ const REDIRECTING_MAX = 12;
 const redirectingTo = (p) => (p.n ? [] : R.pages.filter((q) => (q.r === p.i || q.h?.rf?.[1] === p.i) && q !== p));
 
 function sheetBody(p) {
-  const h = p.h, W = TEXT.sheet;
+  const h = unreadable(p) ? null : p.h, W = TEXT.sheet;
   const facts = (rows, kind = '') => `<dl class="facts${kind}">${rows.filter((r) => r && r[1] !== '' && r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const aside = (text) => ` <span class="detail">${text}</span>`;
   // Very long texts come cut, with their real length next to them.
@@ -665,7 +668,7 @@ function sheetBody(p) {
     [W.contentType, esc(p.ct ?? '')],
     [W.responseTime, ms(p.ms)],
     [W.size, bytes(p.b)],
-    (p.z || p.h || p.lo) && p.cls === 'ok' && [W.compression, p.z ? W.compressionValue(esc(p.z), p.zb == null ? '' : bytes(p.zb)) : TEXT.none],
+    (p.z || isPage(p) || p.lo) && p.cls === 'ok' && [W.compression, p.z ? W.compressionValue(esc(p.z), p.zb == null ? '' : bytes(p.zb)) : TEXT.none],
     p.s && [W.cache, esc(p.cc ?? TEXT.none)],
     h?.rf && [W.refresh, h.rf[1] === p.i ? W.reloads(h.rf[0]) : W.refreshHtml(h.rf[0], typeof h.rf[1] === 'number' ? urlButton(h.rf[1]) : `<span class="u">${brk(h.rf[1])}</span>`)],
   ]));

@@ -242,6 +242,36 @@ async fn a_list_follows_a_refresh_only_if_it_does_not_wait() {
     assert_eq!(tracked[0].0, site.url("/a?utm_source=x"));
 }
 
+/// The start page tells the menus of a site from the text of each page. Without
+/// it, what the pages of a template repeat looks like a menu, and each of them
+/// like a page with almost no text.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_does_not_judge_how_much_text_there_is() {
+    const TOWNS: [&str; 4] = ["/vic", "/reus", "/olot", "/lleida"];
+    let words: Vec<String> = (0..200).map(|n| format!("word{n}")).collect();
+    let template = words.join(" ");
+    let site = serve(|_| {
+        let page = |town| {
+            let body = format!("<p>{template}</p><p>A plumber in {town}</p>");
+            (town, html(&format!("Plumber in {town}"), "", &body))
+        };
+        HashMap::from(TOWNS.map(page))
+    })
+    .await;
+    let dir = folder("list-text");
+    fs::write(dir.join("urls.txt"), TOWNS.join("\n")).unwrap();
+    let (text, json, _) = crawl(&dir, &[&site.url("/"), "--list", "urls.txt"]).await;
+    for code in ["thin-content", "near-duplicate-content", "no-404-status"] {
+        assert!(issues(&json, code).is_empty(), "{code}: {text}");
+    }
+    // Nor does it ask for an address that nobody named.
+    assert!(json["crawl"]["missing_page"].is_null());
+    assert_eq!(
+        json["crawl"]["pages"].as_array().unwrap().len(),
+        TOWNS.len()
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_list_can_come_from_the_standard_input() {
     let site = shop().await;

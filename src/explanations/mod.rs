@@ -106,6 +106,14 @@ impl Lang {
         }
     }
 
+    /// `n` of each hundred: "90%".
+    pub(crate) fn percent(self, n: u64) -> String {
+        match self {
+            Lang::En => format!("{n}%"),
+            Lang::Es => format!("{n} %"),
+        }
+    }
+
     /// `number`, already written with a decimal point, as it is written in
     /// this language.
     pub(crate) fn decimal(self, number: String) -> String {

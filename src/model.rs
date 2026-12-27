@@ -8,6 +8,7 @@ use serde::Serialize;
 use crate::config::Settings;
 use crate::extract::Extracted;
 use crate::json_ld::{InvalidBlock, Items};
+use crate::main_text::MainText;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -202,6 +203,12 @@ pub struct HtmlData {
     pub mixed_content: usize,
     /// Hash of the visible text, to spot pages with identical content.
     pub content_hash: String,
+    /// The text without menus nor footer, to compare it with other pages.
+    #[serde(skip)]
+    pub main_text: MainText,
+    /// The sentence with which it says that what was asked for is not there.
+    #[serde(skip)]
+    pub not_found: Option<String>,
     /// Distinct internal / external `<a>` targets.
     pub internal_links: usize,
     pub external_links: usize,
@@ -299,6 +306,17 @@ impl Page {
         matches!(self.status, Some(400..=599)) || (self.status.is_none() && self.error.is_some())
     }
 
+    /// A page of the site that answered 200 and whose HTML could not be read to
+    /// the end. What it seems to lack may be in the rest.
+    pub fn is_unreadable(&self) -> bool {
+        let html = self.is_type("text/html") || self.is_type("application/xhtml+xml");
+        self.internal
+            && self.status == Some(200)
+            && self.error.is_some()
+            && html
+            && self.loaded.is_none()
+    }
+
     /// The hreflang annotations of the page, wherever they are. The same one
     /// can be in more than one place.
     pub fn hreflang(&self) -> impl Iterator<Item = (HreflangSource, &Hreflang)> {
@@ -371,6 +389,9 @@ impl Page {
         if self.noindex() {
             return (false, "noindex");
         }
+        if self.is_unreadable() {
+            return (false, "unreadable answer");
+        }
         if self.canonical().is_some_and(|url| url != self.url) {
             return (false, "canonicalised");
         }
@@ -427,6 +448,10 @@ pub struct CrawlResult {
     pub sitemaps: Vec<SitemapFile>,
     /// Distinct in-scope URLs listed across all sitemaps.
     pub sitemap_urls: usize,
+    /// What the site answered to an address that does not exist. `None` when it
+    /// was not asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing_page: Option<Page>,
     /// The `Strict-Transport-Security` header of each host that sends it over
     /// HTTPS.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -475,6 +500,20 @@ mod tests {
         let mut p = ok_page();
         p.html.as_mut().unwrap().meta_robots = Some("index, nofollow".into());
         assert!(p.indexability().0);
+    }
+
+    #[test]
+    fn an_answer_that_cannot_be_read() {
+        let mut p = ok_page();
+        p.content_type = Some("text/html; charset=utf-8".into());
+        assert!(!p.is_unreadable());
+        p.error = Some("bad response body: unknown compression 'zstd'".into());
+        p.html = None;
+        assert!(p.is_unreadable());
+        assert_eq!(p.indexability(), (false, "unreadable answer"));
+        // Of an image only its size was wanted.
+        p.content_type = Some("image/png".into());
+        assert!(!p.is_unreadable());
     }
 
     #[test]

@@ -385,7 +385,8 @@ fn check(site: &Site, issues: &mut Issues) {
                     issues.add("hreflang-canonicalised", url, Detail::Hreflang(finding));
                 }
             }
-            ("canonicalised", _) => {}
+            // What it says is not known, and it has its own rule.
+            ("canonicalised" | "unreadable answer", _) => {}
             // It answers, and `meta-refresh` says what is wrong with it.
             ("meta refresh", _) => {}
             ("", _) => {

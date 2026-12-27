@@ -31,6 +31,10 @@ const MAX_ROBOTS_BYTES: usize = 500 * 1024;
 /// Redirects followed to get to robots.txt or to a sitemap.
 const MAX_AUX_REDIRECTS: usize = 5;
 
+/// An address that no site has, to see what it answers then. It is always the
+/// same, so that whoever looks at the logs of the server knows what it is.
+const MISSING_PAGE: &str = "crawlroad-asks-for-a-page-that-does-not-exist";
+
 /// A URL waiting to be requested.
 #[derive(Debug, Clone)]
 struct Task {
@@ -444,6 +448,7 @@ async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
     let max = cfg.max_body_bytes;
     let url = task.url.clone();
     let extract = cfg.extract.clone();
+    let failed = page.error.is_some();
     let done = tokio::task::spawn_blocking(move || {
         let (body, error) = headers::decompress(body, &encoding, max);
         let text = parse::decode(&body, content_type.as_deref());
@@ -452,6 +457,8 @@ async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
         } else {
             (None, css::loads(&text, &url))
         };
+        // If nothing can be read, nothing is known of what the page says.
+        let html = html.filter(|_| !(failed || error.is_some()) || !body.is_empty());
         let extracted = html.as_ref().filter(|_| !extract.is_empty());
         let extracted = extracted.map(|_| extract.run(&text)).unwrap_or_default();
         (body.len() as u64, error, html, loads, extracted)
@@ -467,6 +474,46 @@ async fn fetch(client: &Client, task: &Task, cfg: &Config) -> Fetched {
         fetched.loads = loads;
     }
     fetched
+}
+
+/// Ask for a page that does not exist, next to the start page, and return what
+/// the site answers. It is one request, and only if robots.txt, the filters and
+/// the rules in use let it.
+async fn fetch_missing_page(
+    client: &Client,
+    pages: &[Page],
+    robots: &HashMap<String, Arc<Robots>>,
+    cfg: &Config,
+) -> Option<Page> {
+    let off = |code: &&str| cfg.disabled_rules.contains(code);
+    if ["soft-404", "no-404-status"].iter().all(off) {
+        return None;
+    }
+    // Where the redirects of the start URL end.
+    let mut read = pages.iter().filter(|page| page.html.is_some());
+    let start = read.find(|page| page.internal && page.depth == Some(0))?;
+    let url = Url::parse(&start.url).ok()?.join(MISSING_PAGE).ok()?;
+    // The start page was read, so its robots.txt is known.
+    let robots = robots.get(&url.origin().ascii_serialization());
+    let robots = robots.filter(|_| cfg.respect_robots);
+    if !cfg.passes_filters(url.as_str()) || robots.is_some_and(|r| !r.allowed(url.as_str())) {
+        return None;
+    }
+    let crawl_delay = robots.and_then(|robots| robots.crawl_delay);
+    tokio::time::sleep(cfg.delay.max(crawl_delay.unwrap_or_default())).await;
+    let task = Task {
+        url,
+        depth: None,
+        internal: true,
+        follow: false,
+        load: None,
+    };
+    let mut page = fetch(client, &task, cfg).await.page;
+    if let Some(html) = &mut page.html {
+        html.links.clear();
+        html.loads.clear();
+    }
+    Some(page)
 }
 
 /// Click depth is only exact once the whole link graph is known: with
@@ -848,6 +895,14 @@ where
         pages.push(page);
     }
 
+    let mut missing_page = None;
+    if !interrupted {
+        missing_page = tokio::select! {
+            _ = &mut stop => None,
+            page = fetch_missing_page(&client, &pages, &robots_cache, &cfg) => page,
+        };
+    }
+
     recompute_depths(seed.as_str(), &mut pages, &edges);
     let first_load = first_load.unwrap_or(pages.len());
     loads.settle(&mut pages, first_load);
@@ -868,6 +923,7 @@ where
         robots: robots_info,
         sitemaps: sitemap_files,
         sitemap_urls: sitemap_pages.len(),
+        missing_page,
         hsts,
         duration: started.elapsed(),
         truncated,

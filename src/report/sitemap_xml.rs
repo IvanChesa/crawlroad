@@ -36,8 +36,8 @@ pub(super) struct Saved {
     pub elsewhere: usize,
     /// Pages with a URL that is too long.
     pub too_long: usize,
-    /// URLs of the site that gave no answer or a 5xx. They may be pages that
-    /// should be there.
+    /// URLs of the site that gave no answer, a 5xx or one that cannot be read.
+    /// They may be pages that should be there.
     pub failed: usize,
     pub ignored_robots: bool,
 }
@@ -109,7 +109,7 @@ fn save_within(
                 urls.push(&page.url);
             }
         } else if !page.blocked_by_robots
-            && page.status.is_none_or(|status| status >= 500)
+            && (page.status.is_none_or(|status| status >= 500) || page.is_unreadable())
             && page.loaded.is_none()
         {
             saved.failed += 1;
@@ -303,6 +303,10 @@ mod tests {
             page("https://a.com/"),
             with("https://a.com/gone", |p| p.status = Some(404)),
             with("https://a.com/down", |p| p.status = Some(503)),
+            with("https://a.com/cut", |p| {
+                p.content_type = Some("text/html".into());
+                p.error = Some("bad gzip".into());
+            }),
             with("https://a.com/old", |p| {
                 p.status = Some(301);
                 p.redirect_to = Some("https://a.com/".into());
@@ -333,7 +337,7 @@ mod tests {
             )
         );
         assert_eq!((saved.urls, saved.parts.len()), (2, 0));
-        assert_eq!((saved.elsewhere, saved.too_long, saved.failed), (2, 1, 1));
+        assert_eq!((saved.elsewhere, saved.too_long, saved.failed), (2, 1, 2));
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -115,6 +115,7 @@ const TEXT = (() => {
       'request failed': 'sin respuesta',
       'non-200 status': 'no responde 200',
       noindex: 'noindex',
+      'unreadable answer': 'no se puede leer',
       canonicalised: 'canonical a otra URL',
       'meta refresh': 'meta refresh a otra URL',
     },
@@ -191,7 +192,7 @@ const TEXT = (() => {
     fixLede: (checks, found) => (found
       ? `Cada URL ha pasado por ${num(checks)} comprobaciones, y ${num(found)} de ellas ${found === 1 ? 'ha' : 'han'} encontrado algo. En cada una verás qué significa, por qué importa, cómo se arregla y en qué URL está.`
       : `Cada URL ha pasado por ${num(checks)} comprobaciones y ninguna ha encontrado nada.`),
-    notRun: 'No se ha comprobado lo que necesita la web entera: páginas huérfanas, clics desde el inicio, pocos enlaces entrantes, páginas que faltan en el sitemap, imágenes y archivos.',
+    notRun: 'No se ha comprobado lo que necesita la web entera: páginas huérfanas, clics desde el inicio, pocos enlaces entrantes, páginas que faltan en el sitemap, páginas parecidas o con poco texto, qué responde una página que no existe, imágenes y archivos.',
     rulesOff: (n) => `${n === 1 ? 'Se desactivó' : 'Se desactivaron'} ${count(n, 'comprobación', 'comprobaciones')} para este rastreo: mira «El rastreo».`,
     findingsOn: (finds, n) => `${count(finds, 'hallazgo', 'hallazgos')}${n ? ` en ${urls(n)}` : ''}.`,
     allClean: { error: (n) => `Ninguno. Las ${num(n)} comprobaciones de errores no han encontrado nada.`, warning: (n) => `Ninguno. Las ${num(n)} comprobaciones de avisos no han encontrado nada.`, notice: (n) => `Ninguna. Las ${num(n)} comprobaciones de notas no han encontrado nada.` },

@@ -27,7 +27,8 @@ pub(crate) const DUPLICATE_TITLE: Texts = Texts {
     en: Text {
         title: "Same <title> on several indexable pages",
         meaning: "Two or more pages that can appear in search results have the same title. \
-            Capital letters are ignored in the comparison.",
+            Capital letters are ignored in the comparison. The pages of one list (`/blog`, \
+            `/blog?page=2`…) can share it.",
         why: "Neither people nor search engines can tell the pages apart by their title, so \
             the result that appears may not be the page you would choose.",
         fix: "Give each page a title that names what is different about it. If the pages are \
@@ -37,7 +38,8 @@ pub(crate) const DUPLICATE_TITLE: Texts = Texts {
     es: Text {
         title: "Mismo <title> en varias páginas indexables",
         meaning: "Dos o más páginas que pueden aparecer en los resultados de búsqueda tienen \
-            el mismo title. Al comparar no se distinguen mayúsculas y minúsculas.",
+            el mismo title. Al comparar no se distinguen mayúsculas y minúsculas. Las páginas de \
+            un mismo listado (`/blog`, `/blog?page=2`…) pueden compartirlo.",
         why: "Ni las personas ni los buscadores pueden distinguir esas páginas por el title, \
             así que en los resultados puede salir una que no es la que tú elegirías.",
         fix: "Pon en cada página un title que diga qué tiene de distinto. Si en realidad son \
@@ -50,7 +52,8 @@ pub(crate) const DUPLICATE_DESCRIPTION: Texts = Texts {
     en: Text {
         title: "Same meta description on several indexable pages",
         meaning: "Two or more pages that can appear in search results have the same meta \
-            description. Capital letters are ignored in the comparison.",
+            description. Capital letters are ignored in the comparison. The pages of one list \
+            (`/blog`, `/blog?page=2`…) can share it.",
         why: "The description can appear under the title in search results. One that is \
             repeated does not say what each page offers, and search engines often replace it \
             with text from the page.",
@@ -61,7 +64,8 @@ pub(crate) const DUPLICATE_DESCRIPTION: Texts = Texts {
     es: Text {
         title: "Misma meta description en varias páginas indexables",
         meaning: "Dos o más páginas que pueden aparecer en los resultados de búsqueda tienen \
-            la misma meta description. Al comparar no se distinguen mayúsculas y minúsculas.",
+            la misma meta description. Al comparar no se distinguen mayúsculas y minúsculas. Las \
+            páginas de un mismo listado (`/blog`, `/blog?page=2`…) pueden compartirla.",
         why: "La meta description puede aparecer debajo del title en los resultados de \
             búsqueda. Si se repite, no dice qué ofrece cada página, y los buscadores suelen \
             cambiarla por un texto de la propia página.",

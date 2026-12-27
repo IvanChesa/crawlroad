@@ -91,7 +91,8 @@ const ENGLISH: Words = Words {
     truncated: "The page limit was reached: raise --max-pages to crawl the whole site.",
     list_truncated: "The page limit was reached: raise --max-pages to crawl all of them.",
     links_not_followed: "Links were not followed, so what needs the whole site was not checked: orphan\n  \
-                         pages, clicks from the start, few links in, link score, images and files.",
+                         pages, clicks from the start, few links in, link score, similar pages, pages\n  \
+                         with little text, what a missing page answers, images and files.",
     headings: ["ERRORS", "WARNINGS", "NOTICES"],
     errors: Noun("error", "errors"),
     warnings: Noun("warning", "warnings"),
@@ -131,7 +132,8 @@ const SPANISH: Words = Words {
     list_truncated: "Se alcanzó el límite de URL: sube --max-pages para rastrearlas todas.",
     links_not_followed: "No se han seguido los enlaces, así que no se ha comprobado lo que necesita la web\n  \
                          entera: páginas huérfanas, clics desde el inicio, pocos enlaces entrantes,\n  \
-                         puntuación de enlace, imágenes y archivos.",
+                         puntuación de enlace, páginas parecidas o con poco texto, qué responde una\n  \
+                         página que no existe, imágenes y archivos.",
     headings: ["ERRORES", "AVISOS", "NOTAS"],
     errors: Noun("error", "errores"),
     warnings: Noun("aviso", "avisos"),
@@ -324,13 +326,13 @@ pub(super) fn sitemap_saved(path: &Path, saved: &Saved, lang: Lang) -> String {
     note(
         *failed > 0,
         format!(
-            "{} gave no answer or a server error, so it does not have them: crawl again when \
-             the site is well.",
+            "{} gave no answer, a server error or an answer that cannot be read, so it does \
+             not have them: crawl again when the site is well.",
             urls(*failed)
         ),
         format!(
-            "Sin contar {}, por falta de respuesta o error del servidor: repite el rastreo \
-             cuando la web vaya bien.",
+            "Sin contar {}, por falta de respuesta, error del servidor o respuesta que no se \
+             puede leer: repite el rastreo cuando la web vaya bien.",
             urls(*failed)
         ),
     );

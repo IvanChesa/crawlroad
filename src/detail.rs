@@ -367,6 +367,17 @@ fn failure_in_spanish(error: &str) -> String {
     if cause.is_empty() {
         return said.into();
     }
+    // These are in our own words: see `headers::decompress`.
+    if let Some(name) = cause.strip_prefix("unknown compression ") {
+        let name = name.trim_matches('\'');
+        return format!("está comprimida con «{name}», que no se ha pedido");
+    }
+    if let Some((name, _)) = cause
+        .strip_prefix("bad ")
+        .and_then(|rest| rest.split_once(" compression: "))
+    {
+        return format!("dice estar comprimida con {name}, pero no se puede descomprimir");
+    }
     // The number of the error does not depend on the language of the system.
     let code: Option<i64> = cause
         .rsplit_once("(os error ")
@@ -594,6 +605,14 @@ mod tests {
             (
                 "request failed: connection closed before message completed",
                 "el servidor cerró la conexión",
+            ),
+            (
+                "bad response body: unknown compression 'zstd'",
+                "está comprimida con «zstd», que no se ha pedido",
+            ),
+            (
+                "bad response body: bad gzip compression: invalid gzip header",
+                "dice estar comprimida con gzip, pero no se puede descomprimir",
             ),
             // What is not known is not hidden.
             (
