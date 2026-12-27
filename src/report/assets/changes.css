@@ -192,7 +192,7 @@ ins { text-decoration: none; font-weight: 600; color: var(--ink); box-shadow: in
   .moves > li { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
   .rule[data-fate="solved"] .explain { display: none; }
   #changes:has(#changes-body[hidden]) > .wrap > .print-only { display: none; }
-  .moves > li, .leg-n, .leg-d svg, .leg-t h3, .fate-head, .twin tr { break-inside: avoid; }
+  .sec-head, .leg.is-start, .moves > li, .leg-n, .leg-d svg, .leg-t h3, .fate-head, .twin tr { break-inside: avoid; }
   .leg-t h3, .fate-head { break-after: avoid; }
   .mast h1 { font-size: 34pt; }
 }
