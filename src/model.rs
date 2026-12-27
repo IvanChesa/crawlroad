@@ -153,6 +153,15 @@ pub enum HreflangSource {
     Sitemap,
 }
 
+/// `<meta http-equiv="refresh">`: what a page does by itself after a while.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct MetaRefresh {
+    /// How long it waits.
+    pub seconds: u32,
+    /// Where it goes. The page itself, when it only reloads.
+    pub url: String,
+}
+
 /// Everything read from the HTML of one page.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct HtmlData {
@@ -163,6 +172,8 @@ pub struct HtmlData {
     pub meta_robots: Option<String>,
     pub canonical: Option<String>,
     pub canonical_count: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub meta_refresh: Option<MetaRefresh>,
     pub h1: Vec<String>,
     pub h2_count: usize,
     pub lang: Option<String>,
@@ -262,6 +273,22 @@ impl Page {
         matches!(self.status, Some(300..=399)) && self.redirect_to.is_some()
     }
 
+    /// Where whoever asks for this URL is sent before seeing anything: by a
+    /// redirect or by a meta refresh that does not wait. It can be the same URL.
+    pub fn sent_to(&self) -> Option<&str> {
+        if self.is_redirect() {
+            return self.redirect_to.as_deref();
+        }
+        let refresh = self.html.as_ref()?.meta_refresh.as_ref()?;
+        (refresh.seconds == 0).then_some(refresh.url.as_str())
+    }
+
+    /// Whether nobody gets to read this page, because it sends everybody to
+    /// another one.
+    pub fn is_passed_over(&self) -> bool {
+        self.sent_to().is_some_and(|url| url != self.url)
+    }
+
     pub fn is_broken(&self) -> bool {
         matches!(self.status, Some(400..=599)) || (self.status.is_none() && self.error.is_some())
     }
@@ -340,6 +367,9 @@ impl Page {
         }
         if self.canonical().is_some_and(|url| url != self.url) {
             return (false, "canonicalised");
+        }
+        if self.is_passed_over() {
+            return (false, "meta refresh");
         }
         (true, "")
     }
@@ -494,6 +524,26 @@ mod tests {
         assert_eq!(p.indexability(), (false, "canonicalised"));
         p.html.as_mut().unwrap().canonical = Some("https://a.com/".into());
         assert!(p.indexability().0);
+    }
+
+    #[test]
+    fn a_page_that_sends_people_on_is_not_indexable() {
+        let to = |seconds, url: &str| {
+            let mut p = ok_page();
+            let url = url.into();
+            p.html.as_mut().unwrap().meta_refresh = Some(MetaRefresh { seconds, url });
+            p
+        };
+        let at_once = to(0, "https://a.com/new");
+        assert_eq!(at_once.sent_to(), Some("https://a.com/new"));
+        assert!(at_once.is_passed_over());
+        assert_eq!(at_once.indexability(), (false, "meta refresh"));
+        // This one can be read.
+        assert_eq!(to(5, "https://a.com/new").sent_to(), None);
+        assert!(to(5, "https://a.com/new").indexability().0);
+        let itself = to(0, "https://a.com/");
+        assert_eq!(itself.sent_to(), Some("https://a.com/"));
+        assert!(!itself.is_passed_over() && itself.indexability().0);
     }
 
     #[test]

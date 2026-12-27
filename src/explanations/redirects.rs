@@ -79,3 +79,60 @@ pub(crate) const INTERNAL_REDIRECT_LINK: Texts = Texts {
             puedes dejar los enlaces como están.",
     },
 };
+
+pub(crate) const META_REFRESH_LOOP: Texts = Texts {
+    en: Text {
+        title: "Meta refresh that never ends",
+        meaning: "This page has a `<meta http-equiv=\"refresh\">` that sends the visitor on at \
+            once, and following it leads back to the same page, directly or through others. \
+            Each loop is reported once.",
+        why: "The browser loads page after page without stopping and nobody gets to read any of \
+            them. Search engines do not find a page to show either.",
+        fix: "Follow the steps shown for the URL and take out the `<meta>` that sends people \
+            back, so that the way ends in a page that can be read. If a page reloads itself to \
+            wait for something, such as a cookie, let it show its content without that.",
+    },
+    es: Text {
+        title: "Meta refresh que no termina nunca",
+        meaning: "Esta página tiene un `<meta http-equiv=\"refresh\">` que envía al visitante a \
+            otra dirección al momento y, al seguirlo, se vuelve a la misma página, directamente \
+            o pasando por otras. Cada bucle aparece una sola vez.",
+        why: "El navegador carga una página tras otra sin parar y nadie llega a leer ninguna. Los \
+            buscadores tampoco encuentran una página que mostrar.",
+        fix: "Sigue los pasos que aparecen junto a la URL y quita el `<meta>` que vuelve atrás, \
+            para que el recorrido termine en una página que se pueda leer. Si una página se \
+            recarga a la espera de algo, como una cookie, haz que muestre su contenido también \
+            sin ello.",
+    },
+};
+
+pub(crate) const META_REFRESH: Texts = Texts {
+    en: Text {
+        title: "Meta refresh that sends to another URL",
+        meaning: "This page has a `<meta http-equiv=\"refresh\">` that takes the visitor to \
+            another address, at once or after some seconds. The pages that go to the same place \
+            are reported together. A page that only reloads itself is not reported.",
+        why: "It is a slower redirect, because the page has to load first, and a less clear one. \
+            Google treats it as permanent when it does not wait and as temporary when it does, \
+            and recommends redirecting from the server. With a wait, the page also changes while \
+            people are still reading.",
+        fix: "Use a redirect of the server instead, 301 if the change is permanent, and link \
+            straight to the final address. If your hosting does not allow redirects, leave the \
+            `<meta>` without a wait (`0`). If it is there to close a session after a long time \
+            without activity, it can stay.",
+    },
+    es: Text {
+        title: "Meta refresh que lleva a otra URL",
+        meaning: "Esta página tiene un `<meta http-equiv=\"refresh\">` que lleva al visitante a \
+            otra dirección, al momento o pasados unos segundos. Las páginas que van al mismo \
+            sitio aparecen juntas. Si una página solo se recarga a sí misma, no se avisa.",
+        why: "Es una redirección más lenta, porque antes tiene que cargarse la página, y menos \
+            clara. Google la trata como permanente si no espera y como temporal si espera, y \
+            recomienda redirigir desde el servidor. Además, si hay espera, la página cambia \
+            mientras la gente todavía está leyendo.",
+        fix: "Usa en su lugar una redirección del servidor, 301 si el cambio es definitivo, y \
+            enlaza directamente a la dirección final. Si tu alojamiento no permite redirecciones, \
+            deja el `<meta>` sin espera (`0`). Si sirve para cerrar la sesión tras mucho tiempo \
+            sin actividad, puede quedarse.",
+    },
+};

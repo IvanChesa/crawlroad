@@ -98,9 +98,30 @@ a public interface: any change to them is listed here.
   `problem` and `near`) and `json_ld_unchecked` (how many are too large or too deep
   to be checked).
 - In the report, the sheet of a URL lists the types of its structured data.
+- URLs, four new warnings about the same page at several addresses. Each one is told
+  once for each host:
+  - `case-duplicate`: the URLs only differ in upper and lower case.
+  - `trailing-slash-duplicate`: with and without a slash at the end.
+  - `parameter-duplicate`: with their parameters in another order, or with some that
+    do not change the page.
+  - `tracked-internal-link`: links of the site to itself with campaign parameters,
+    such as `utm_source`.
+- `meta refresh`, two new rules: `meta-refresh-loop` (error) and `meta-refresh`
+  (warning), for the pages that send people to another URL.
+- The page behind a `meta refresh` is crawled: like the target of a redirect if it
+  does not wait, and like that of a link if it does.
+- `meta_refresh`, a new column at the end of `pages.csv` and a new field in the `html`
+  of each page of `crawl.json` (`seconds` and `url`), left out when there is none. In
+  the report, it is in the sheet of the URL.
 
 ### Changed
 
+- A page with a `meta refresh` that sends to another URL without waiting is no longer
+  indexable: `not_indexable_because` says `meta refresh`. The rules about what a page
+  says (title, headings, canonical…) leave it out.
+- `duplicate-title`, `duplicate-description` and `duplicate-content` leave out the URLs
+  that `case-duplicate`, `trailing-slash-duplicate` or `parameter-duplicate` tell about,
+  unless that rule is turned off.
 - The canonical in the `Link` header counts, when the HTML has none, for every
   rule about canonicals and for `indexable`. A page that only had it there no longer
   gets `missing-canonical`, and a page or a PDF whose header names another URL is
@@ -113,6 +134,8 @@ a public interface: any change to them is listed here.
 
 ### Fixed
 
+- `internal-redirect-link` is no longer reported on the URLs of a loop, nor on the ones
+  that lead into it: it says that the links work, and those do not.
 - The text of a link no longer includes the code inside it, such as the
   `<style>` of an SVG or the contents of a `<noscript>`. When its first image has
   an empty `alt`, the `alt` of the next one is used.
