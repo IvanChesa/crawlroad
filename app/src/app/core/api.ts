@@ -123,6 +123,7 @@ export class Api {
     if (answer.ok) return answer;
 
     const refusal = await refusalOf(answer);
+    if (!refusal) throw new NoProgram();
     if (refusal.code === 'no_key') {
       // Another page may have come in since, and then its key is the good one.
       const kept = store.get(KEY);
@@ -149,13 +150,13 @@ export class Api {
   }
 }
 
-async function refusalOf(answer: Response): Promise<Refusal> {
+/** Nothing if it is not the program who answers: another one took its port, or it is behind one. */
+async function refusalOf(answer: Response): Promise<Refusal | null> {
   try {
     const { error } = (await answer.json()) as { error: Refusal };
     if (error.message.en) return error;
   } catch {
-    // It is not the program who answers.
+    // It is not what the program says.
   }
-  const said = `HTTP ${answer.status}`;
-  return { code: 'failed', message: { en: said, es: said } };
+  return null;
 }

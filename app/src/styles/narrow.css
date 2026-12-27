@@ -117,13 +117,16 @@
   .top-when select {
     max-width: none;
   }
-  .job-slot:not(:empty) {
-    order: 5;
-  }
+  /* The crawl that runs goes under the buttons, and they stay next to the name. */
   .top-tools {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    flex: 1;
+    display: contents;
+  }
+  .brand {
+    margin-right: auto;
+  }
+  .job-slot:not([hidden], :empty) {
+    order: 5;
+    flex: 1 1 100%;
   }
   .top-tools .btn {
     padding-inline: 0.6rem;
@@ -294,10 +297,6 @@
   .sheet:modal {
     width: 100%;
     border: 0;
-  }
-  .layers {
-    border-left: 0;
-    border-top: var(--box) solid var(--line);
   }
 }
 /* A low window, or a page enlarged a lot: everything scrolls together instead of in pieces. */

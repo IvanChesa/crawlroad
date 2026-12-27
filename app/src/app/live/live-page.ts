@@ -84,7 +84,8 @@ export class LivePage {
   private async goToKept(id: string): Promise<void> {
     const desk = document.getElementById('desk');
     const scroll = desk?.scrollTop ?? 0;
-    const wasInDesk = !!document.activeElement?.closest('.desk, .top, .strip');
+    // The heading takes the keyboard from the screen that goes away, and not from a dialog.
+    const isElsewhere = !!document.activeElement?.closest('dialog, .dock');
     try {
       this.open.show(await this.open.read(id, this.words.lang()));
     } catch {
@@ -96,7 +97,7 @@ export class LivePage {
     await this.router.navigate(['/crawl', id, ...half], { replaceUrl: true });
     requestAnimationFrame(() => {
       document.getElementById('desk')?.scrollTo(0, scroll);
-      if (wasInDesk) this.focus.want();
+      if (!isElsewhere) this.focus.want();
     });
     const summary = this.open.finished()?.data.summary;
     if (!summary) return;

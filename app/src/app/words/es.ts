@@ -330,6 +330,7 @@ export const es: AppWords = {
     quiet: 'No han encontrado nada',
     notRun: 'No se han hecho',
     notRunText: 'necesitan el sitio entero',
+    notRunOther: 'aquí no tenían qué mirar',
     back: 'La tira',
     boxOf: (n, total) => `Casilla ${num(n)} de ${num(total)}`,
   },
@@ -374,7 +375,9 @@ export const es: AppWords = {
     notRunCut: 'Solo aciertan con el sitio entero delante, y este rastreo se quedó a medias.',
     notRunNamed:
       'Solo aciertan con el sitio entero delante, y este rastreo solo pidió algunas direcciones.',
-    notRunOff: 'Puede que algunas estén apagadas en el `crawlroad.toml` de este sitio.',
+    notRunOther:
+      'Lo que miran no estaba en este rastreo, como un sitemap, o no se pidió, como los enlaces a otros sitios.',
+    notRunOff: 'Algunas están apagadas en el `crawlroad.toml` de este sitio.',
   },
 
   sites: {

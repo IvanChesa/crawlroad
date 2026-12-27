@@ -332,6 +332,7 @@ export const en = {
     quiet: 'Found nothing',
     notRun: 'Did not run',
     notRunText: 'they need the whole site',
+    notRunOther: 'nothing here for them to look at',
     back: 'The strip',
     boxOf: (n: number, total: number) => `Box ${num(n)} of ${num(total)}`,
   },
@@ -376,7 +377,9 @@ export const en = {
       'They can only be right with the whole site in front of them, and this crawl was cut short.',
     notRunNamed:
       'They can only be right with the whole site in front of them, and this crawl only asked for some addresses.',
-    notRunOff: 'Some of them may be turned off in the `crawlroad.toml` of this site.',
+    notRunOther:
+      'What they look at was not in this crawl, such as a sitemap, or it was not asked for, such as the links to other sites.',
+    notRunOff: 'Some of them are turned off in the `crawlroad.toml` of this site.',
   },
 
   sites: {

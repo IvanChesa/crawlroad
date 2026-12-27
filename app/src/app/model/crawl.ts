@@ -81,6 +81,8 @@ export interface FinishedCrawl extends Crawl {
   /** The ones that found something, the worst first. */
   found: Rule[];
   quiet: Rule[];
+  /** Every page that has a link was asked for. */
+  isWhole: boolean;
   htmlPages: number;
 }
 
@@ -224,6 +226,12 @@ export function finishedCrawl(id: string, data: CrawlData): FinishedCrawl {
     rules,
     found: SEVERITIES.flatMap((s) => rules.filter((r) => r.severity === s && r.rows.length)),
     quiet: rules.filter((r) => !r.rows.length),
+    isWhole:
+      !named &&
+      !data.truncated &&
+      !data.interrupted &&
+      data.settings.max_depth == null &&
+      !data.settings.include?.length,
     htmlPages: pages.filter(isPage).length,
   };
 }

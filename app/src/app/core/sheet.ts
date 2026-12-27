@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -19,6 +20,7 @@ interface Trail {
  */
 @Injectable({ providedIn: 'root' })
 export class Sheet {
+  private readonly location = inject(Location);
   private readonly router = inject(Router);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   private readonly trail = signal<Trail | null>(null);
@@ -69,16 +71,25 @@ export class Sheet {
     this.show(page);
   }
 
+  /** The same as the back button, unless the sheet was in the address from the start. */
   close(): void {
-    if (this.page() !== null) this.show(null);
+    if (this.page() === null) return;
+    if (this.isStep()) this.location.back();
+    else this.show(null);
   }
 
   /** Opening it is a step that the back button undoes. Going through a list with it open is not. */
   private show(page: number | null): void {
+    const isOpening = page !== null && this.page() === null;
     void this.router.navigate([], {
       queryParams: { url: page },
       queryParamsHandling: 'merge',
-      replaceUrl: page === null || this.page() !== null,
+      replaceUrl: !isOpening,
+      state: { isSheetStep: isOpening || (page !== null && this.isStep()) },
     });
+  }
+
+  private isStep(): boolean {
+    return !!(this.location.getState() as { isSheetStep?: boolean } | null)?.isSheetStep;
   }
 }

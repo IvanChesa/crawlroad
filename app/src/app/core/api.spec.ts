@@ -77,5 +77,7 @@ describe('coming in', () => {
     await expect(api.get('/api/about')).rejects.toBeInstanceOf(ApiError);
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
     await expect(api.get('/api/about')).rejects.toBeInstanceOf(NoProgram);
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('Bad gateway', { status: 502 })));
+    await expect(api.get('/api/about')).rejects.toBeInstanceOf(NoProgram);
   });
 });

@@ -52,7 +52,7 @@
           to="not-run"
           [number]="t().num(n)"
           [heading]="w().strip.notRun"
-          [sub]="w().strip.notRunText"
+          [sub]="crawl().isWhole ? w().strip.notRunOther : w().strip.notRunText"
         ></li>
       }
     </ol>

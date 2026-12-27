@@ -9,12 +9,8 @@ export const urlPieces = (url: string): string[] => url.split(/(?<=.[/?=&])(?!\/
 
 @Component({
   selector: '[appUrl]',
-  template: `@for (piece of pieces(); track $index) {
-    {{ piece }}
-    @if (!$last) {
-      <wbr />
-    }
-  }`,
+  // In one line: a space here would be a space inside of the URL.
+  template: '@for (piece of pieces(); track $index) {@if (!$first) {<wbr>}{{ piece }}}',
 })
 export class UrlText {
   readonly appUrl = input.required<string>();
@@ -36,13 +32,9 @@ export function richPieces(text: string): RichPiece[] {
 
 @Component({
   selector: '[appRich]',
-  template: `@for (piece of pieces(); track $index) {
-    @if (piece.isCode) {
-      <code>{{ piece.text }}</code>
-    } @else {
-      {{ piece.text }}
-    }
-  }`,
+  // In one line, for the same reason.
+  template:
+    '@for (piece of pieces(); track $index) {@if (piece.isCode) {<code>{{ piece.text }}</code>} @else {{{ piece.text }}}}',
 })
 export class RichText {
   readonly appRich = input.required<string>();

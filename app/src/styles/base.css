@@ -27,6 +27,10 @@ a {
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.18em;
 }
+/* These look like what they are without a line under them. */
+a:is(.box, .btn, .job, .brand) {
+  text-decoration: none;
+}
 p {
   margin: 0;
 }
@@ -89,7 +93,7 @@ pre {
   color: var(--paper);
 }
 .skip:focus {
-  top: 3rem;
+  top: 0.5rem;
 }
 .u {
   overflow-wrap: anywhere;
