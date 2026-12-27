@@ -242,7 +242,8 @@ fn loads(doc: &Html, base: &Url) -> Vec<Load> {
                     kind == "module" || kind.contains("javascript") || kind.contains("ecmascript")
                 }
             };
-            runs.then_some(LoadKind::Script)
+            // The ones with `nomodule` are for very old browsers.
+            (runs && el.attr("nomodule").is_none()).then_some(LoadKind::Script)
         } else {
             let is = |wanted: &str| {
                 let rel = el.attr("rel").unwrap_or_default();
@@ -693,6 +694,7 @@ mod tests {
             <script type="text/javascript" src="old.js"></script>
             <script type="text/plain" src="after-consent.js"></script>
             <script src="data:text/javascript,1"></script><script>inline()</script>
+            <script nomodule src="very-old.js"></script><script src=""></script>
             <!-- <script src="commented.js"></script> -->
             </body></html>"#;
         let found = parse(html, &Url::parse("https://shop.test/x/y").unwrap()).loads;

@@ -5,15 +5,19 @@ mod common;
 use std::collections::HashMap;
 use std::future::pending;
 use std::io::Write;
+use std::path::Path;
 use std::process::Command;
 
 use common::{Reply, Site, html, serve};
 use crawlroad::checks::{self, Issue};
 use crawlroad::config::Config;
 use crawlroad::crawler::crawl;
+use crawlroad::explanations::Lang;
 use crawlroad::model::{CrawlResult, LoadKind, Loaded, Page};
+use crawlroad::report::write_files;
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use serde_json::{Value, json};
 use url::Url;
 
 async fn run(site: &Site, configure: impl FnOnce(&mut Config)) -> (CrawlResult, Vec<Issue>) {
@@ -421,4 +425,36 @@ async fn how_a_server_sends_its_files() {
         assert!(said.contains(code), "{code}\n{said}");
     }
     assert!(!said.contains("missing-hsts"), "{said}");
+}
+
+#[tokio::test]
+async fn the_report_says_who_loads_each_file() {
+    let site = site_with_files().await;
+    let (result, issues) = run(&site, |_| {}).await;
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("loaded");
+    write_files(&dir, &result, &issues, Lang::Es).unwrap();
+    let report = std::fs::read_to_string(dir.join("report.html")).unwrap();
+    let start = report.find("id=\"report-data\">").unwrap() + "id=\"report-data\">".len();
+    let data = &report[start..start + report[start..].find("</script").unwrap()];
+    let data: Value = serde_json::from_str(data).unwrap();
+    let pages = data["pages"].as_array().unwrap();
+    let at = |path: &str| pages.iter().position(|p| p["u"] == site.url(path)).unwrap();
+    assert_eq!(
+        pages[at("/css/gone.woff2")]["lo"],
+        json!({"kind": "font", "n": 3, "eg": at("/"), "css": at("/css/more.css")})
+    );
+    assert_eq!(
+        pages[at("/gone.js")]["lo"],
+        json!({"kind": "script", "n": 2, "eg": at("/")})
+    );
+    let titles = data["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|rule| &rule[2]);
+    assert!(
+        titles
+            .into_iter()
+            .any(|title| title == "Imagen de más de 500 KB")
+    );
 }
