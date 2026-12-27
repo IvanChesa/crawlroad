@@ -59,6 +59,16 @@ impl OwnHeaders {
         Ok(own)
     }
 
+    /// The headers in `text`, one per line. Here nothing is the name of a file.
+    /// If one is wrong, its line and why.
+    pub fn from_text(text: &str) -> Result<Self, (usize, anyhow::Error)> {
+        let mut own = Self::default();
+        for (number, line) in text_file::lines(text) {
+            own.add(line).map_err(|error| (number, error))?;
+        }
+        Ok(own)
+    }
+
     fn add(&mut self, line: &str) -> Result<()> {
         let Some((name, value)) = line.split_once(':') else {
             bail!("a header is written as 'Name: value'");
@@ -112,6 +122,16 @@ impl OwnHeaders {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_never_the_name_of_a_file() {
+        let own = OwnHeaders::from_text("Cookie: a=1\n\nX-Key: @secret.txt\n").unwrap();
+        assert_eq!(own.names(), ["Cookie", "X-Key"]);
+        assert_eq!(own.to_send()["x-key"], "@secret.txt");
+        for text in ["A: 1\n@Cargo.toml", "A: 1\n@Cargo.toml: x"] {
+            assert_eq!(OwnHeaders::from_text(text).unwrap_err().0, 2);
+        }
+    }
 
     fn read(args: &[&str]) -> Result<OwnHeaders> {
         OwnHeaders::read(&args.iter().map(ToString::to_string).collect::<Vec<_>>())

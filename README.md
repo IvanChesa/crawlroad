@@ -87,7 +87,7 @@ sha256sum crawlroad-linux-x64.tar.gz              # Linux
 
 ### With cargo
 
-You need [Rust](https://rustup.rs) 1.88 or newer and, on macOS and Linux, a C
+You need [Rust](https://rustup.rs) 1.89 or newer and, on macOS and Linux, a C
 compiler. This installs the current code of this repository:
 
 ```sh

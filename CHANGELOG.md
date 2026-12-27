@@ -171,7 +171,10 @@ a public interface: any change to them is listed here.
 - `crawlroad diff` and `--baseline` also read a `crawl.json` compressed with gzip, and a
   folder that has `crawl.json.gz` and no `crawl.json`.
 - In the library, and only for what comes later: `kept`, a folder with the crawls that are
-  kept, by site and date, each one with its notes. No command uses it yet.
+  kept, by site and date, each one with its notes. Only `crawlroad ui` uses it.
+- Internal, and not finished: `crawlroad ui`, a hidden command that serves an application
+  to the browser of the same computer. The server is there, with its interface in
+  `docs/API.md`, and the application is not. Building the program needs Rust 1.89.
 
 ### Changed
 

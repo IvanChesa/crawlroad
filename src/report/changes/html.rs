@@ -50,6 +50,11 @@ pub fn write(out: &mut impl Write, diff: &Diff, lang: Lang) -> io::Result<()> {
     })
 }
 
+/// The data of the page on its own, for whoever draws it in another way.
+pub fn write_data(out: &mut impl Write, diff: &Diff, lang: Lang) -> io::Result<()> {
+    page::write_data(out, &Data::new(diff, lang))
+}
+
 // ---------------------------------------------------------------- the data
 //
 // As in the report of a crawl, the keys are short and what says nothing is left

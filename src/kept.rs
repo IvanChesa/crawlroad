@@ -40,6 +40,7 @@ mod brief;
 mod names;
 
 pub use brief::{Brief, Change, Found, Mark, Said};
+pub(crate) use names::fingerprint;
 pub use names::site;
 
 const SUMMARY: &str = "summary.json";

@@ -396,6 +396,88 @@ pub fn failure(error: &str, lang: Lang) -> Cow<'_, str> {
     }
 }
 
+/// Why a request could not be answered, when it is one of the usual causes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    Refused,
+    Reset,
+    TimedOut,
+    NoSuchDomain,
+    Closed,
+    CertificateExpired,
+    CertificateNotTrusted,
+    CertificateOfAnother,
+    CertificateNotValid,
+}
+
+impl Cause {
+    /// The cause of an error that the crawler recorded.
+    pub fn of(error: &str) -> Option<Self> {
+        match error.split_once(": ") {
+            _ if error == "timed out" => Some(Cause::TimedOut),
+            Some((_, cause)) => cause_of(cause),
+            None => None,
+        }
+    }
+
+    fn in_spanish(self) -> &'static str {
+        match self {
+            Cause::Refused => "el servidor rechazó la conexión",
+            Cause::Reset => "el servidor cortó la conexión",
+            Cause::TimedOut => "el servidor no contestó",
+            Cause::NoSuchDomain => "no se encontró el dominio",
+            Cause::Closed => "el servidor cerró la conexión",
+            Cause::CertificateExpired => "el certificado ha caducado",
+            Cause::CertificateNotTrusted => "el certificado no es de confianza",
+            Cause::CertificateOfAnother => "el certificado es de otro dominio",
+            Cause::CertificateNotValid => "el certificado no es válido",
+        }
+    }
+}
+
+fn cause_of(cause: &str) -> Option<Cause> {
+    // The number of the error does not depend on the language of the system.
+    let code: Option<i64> = cause
+        .rsplit_once("(os error ")
+        .and_then(|(_, rest)| rest.split(')').next()?.parse().ok());
+    let lower = cause.to_ascii_lowercase();
+    let says = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    match code {
+        // Linux, macOS, Windows.
+        Some(111 | 61 | 10061) => Some(Cause::Refused),
+        Some(104 | 54 | 10054) => Some(Cause::Reset),
+        Some(110 | 60 | 10060) => Some(Cause::TimedOut),
+        Some(11001 | 11002 | 11004) => Some(Cause::NoSuchDomain),
+        // Schannel, the TLS of Windows: SEC_E_CERT_EXPIRED,
+        // SEC_E_UNTRUSTED_ROOT and SEC_E_WRONG_PRINCIPAL, and the CERT_E_*
+        // that mean the same.
+        Some(-2146893016 | -2146762495) => Some(Cause::CertificateExpired),
+        Some(-2146893019 | -2146762487) => Some(Cause::CertificateNotTrusted),
+        Some(-2146893022 | -2146762481) => Some(Cause::CertificateOfAnother),
+        _ if says(&[
+            "failed to lookup address",
+            "name or service not known",
+            "nodename nor servname",
+            "no address associated",
+        ]) =>
+        {
+            Some(Cause::NoSuchDomain)
+        }
+        _ if says(&["connection closed before message completed"]) => Some(Cause::Closed),
+        // rustls, the TLS of Linux and macOS.
+        _ if says(&["invalid peer certificate"]) => Some(if says(&["expired"]) {
+            Cause::CertificateExpired
+        } else if says(&["notvalidforname", "not valid for name"]) {
+            Cause::CertificateOfAnother
+        } else if says(&["unknownissuer"]) {
+            Cause::CertificateNotTrusted
+        } else {
+            Cause::CertificateNotValid
+        }),
+        _ => None,
+    }
+}
+
 fn failure_in_spanish(error: &str) -> String {
     let (kind, cause) = error.split_once(": ").unwrap_or((error, ""));
     let said = match kind {
@@ -421,48 +503,7 @@ fn failure_in_spanish(error: &str) -> String {
     {
         return format!("dice estar comprimida con {name}, pero no se puede descomprimir");
     }
-    // The number of the error does not depend on the language of the system.
-    let code: Option<i64> = cause
-        .rsplit_once("(os error ")
-        .and_then(|(_, rest)| rest.split(')').next()?.parse().ok());
-    let lower = cause.to_ascii_lowercase();
-    let says = |words: &[&str]| words.iter().any(|word| lower.contains(word));
-    let known = match code {
-        // Linux, macOS, Windows.
-        Some(111 | 61 | 10061) => Some("el servidor rechazó la conexión"),
-        Some(104 | 54 | 10054) => Some("el servidor cortó la conexión"),
-        Some(110 | 60 | 10060) => Some("el servidor no contestó"),
-        Some(11001 | 11002 | 11004) => Some("no se encontró el dominio"),
-        // Schannel, the TLS of Windows: SEC_E_CERT_EXPIRED,
-        // SEC_E_UNTRUSTED_ROOT and SEC_E_WRONG_PRINCIPAL, and the CERT_E_*
-        // that mean the same.
-        Some(-2146893016 | -2146762495) => Some("el certificado ha caducado"),
-        Some(-2146893019 | -2146762487) => Some("el certificado no es de confianza"),
-        Some(-2146893022 | -2146762481) => Some("el certificado es de otro dominio"),
-        _ if says(&[
-            "failed to lookup address",
-            "name or service not known",
-            "nodename nor servname",
-            "no address associated",
-        ]) =>
-        {
-            Some("no se encontró el dominio")
-        }
-        _ if says(&["connection closed before message completed"]) => {
-            Some("el servidor cerró la conexión")
-        }
-        // rustls, the TLS of Linux and macOS.
-        _ if says(&["invalid peer certificate"]) => Some(if says(&["expired"]) {
-            "el certificado ha caducado"
-        } else if says(&["notvalidforname", "not valid for name"]) {
-            "el certificado es de otro dominio"
-        } else if says(&["unknownissuer"]) {
-            "el certificado no es de confianza"
-        } else {
-            "el certificado no es válido"
-        }),
-        _ => None,
-    };
+    let known = cause_of(cause).map(Cause::in_spanish);
     match known {
         // The cause says it all, and better.
         Some(known) => known.into(),
