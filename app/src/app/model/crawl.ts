@@ -236,6 +236,16 @@ export function finishedCrawl(id: string, data: CrawlData): FinishedCrawl {
   };
 }
 
+/**
+ * How many pages have a problem, when they are most of the ones of the site: it
+ * usually is one thing to fix and not many. Files, redirects and URLs that do
+ * not answer are not pages.
+ */
+export function widespreadOn(crawl: FinishedCrawl, rule: Rule): number | null {
+  const n = rule.pages.filter((i) => isPage(crawl.pages[i])).length;
+  return n >= 10 && n >= crawl.htmlPages * 0.8 ? n : null;
+}
+
 /** A crawl that runs: it starts empty, and the answers are added as they come. */
 export function liveCrawl(address: string, mode: CrawlData['settings']['mode']): Crawl {
   const named = mode === 'list' || mode === 'sitemap' ? mode : null;

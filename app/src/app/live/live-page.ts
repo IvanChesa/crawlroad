@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { Component, effect, inject, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterOutlet } from '@angular/router';
 import { NoProgram } from '../core/api';
@@ -23,7 +23,7 @@ const SPOKEN_MS = 15_000;
     @if (live.job()) {
       <app-live-strip class="holder" />
       <main class="desk" id="desk" tabindex="-1" [class.is-urls]="place().box === 'urls'">
-        @if (isShut()) {
+        @if (live.isShut()) {
           <app-shut-desk />
         } @else {
           <router-outlet />
@@ -44,16 +44,15 @@ export class LivePage {
   private readonly router = inject(Router);
   private readonly words = inject(Words);
 
-  protected readonly isShut = computed(() => {
-    const kind = this.live.outcome()?.kind;
-    return kind === 'shut' || kind === 'failed';
-  });
-
   constructor() {
     const title = inject(Title);
     effect(() => {
       const site = this.live.job()?.site ?? '';
-      title.setTitle(`${this.words.w().live.title(site)}. Crawlroad`);
+      const { live, top } = this.words.w();
+      const what = this.live.isNotKept()
+        ? `${site}, ${top.notKept.toLowerCase()}`
+        : live.title(site);
+      title.setTitle(`${what}. Crawlroad`);
     });
     effect(() => {
       // Each crawl has its own object.
@@ -69,7 +68,7 @@ export class LivePage {
         if (outcome?.kind === 'kept' && isClosed) this.leave(this.words.w().quit.kept);
         else if (outcome?.kind === 'kept') void this.goToKept(outcome.crawl);
         else if (outcome?.kind === 'thrown_away') this.leave(this.words.w().live.thrownAway);
-        else if (this.isShut()) this.focus.want();
+        else if (this.live.isShut()) this.focus.want();
         // Nothing has been crawled since the program was opened.
         else if (!job) this.leave();
       });

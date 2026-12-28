@@ -25,8 +25,8 @@
         </div>
       </dl>
     </details>
-    @if (isWidespread()) {
-      <p class="aside">{{ t().widespread(rule.pages.length, crawl().htmlPages) }}</p>
+    @if (widespread(); as pages) {
+      <p class="aside">{{ t().widespread(pages, crawl().htmlPages) }}</p>
     }
     @if (rule.pages.length) {
       <div class="row tools">

@@ -8,7 +8,7 @@ import { OpenCrawl } from '../core/open-crawl';
 import { Sheet } from '../core/sheet';
 import { store } from '../core/store';
 import { Fate } from '../model/comparison';
-import { FinishedCrawl, Rule, SIGN_OF } from '../model/crawl';
+import { FinishedCrawl, Rule, SIGN_OF, widespreadOn } from '../model/crawl';
 import { Detail } from '../text/detail';
 import { PageButton } from '../text/page-button';
 import { Icon, Sign } from '../text/sign';
@@ -63,10 +63,9 @@ export class ProblemDesk {
   protected readonly kind = computed(() =>
     capital(this.t().severity[this.rule()?.severity ?? 'notice'].noun(1)),
   );
-  /** When most of the pages have it, it usually is one thing to fix and not many. */
-  protected readonly isWidespread = computed(() => {
-    const n = this.rule()?.pages.length ?? 0;
-    return n >= 10 && n >= this.crawl().htmlPages * 0.8;
+  protected readonly widespread = computed(() => {
+    const rule = this.rule();
+    return rule ? widespreadOn(this.crawl(), rule) : null;
   });
 
   /** The boxes before and after this one. */

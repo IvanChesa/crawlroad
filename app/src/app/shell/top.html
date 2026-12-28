@@ -12,7 +12,7 @@
         <p class="top-site">{{ site }}</p>
         @if (place().screen === 'live') {
           <span class="top-when is-text">{{
-            live.isRunning() && !live.hasLostCrawl() ? w().top.crawlingNow : w().top.notKept
+            live.isNotKept() ? w().top.notKept : w().top.crawlingNow
           }}</span>
         } @else if (siblings().length > 1) {
           <label class="top-when"

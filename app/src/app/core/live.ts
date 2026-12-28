@@ -45,6 +45,10 @@ export class Live {
   readonly hasLostCrawl = signal(false);
 
   readonly isRunning = computed(() => !!this.job() && !this.outcome());
+  /** It did not start, or it broke. */
+  readonly isShut = computed(() => ['shut', 'failed'].includes(this.outcome()?.kind ?? ''));
+  /** Nothing of it will be kept. One that ends well does not say it while it is being opened. */
+  readonly isNotKept = computed(() => this.hasLostCrawl() || this.isShut());
   readonly isGone = computed(() => this.line() === 'lost' || this.line() === 'closed');
   /** What the crawl is known to have, at least. */
   readonly known = computed(() => this.progress().done + this.progress().queued);

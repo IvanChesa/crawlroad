@@ -25,6 +25,9 @@ instead of 4351: `http://localhost:4200/#…`.
 Before calling something finished: `npm run lint`, `npm test` and
 `npm run build`.
 
+`npm test` also opens the HTML report of the program (`tools/report.test.mjs`),
+that says some of the same things with its own script.
+
 ## How it gets into the program
 
 `npm run build` leaves the application in `src/server/page/`, and `cargo build`

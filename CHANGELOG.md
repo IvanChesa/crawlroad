@@ -228,6 +228,8 @@ a public interface: any change to them is listed here.
 - The text of a link no longer includes the code inside it, such as the
   `<style>` of an SVG or the contents of a `<noscript>`. When its first image has
   an empty `alt`, the `alt` of the next one is used.
+- The report no longer says that a problem is on most of the pages when it is on
+  URLs that are not pages, such as broken links, files or redirects.
 
 ## [0.1.0] - 2026-12-26
 

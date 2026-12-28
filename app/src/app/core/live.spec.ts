@@ -54,6 +54,21 @@ describe('what the program says while it crawls', () => {
     expect(live.outcome()).toBeNull();
   });
 
+  it('is not kept if it was lost or did not start, and one that is being opened is', () => {
+    expect(live.isNotKept()).toBe(false);
+    live.hasLostCrawl.set(true);
+    expect(live.isNotKept()).toBe(true);
+    live.take({ type: 'now', crawls: 0, job: job('two') });
+    live.take({ type: 'ended', outcome: { kind: 'kept', crawl: 'k' } });
+    expect(live.isNotKept()).toBe(false);
+    live.take({ type: 'now', crawls: 0, job: job('three') });
+    live.take({
+      type: 'ended',
+      outcome: { kind: 'failed', error: { code: 'x', message: { en: '', es: '' } } },
+    });
+    expect(live.isNotKept()).toBe(true);
+  });
+
   it('asks for the list of crawls when it changes', () => {
     const before = live.crawlsVersion();
     live.take({ type: 'crawls', crawls: 2 });

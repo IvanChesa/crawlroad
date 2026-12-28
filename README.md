@@ -812,7 +812,14 @@ Angular application, [in `app/`](app/README.md), that is embedded already built.
 
 ## License
 
-[MIT](LICENSE), except the typefaces inside the HTML reports and the application: Barlow and Barlow
-Condensed, by Jeremy Tribby, under the
-[SIL Open Font License 1.1](src/report/assets/fonts/OFL.txt). Your reports are
-yours: neither licence puts conditions on what you do with them.
+[MIT](LICENSE), except what comes from others:
+
+- The typefaces inside the HTML reports and the application: Barlow and Barlow
+  Condensed, by Jeremy Tribby, under the
+  [SIL Open Font License 1.1](src/report/assets/fonts/OFL.txt).
+- What the application is built with, that travels inside the program: Angular
+  (MIT), RxJS (Apache 2.0) and tslib (0BSD). Their licences are in
+  [`licences.txt`](src/server/page/licences.txt).
+
+Your reports are yours: none of these licences puts conditions on what you do
+with them.

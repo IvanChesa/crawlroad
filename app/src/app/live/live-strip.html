@@ -8,14 +8,14 @@
       [isSeen]="true"
       [heading]="w().strip.crawl"
       [sub]="
-        live.isRunning()
-          ? live.hasLostCrawl()
+        live.isShut()
+          ? w().shut.strip
+          : live.hasLostCrawl()
             ? w().top.notKept.toLowerCase()
             : w().live.running
-          : w().shut.strip
       "
     ></li>
-    @if (live.isRunning()) {
+    @if (!live.isShut()) {
       <li
         appBox
         to="urls"
@@ -27,7 +27,7 @@
     }
   </ol>
   <div class="strip-roll">
-    @if (live.isRunning()) {
+    @if (!live.isShut()) {
       <h2 class="bar">{{ w().live.asItArrives }}</h2>
       <ol class="boxes">
         @for (answer of answers(); track answer.key) {
@@ -44,7 +44,7 @@
       </ol>
     }
   </div>
-  @if (live.isRunning()) {
+  @if (!live.isShut()) {
     <ol class="boxes strip-foot">
       <li appBox draw="end" end="last" [heading]="w().strip.finish" [sub]="w().live.handOver"></li>
     </ol>
