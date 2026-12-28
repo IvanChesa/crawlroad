@@ -1,0 +1,21 @@
+@if (wasIn()) {
+  @if (place().screen !== 'home') {
+    <a class="skip" href="#desk" (click)="skip($event)">{{ w().skipToBox }}</a>
+  }
+  <app-top />
+  <div class="stage">
+    <router-outlet />
+  </div>
+  <app-questions />
+} @else if (door() === 'out') {
+  <header class="top">
+    <div class="top-row"><p class="brand">Crawlroad</p></div>
+  </header>
+  <app-not-connected />
+} @else {
+  <p class="vh">{{ w().door.entering }}</p>
+}
+@if (notices.toastText(); as text) {
+  <p class="toast">{{ text }}</p>
+}
+<p class="vh" aria-live="polite">{{ notices.spoken() }}</p>

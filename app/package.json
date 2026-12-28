@@ -1,0 +1,41 @@
+{
+  "name": "crawlroad-app",
+  "version": "0.0.0",
+  "description": "The application that `crawlroad ui` opens in the browser",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "words": "node tools/words.mjs",
+    "prestart": "npm run words",
+    "start": "ng serve",
+    "prebuild": "npm run words",
+    "build": "ng build && node tools/embed.mjs",
+    "pretest": "npm run words",
+    "test": "ng test --watch=false && node --test \"tools/*.test.mjs\"",
+    "prelint": "npm run words",
+    "lint": "eslint . && prettier --check ."
+  },
+  "dependencies": {
+    "@angular/common": "22.3.4",
+    "@angular/compiler": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
+    "@angular/router": "22.3.4",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/compiler-cli": "22.3.4",
+    "@eslint/js": "^10.0.1",
+    "angular-eslint": "^22.9.0",
+    "eslint": "^10.17.0",
+    "jsdom": "^31.0.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.0.0"
+  }
+}

@@ -1,0 +1,52 @@
+<nav class="strip" [attr.aria-label]="w().strip.label">
+  <ol class="boxes strip-head">
+    <li
+      appBox
+      to="map"
+      draw="start"
+      end="first"
+      [isSeen]="true"
+      [heading]="w().strip.crawl"
+      [sub]="
+        live.isShut()
+          ? w().shut.strip
+          : live.hasLostCrawl()
+            ? w().top.notKept.toLowerCase()
+            : w().live.running
+      "
+    ></li>
+    @if (!live.isShut()) {
+      <li
+        appBox
+        to="urls"
+        draw="posts"
+        [isSeen]="true"
+        [heading]="t().pageHtml.urlsTitle"
+        [sub]="w().live.soFarOnly"
+      ></li>
+    }
+  </ol>
+  <div class="strip-roll">
+    @if (!live.isShut()) {
+      <h2 class="bar">{{ w().live.asItArrives }}</h2>
+      <ol class="boxes">
+        @for (answer of answers(); track answer.key) {
+          <li appBox [draw]="answer.key" [number]="answer.n" [heading]="answer.label"></li>
+        }
+      </ol>
+      <h2 class="bar is-thin">{{ w().live.whenItEnds }}</h2>
+      <ol class="boxes">
+        <li appBox [number]="checks()" [heading]="w().live.checks" [sub]="w().live.checksText"></li>
+      </ol>
+    } @else {
+      <ol class="boxes">
+        <li appBox [sub]="w().shut.nothing"></li>
+      </ol>
+    }
+  </div>
+  @if (!live.isShut()) {
+    <ol class="boxes strip-foot">
+      <li appBox draw="end" end="last" [heading]="w().strip.finish" [sub]="w().live.handOver"></li>
+    </ol>
+  }
+</nav>

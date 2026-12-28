@@ -1,0 +1,54 @@
+@let url = appPairs();
+<ng-template #canonicalOf let-state>
+  @let told = canonical(state);
+  @if (told.url; as to) {
+    <span class="u" [appUrl]="to"></span>
+  } @else {
+    <span>{{ told.text }}</span>
+  }
+</ng-template>
+@if (hasState()) {
+  <div>
+    <dt>{{ c().what.status }}</dt>
+    <dd>
+      <span class="was"
+        ><i>{{ c().before }}</i
+        ><span [appState]="url.was" [of]="url" [origin]="origin()"></span
+      ></span>
+      <span class="now"
+        ><i>{{ c().now }}</i
+        ><span [appState]="url.now" [of]="url" [origin]="origin()"></span
+      ></span>
+    </dd>
+  </div>
+}
+@if (hasCanonical()) {
+  <div>
+    <dt>{{ c().what.canonical }}</dt>
+    <dd>
+      <span class="was"
+        ><i>{{ c().before }}</i
+        ><ng-container *ngTemplateOutlet="canonicalOf; context: { $implicit: url.was }"
+      /></span>
+      <span class="now"
+        ><i>{{ c().now }}</i
+        ><ng-container *ngTemplateOutlet="canonicalOf; context: { $implicit: url.now }"
+      /></span>
+    </dd>
+  </div>
+}
+@for (pair of texts(); track pair.name) {
+  <div>
+    <dt>{{ pair.name }}</dt>
+    <dd>
+      <span class="was"
+        ><i>{{ c().before }}</i
+        ><span><bdi [appDiff]="pair.before" [isBefore]="true"></bdi></span
+      ></span>
+      <span class="now"
+        ><i>{{ c().now }}</i
+        ><span><bdi [appDiff]="pair.now"></bdi></span
+      ></span>
+    </dd>
+  </div>
+}

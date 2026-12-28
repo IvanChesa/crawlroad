@@ -17,6 +17,7 @@ answers have the same fields, of the same kinds, as the real ones. In the exampl
 - [The data of a crawl](#the-data-of-a-crawl)
 - [What has changed](#what-has-changed)
 - [Reports and tables](#reports-and-tables)
+- [The folder](#the-folder)
 - [What it does, and why](#what-it-does-and-why)
 - [Writing the application](#writing-the-application)
 
@@ -34,7 +35,8 @@ answers have the same fields, of the same kinds, as the real ones. In the exampl
 | `DELETE /api/crawls/{id}` | To the Recycle Bin |
 | `GET /api/crawls/{id}/data` | A crawl, as its report has it |
 | `GET /api/crawls/{id}/changes` | What changed since another one |
-| `POST /api/files` | An address for a report or a table |
+| `POST /api/files` | An address for a report, a table or a sitemap |
+| `POST /api/open-folder` | Show the folder of the crawls in the window of the system |
 | `POST /api/ticket` | A ticket for another page |
 | `POST /api/quit` | Close the program |
 
@@ -177,6 +179,8 @@ What was sent is never repeated: an address can have a password in it.
 | `nothing_before` | 422 | There is no earlier crawl of this site to compare with. | No hay ningún rastreo anterior de este sitio con el que comparar. |
 | `other_site` | 422 | They are crawls of two different sites, and only two of the same one can be compared. | Son rastreos de dos sitios distintos, y solo se pueden comparar dos del mismo. |
 | `nothing_extracted` | 422 | This crawl did not take any field from the pages. | Este rastreo no sacó ningún campo de las páginas. |
+| `no_sitemap` | 422 | A sitemap only comes from a crawl of the whole site, that found pages that can be indexed, and 50,000 at most. | Un sitemap solo sale de un rastreo del sitio entero que haya encontrado páginas que se pueden indexar, y como mucho 50.000. |
+| `no_folder` | 500 | The folder could not be opened. | No se ha podido abrir la carpeta. |
 | `failed` | 500 | Something has gone wrong. | Algo ha ido mal. |
 | `closing` | 503 | Crawlroad is closing. | Crawlroad se está cerrando. |
 
@@ -189,6 +193,7 @@ What was sent is never repeated: an address can have a password in it.
 {
   "version": "0.3.0",
   "folder": "C:\\Users\\ana\\Crawlroad",
+  "checks": 68,
   "defaults": {
     "what": "site",
     "list": "",
@@ -215,7 +220,7 @@ What was sent is never repeated: an address can have a password in it.
 }
 ```
 
-`defaults` are the options of a crawl when nothing is said. `limits` has the most requests at once, the
+`checks` is how many there are. `defaults` are the options of a crawl when nothing is said. `limits` has the most requests at once, the
 characters of a note and the bytes of a crawl that is added.
 
 `POST /api/quit` closes the program. If there is a crawl running, it has to say what to do with it, `keep` or `throw_away`:
@@ -297,6 +302,7 @@ The page can say "normal" and "gentle", as the mockup does: it is `at_once` and 
 {
   "address": "https://example.com/",
   "site": "example.com",
+  "config_path": "C:\\Users\\ana\\Crawlroad\\example.com\\crawlroad.toml",
   "command": "crawlroad https://example.com/ --max-pages 500 --max-depth 3 --check-external --exclude /tag/ --exclude '\\?page=\\d+$' --header '@headers.txt' --config crawlroad.toml --output report",
   "config": "[rules]\nnoindex = false\n\n[extract]\nprice = { css = \".price\" }\n",
   "settings": {
@@ -328,7 +334,8 @@ The page can say "normal" and "gentle", as the mockup does: it is `at_once` and 
   `disabled_rules`, `limits` and `extract`. `mode`, `list_urls`, `headers`, `extract`, `config_file`, `limits` and
   `disabled_rules` are only there when they have something to say.
 
-That file is `crawlroad.toml` in the folder of the site, inside `folder`. It is of the user, and the program only reads it.
+That file is `crawlroad.toml` in the folder of the site, inside `folder`: `config_path` says where, whether it is there or not.
+It is of the user, and the program only reads it.
 
 <!-- example: job.asked -->
 ```json
@@ -597,7 +604,7 @@ A URL of the crawl is named by its position in `pages`. Another one, as itself.
 | `summary` | As in [the list](#the-kept-crawls) |
 | `limits`, `limits.title`, `limits.description`, `limits.slow_ms`, `limits.deep_clicks` | The limits that the report explains apart. `title` and `description` are the shortest and the longest |
 | `rules`, `rules[]` | `[code, severity, title, what it means, why it matters, how to fix it]`, the worst first. Only the ones that looked, also if they found nothing. `` ` `` marks what is code |
-| `not_run` | Codes of the ones that could not look, because the crawl is not whole or they are turned off |
+| `not_run`, `not_run[]` | `[code, severity, title]` of the ones that could not look, because the crawl is not whole or they are turned off |
 | `issues`, `issues[]`, `issues[][]`, `issues[][][]` | `[rule, page, detail]`, or `[rule, -1, detail, url]` when it is not about one of `pages`. `rule` is its position in `rules`. `detail` is a list of [pieces](#pieces) |
 | `pages`, `pages[].u` | The URLs, in the order that they were answered |
 | `pages[].x` | It is of another site |
@@ -699,6 +706,7 @@ program closes:
 | `report`, `changes` | The two reports, in `lang`. `url` shows them and `save` saves them |
 | `pages`, `links`, `issues`, `extracted`, `changes_table` | The CSV files. They are always saved |
 | `crawl` | `crawl.json` |
+| `sitemap` | A sitemap with the pages that can be indexed, as `--save-sitemap` writes it. Only from a crawl of the whole site: not cut short, without a limit of depth, nor of a list. If not, `no_sitemap`, and also if it does not fit in one file |
 
 `since` is only for the changes, and it can be left out. `extracted` only exists if the crawl took fields from the pages (`settings.extract`).
 
@@ -710,6 +718,15 @@ const tab = window.open('about:blank');
 const { url } = await ask('POST', '/api/files', asked);
 (tab ?? window).location = url; // `null` if the browser did not let it open
 ```
+
+An address can stop being good, for example if the crawl is deleted meanwhile. To save one, use a link with `download`: then the browser says that it could not, and the page stays where it is.
+
+## The folder
+
+`POST /api/open-folder`, with `{}`, opens the folder of the crawls (`folder` in `/api/about`) in the window of the system for files. The answer is `{"opened": true}`, or `no_folder`.
+
+It takes nothing else, and anything in the body is `bad_request`: the folder is the one that was chosen when the program was started. To use another one, the program is closed and opened
+with `--folder`. There is no route for it: it would need a path from the page, and there is no check of a path that is worth trusting.
 
 ## What it does, and why
 
@@ -729,7 +746,7 @@ the same folder.
 - `Origin` and `Sec-Fetch-Site`, if they are there, have to be its own (`foreign_page`). Nobody is given permission with CORS. The only thing that can come from elsewhere is a link that opens a tab, and what is served then is the page without a key, or a file to whoever has its address.
 - Everything in `/api/` wants the key. It goes in a header and not in a cookie: cookies are shared by every port of the computer and the browser sends them by itself.
 - `GET` changes nothing.
-- No route takes a path. A crawl is named by its identifier, and that is looked for among the ones that there are.
+- No route takes a path, nor the one that opens the folder: there is only one, and the page cannot say another. A crawl is named by its identifier, and that is looked for among the ones that there are.
 - What is kept for the second program is only good to ask for a ticket, and is in a folder of the user.
 
 A program of the same user can read their files, and so also the crawls: there is no defence against that here. Another
@@ -741,7 +758,7 @@ user of the computer who manages to read the address before the browser uses it 
 
 ## Writing the application
 
-- The page of the application is served with `script-src 'self'; style-src 'self'; connect-src 'self'`. Angular puts styles in the page: it will need a nonce, or `'unsafe-inline'` only for the styles. That is changed in `src/server/guard.rs`.
+- The page of the application is served with `script-src 'self'; style-src 'self'; connect-src 'self'`. Angular puts the styles of the components in the page, and they would not work: they go in the files of `app/src/styles/`.
 - With the development server of Angular the browser is at another address, and the program refuses it, as it has to. Its proxy has to change `Host` and
   `Origin` for the ones of the program, and to take away `Sec-Fetch-Site`. It is a setting of the proxy, not of the program.
 - To have a program to try things with: `crawlroad ui --no-browser --port 4351 --folder some/other/folder` prints the address with its ticket. Each time that it is run again

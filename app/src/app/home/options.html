@@ -1,0 +1,253 @@
+<fieldset>
+  <legend>{{ o().what }}</legend>
+  <app-choice
+    name="what"
+    option="site"
+    [label]="o().site"
+    [hint]="o().siteText"
+    [value]="form().what"
+    (valueChange)="set({ what: $event })"
+  />
+  <app-choice
+    name="what"
+    option="sitemap"
+    [label]="o().sitemap"
+    [hint]="o().sitemapText"
+    [value]="form().what"
+    (valueChange)="set({ what: $event })"
+  />
+  <app-choice
+    name="what"
+    option="list"
+    [label]="o().list"
+    [hint]="o().listText"
+    [value]="form().what"
+    (valueChange)="set({ what: $event })"
+  />
+  @if (form().what === 'list') {
+    <label class="field"
+      ><span class="vh">{{ o().listLabel }}</span
+      ><textarea
+        #list
+        id="option-list"
+        name="list"
+        rows="5"
+        spellcheck="false"
+        placeholder="https://example.com/one&#10;https://example.com/two"
+        [value]="form().list"
+        [attr.aria-invalid]="errorOf('list') ? true : null"
+        [attr.aria-describedby]="errorOf('list') ? 'wrong-list' : null"
+        (input)="set({ list: list.value })"
+      ></textarea>
+    </label>
+    @if (errorOf('list'); as error) {
+      <p class="oops" id="wrong-list">{{ error }}</p>
+    }
+  }
+  @if (form().what !== 'site') {
+    <p class="aside">{{ o().notWhole }}</p>
+  }
+</fieldset>
+<fieldset>
+  <legend>{{ o().howFar }}</legend>
+  <app-field
+    name="max_urls"
+    [label]="o().maxUrls"
+    [isNumber]="true"
+    [value]="form().max_urls"
+    (valueChange)="set({ max_urls: $event })"
+    [error]="errorOf('max_urls')"
+  />
+  @if (form().what === 'site') {
+    <app-field
+      name="max_depth"
+      [label]="o().depth"
+      [isNumber]="true"
+      [placeholder]="o().noLimit"
+      [value]="form().max_depth"
+      (valueChange)="set({ max_depth: $event })"
+      [error]="errorOf('max_depth')"
+    />
+  }
+  @if (form().what !== 'list') {
+    <app-field
+      name="only"
+      [label]="o().only"
+      placeholder="/shop/"
+      [value]="form().only"
+      (valueChange)="set({ only: $event })"
+      [error]="errorOf('only', 'include')"
+    />
+    <app-field
+      name="skip"
+      [label]="o().skip"
+      placeholder="?sort="
+      [value]="form().skip"
+      (valueChange)="set({ skip: $event })"
+      [error]="errorOf('skip', 'exclude')"
+    />
+  }
+  @if (patterns()) {
+    <p>
+      {{ o().patterns }}: <code class="u">{{ patterns() }}</code>
+      <button type="button" class="linkbtn" (click)="set({ include: [], exclude: [] })">
+        {{ o().forgetPatterns }}
+      </button>
+    </p>
+  }
+  <app-tick
+    name="subdomains"
+    [label]="o().subdomains"
+    [value]="form().subdomains"
+    (valueChange)="set({ subdomains: $event })"
+  />
+</fieldset>
+<fieldset>
+  <legend>{{ o().howFast }}</legend>
+  <app-choice
+    name="speed"
+    option="normal"
+    [label]="o().normal"
+    [hint]="o().normalText(defaults().at_once)"
+    [value]="form().speed"
+    (valueChange)="set({ speed: $event })"
+  />
+  <app-choice
+    name="speed"
+    option="gentle"
+    [label]="o().gentle"
+    [hint]="o().gentleText"
+    [value]="form().speed"
+    (valueChange)="set({ speed: $event })"
+  />
+  <app-choice
+    name="speed"
+    option="own"
+    [label]="o().own"
+    [value]="form().speed"
+    (valueChange)="set({ speed: $event })"
+  />
+  @if (form().speed === 'own') {
+    <div class="pair-in">
+      <app-field
+        name="at_once"
+        [label]="o().atOnce"
+        [isNumber]="true"
+        [value]="form().at_once"
+        (valueChange)="set({ at_once: $event })"
+        [error]="errorOf('at_once')"
+      />
+      <app-field
+        name="pause_ms"
+        [label]="o().pause"
+        [isNumber]="true"
+        [value]="form().pause_ms"
+        (valueChange)="set({ pause_ms: $event })"
+        [error]="errorOf('pause_ms')"
+      />
+    </div>
+  }
+  <app-field
+    name="timeout_secs"
+    [label]="o().timeout"
+    [isNumber]="true"
+    [value]="form().timeout_secs"
+    (valueChange)="set({ timeout_secs: $event })"
+    [error]="errorOf('timeout_secs')"
+  />
+</fieldset>
+<fieldset>
+  <legend>{{ o().whatElse }}</legend>
+  <app-tick
+    name="resources"
+    [label]="o().resources"
+    [hint]="o().resourcesText"
+    [value]="form().resources"
+    (valueChange)="set({ resources: $event })"
+  />
+  @if (form().what === 'site') {
+    <app-tick
+      name="external"
+      [label]="o().external"
+      [hint]="o().externalText"
+      [value]="form().external"
+      (valueChange)="set({ external: $event })"
+    />
+  }
+  <app-tick
+    name="robots"
+    [label]="o().robots"
+    [hint]="o().robotsText"
+    [value]="form().robots"
+    (valueChange)="set({ robots: $event })"
+  />
+  <app-field
+    name="user_agent"
+    [label]="o().userAgent"
+    [placeholder]="defaults().user_agent"
+    [hint]="o().userAgentText"
+    [value]="form().user_agent"
+    (valueChange)="set({ user_agent: $event })"
+    [error]="errorOf('user_agent')"
+  />
+</fieldset>
+<fieldset>
+  <legend>{{ o().private }}</legend>
+  <app-field
+    name="user"
+    [label]="o().user"
+    [value]="form().user"
+    (valueChange)="set({ user: $event })"
+    [error]="errorOf('user')"
+  />
+  <app-field
+    name="password"
+    type="password"
+    [label]="o().password"
+    [value]="form().password"
+    (valueChange)="set({ password: $event })"
+    [error]="errorOf('password')"
+  />
+  <label class="field"
+    ><span>{{ o().headers }}</span
+    ><textarea
+      #headers
+      id="option-headers"
+      name="headers"
+      rows="2"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="X-Preview: yes"
+      [value]="form().headers"
+      [attr.aria-invalid]="errorOf('headers') ? true : null"
+      [attr.aria-describedby]="errorOf('headers') ? 'wrong-headers' : null"
+      (input)="set({ headers: headers.value })"
+    ></textarea>
+  </label>
+  @if (errorOf('headers'); as error) {
+    <p class="oops" id="wrong-headers">{{ error }}</p>
+  }
+  <p class="aside">{{ o().secret }}</p>
+</fieldset>
+<fieldset>
+  <legend>{{ o().file }}</legend>
+  <p [appRich]="o().fileText"></p>
+  @if (checked(); as checked) {
+    <p>
+      <code class="u">{{ checked.config_path }}</code>
+    </p>
+    @if (checked.config) {
+      <p>{{ o().fileRead }}</p>
+    }
+  }
+</fieldset>
+@if (checked(); as checked) {
+  <div class="same">
+    <p>{{ o().command }}</p>
+    <pre><code>{{ checked.command }}</code></pre>
+    @if (checked.config) {
+      <p [appRich]="o().commandFile"></p>
+      <pre><code>{{ checked.config }}</code></pre>
+    }
+  </div>
+}

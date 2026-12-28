@@ -26,7 +26,9 @@ not on crates.io.
 - Only a list of URLs or only the sitemaps, own headers, fields taken from every
   page and a `sitemap.xml` made from the crawl.
 - Everything there is to read, in English or in Spanish (`--lang es`).
-- 388 tests; CI on Linux, Windows and macOS.
+- `crawlroad ui`: the same in an application, in the browser of the computer.
+- 392 tests of the program and 69 of the application; CI on Linux, Windows and
+  macOS.
 
 What it does not do is in the table in section 6.
 
@@ -109,7 +111,15 @@ Status on 2026-12-27:
 - **Two crawls that end at the same time, fixed** (pull request 24) on 2026-12-27: one
   of them could be lost, and so could one that ended while the last crawl of its site
   was being deleted. The CI of `main` found it on Windows after block 5.2.
-- **Next:** 5.3, the application, started on 2026-12-27.
+- **The same fault on macOS**, found by the new test on 2026-12-28: there a folder that is
+  being deleted answers with another error, and the crawl that ends in that moment is
+  lost. Being fixed in the branch `fix-kept-macos`.
+- **Block 5.3, merged** (pull requests 25 and 26) on 2026-12-28: the application, in
+  Angular, in `app/`, embedded already built. `crawlroad ui` is announced. Used in a
+  browser against the mockup, with a hostile site, one of 5,921 URLs and the program
+  killed in the middle. Not tried in Firefox or Safari, on a real phone, with a screen
+  reader, nor opening the folder on macOS and Linux.
+- **Next:** 5.4.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -388,6 +398,7 @@ Left for after phase 4, noticed on the way:
 
 Left for after block 5.2, noticed on the way:
 
+- In English, `description-too-short` says "1 characters".
 - `trash`, which moves a crawl to the Recycle Bin, is not maintained since this
   month. It is behind one function (`src/kept/bin.rs`), to be changed when there is
   a good successor.
@@ -423,12 +434,11 @@ browser; everything is still a single executable.
     open in the same browser must not be able to read it nor to order anything.
   - The API is written down, because 5.3 is programmed against it.
   - `crawlroad ui` is not announced until there is an application to open.
-- **5.3 Application.** Recommendation: Angular, because Iván knows it well and
-  will be able to maintain it. The CI builds it and it is embedded in the
-  executable.
+- **5.3 Application. Merged.** Angular, because Iván knows it well and will be able to
+  maintain it. The CI builds it and it is embedded in the executable.
   - The mockup is the contract of what is seen, and `docs/API.md` of what is asked for.
-  - Missing in the API, to add here if the screens need it: a sitemap from a kept
-    crawl, opening the folder, and changing it from the page.
+  - Left out: changing the folder from the page. It would take a path from the page, and
+    there is no check of one worth trusting. `--folder` does it.
   - Repeating a crawl of a list asks for the list again. The mockup says that the user
     agent goes in `crawlroad.toml`, and it does not: it is an option of the crawl.
   - Whoever has Rust and not Node can still build the program.

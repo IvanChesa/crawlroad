@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use url::Url;
 
+use crate::config::Mode;
 use crate::model::{CrawlResult, Page};
 use crate::whole_file::{Batch, write};
 use crate::{BRAND, REPOSITORY};
@@ -89,6 +90,60 @@ fn save_within(
         );
     }
 
+    let (urls, mut saved) = choose(crawl)?;
+    let origin = saved.origin.clone();
+
+    let mut files = split(&urls, urls_max, bytes_max);
+    if files.len() == 1 {
+        write(path, &files.remove(0))?;
+        return Ok(saved);
+    }
+    let names: Vec<String> = (1..=files.len()).map(|n| part_name(path, n)).collect();
+    saved.parts = names.iter().map(|name| path.with_file_name(name)).collect();
+    // Nobody asked for these files by name: they only take the place of others
+    // like them.
+    for part in &saved.parts {
+        if !is_ours(part)? {
+            bail!(
+                "the sitemap was not written: it needs several files, and {} is there already \
+                 and was not made by {BRAND}. Move it, or choose another name",
+                part.display()
+            );
+        }
+    }
+    let mut batch = Batch::default();
+    for (part, text) in saved.parts.iter().zip(&files) {
+        batch.write(part, |out| Ok(out.write_all(text.as_bytes())?))?;
+    }
+    batch.finish()?;
+    let mut base = Url::parse(&origin).context("the start URL has no origin")?;
+    let places = names.iter().map(|name| {
+        base.set_path(name);
+        entry("sitemap", base.as_str())
+    });
+    let places: String = places.collect();
+    // It goes last: until then nothing names the parts.
+    write(path, &document(INDEX, &places))?;
+    Ok(saved)
+}
+
+/// The sitemap of a kept crawl, if it can have one and it fits in one file.
+pub fn one_file(crawl: &CrawlResult) -> Result<String> {
+    let settings = &crawl.settings;
+    let is_whole = !crawl.truncated && !crawl.interrupted && settings.max_depth.is_none();
+    if !is_whole || settings.mode != Mode::Site {
+        bail!("this crawl did not look at the whole site, and pages would be missing");
+    }
+    let (urls, _) = choose(crawl)?;
+    let mut files = split(&urls, URLS_MAX, BYTES_MAX);
+    if files.len() > 1 {
+        bail!("it needs several files: use --save-sitemap");
+    }
+    Ok(files.remove(0))
+}
+
+/// The URLs that go in it, in order, and what is told of the others.
+fn choose(crawl: &CrawlResult) -> Result<(Vec<&str>, Saved)> {
     let origin = origin(crawl);
     let mut saved = Saved {
         urls: 0,
@@ -124,39 +179,7 @@ fn save_within(
     }
     urls.sort_unstable();
     saved.urls = urls.len();
-
-    let mut files = split(&urls, urls_max, bytes_max);
-    if files.len() == 1 {
-        write(path, &files.remove(0))?;
-        return Ok(saved);
-    }
-    let names: Vec<String> = (1..=files.len()).map(|n| part_name(path, n)).collect();
-    saved.parts = names.iter().map(|name| path.with_file_name(name)).collect();
-    // Nobody asked for these files by name: they only take the place of others
-    // like them.
-    for part in &saved.parts {
-        if !is_ours(part)? {
-            bail!(
-                "the sitemap was not written: it needs several files, and {} is there already \
-                 and was not made by {BRAND}. Move it, or choose another name",
-                part.display()
-            );
-        }
-    }
-    let mut batch = Batch::default();
-    for (part, text) in saved.parts.iter().zip(&files) {
-        batch.write(part, |out| Ok(out.write_all(text.as_bytes())?))?;
-    }
-    batch.finish()?;
-    let mut base = Url::parse(&origin).context("the start URL has no origin")?;
-    let places = names.iter().map(|name| {
-        base.set_path(name);
-        entry("sitemap", base.as_str())
-    });
-    let places: String = places.collect();
-    // It goes last: until then nothing names the parts.
-    write(path, &document(INDEX, &places))?;
-    Ok(saved)
+    Ok((urls, saved))
 }
 
 /// A page that a sitemap should have.
@@ -403,6 +426,27 @@ mod tests {
         assert!(error(|site| site.pages.clear()).contains("no page on https://a.com"));
         assert!(!path.exists());
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    /// The application asks for it as a text, and from crawls of every kind.
+    #[test]
+    fn only_a_whole_site_gives_one_to_the_application() {
+        let mut site = crawl(vec![page("https://a.com/")]);
+        assert!(
+            one_file(&site)
+                .unwrap()
+                .contains("<loc>https://a.com/</loc>")
+        );
+        site.settings.max_depth = Some(2);
+        assert!(one_file(&site).is_err());
+        site.settings.max_depth = None;
+        for mode in [Mode::List, Mode::Sitemap] {
+            site.settings.mode = mode;
+            assert!(one_file(&site).is_err());
+        }
+        let urls = (0..=URLS_MAX).map(|n| page(&format!("https://a.com/{n}")));
+        let error = one_file(&crawl(urls.collect())).unwrap_err().to_string();
+        assert!(error.contains("several files"), "{error}");
     }
 
     #[test]

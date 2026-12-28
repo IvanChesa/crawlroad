@@ -1,0 +1,75 @@
+<app-back-bar />
+<div class="desk-in">
+  <h1 appHeading class="verdict">
+    <svg [appSign]="verdict().mark"></svg><span>{{ verdict().text }}</span>
+  </h1>
+  <p class="facts-line">{{ lede() }}</p>
+  @if (crawl().data.truncated) {
+    <div class="cut">
+      <p>
+        <b>{{ w().crawl.limitTitle(crawl().data.settings.max_pages) }}</b> {{ w().crawl.limitText }}
+      </p>
+      @if (kept()) {
+        <button type="button" class="btn" (click)="crawlHigher()">
+          {{ w().crawl.higherLimit }}
+        </button>
+      }
+    </div>
+  } @else if (crawl().data.interrupted) {
+    <div class="cut">
+      <p>
+        <b>{{ w().crawl.stoppedTitle(crawl().data.summary.internal_urls) }}</b>
+        {{ w().crawl.stoppedText }}
+      </p>
+      @if (kept(); as kept) {
+        <button type="button" class="btn" (click)="start.repeat(kept)">
+          {{ w().crawl.crawlWhole }}
+        </button>
+      }
+    </div>
+  }
+  @if (next(); as next) {
+    <p class="row">
+      <a class="btn is-main" [routerLink]="['/crawl', crawl().id, 'problem', next.code]">{{
+        hasStarted() ? w().crawl.next : w().crawl.first
+      }}</a>
+    </p>
+  } @else if (!crawl().found.length) {
+    <p class="big">{{ w().crawl.clean }}</p>
+    <p class="row">
+      <a class="btn is-main" [routerLink]="['/crawl', crawl().id, 'finish']">{{
+        w().strip.finish
+      }}</a>
+      <a class="btn" [routerLink]="['/crawl', crawl().id, 'quiet']">{{
+        w().crawl.seeChecks(crawl().quiet.length)
+      }}</a>
+    </p>
+  }
+  <section class="map-part" aria-labelledby="map-h">
+    <div class="part-head">
+      <h2 id="map-h">{{ crawl().named ? t().namedHtml.mapTitle : t().pageHtml.mapTitle }}</h2>
+      <div class="seg" role="radiogroup" [attr.aria-label]="t().pageHtml.lens">
+        <label
+          ><input
+            type="radio"
+            name="lens"
+            [checked]="lens() === 'response'"
+            (change)="lens.set('response')"
+          /><span>{{ w().crawl.answers }}</span></label
+        ><label
+          ><input
+            type="radio"
+            name="lens"
+            [checked]="lens() === 'issues'"
+            (change)="lens.set('issues')"
+          /><span>{{ w().crawl.problems }}</span></label
+        >
+      </div>
+    </div>
+    <app-depth-map [crawl]="crawl()" [lens]="lens()" [problem]="problem()" />
+  </section>
+  <details class="made">
+    <summary>{{ w().crawl.made }}</summary>
+    <app-how-made [crawl]="crawl()" />
+  </details>
+</div>

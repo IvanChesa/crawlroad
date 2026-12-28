@@ -1,0 +1,353 @@
+@let p = page();
+@let h = html();
+<ng-template #ref let-to>
+  @if (isKnown(to)) {
+    <button type="button" [appPage]="to" [isInSheet]="true"></button>
+  } @else {
+    <span class="u" [appUrl]="short(to)"></span>
+  }
+</ng-template>
+
+@if (finished()) {
+  <h2>{{ problems().length ? s().findings(problems().length) : s().nothing }}</h2>
+  @if (problems().length) {
+    <ul class="sheet-issues">
+      @for (problem of problems(); track $index) {
+        <li>
+          <svg [appSign]="problem.sign"></svg>
+          <div>
+            <p>
+              <b [appRich]="problem.rule.title"></b
+              ><span class="vh"> ({{ t().severity[problem.rule.severity].noun(1) }})</span>
+            </p>
+            @if (problem.hasDetail) {
+              <p [appDetail]="problem.row" [isInSheet]="true"></p>
+            }
+            <p [appRich]="problem.rule.fix"></p>
+            @if (problem.hasMore) {
+              <p>
+                <button type="button" class="linkbtn" (click)="openRule(problem.rule)">
+                  {{ s().seeAll(problem.rule.rows.length) }}
+                </button>
+              </p>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  }
+  @if (changed(); as changed) {
+    <h2>{{ w().changes.inSheet }}</h2>
+    <dl [appPairs]="changed" [origin]="crawl().origin"></dl>
+  }
+} @else {
+  <p class="aside">{{ w().live.stillRunning }}</p>
+}
+
+<h2>{{ s().answer }}</h2>
+<dl class="facts">
+  <dt>{{ s().status }}</dt>
+  <dd>{{ urlWords.status(p) }}</dd>
+  @if (p.e) {
+    <dt>{{ s().error }}</dt>
+    <dd>{{ p.e }}</dd>
+  }
+  @if (p.ct) {
+    <dt>{{ s().contentType }}</dt>
+    <dd>{{ p.ct }}</dd>
+  }
+  @if (p.ms != null) {
+    <dt>{{ s().responseTime }}</dt>
+    <dd>{{ t().ms(p.ms) }}</dd>
+  }
+  @if (p.b != null) {
+    <dt>{{ s().size }}</dt>
+    <dd>{{ t().bytes(p.b) }}</dd>
+  }
+  @if (finished()) {
+    @if (isAnswerCompressible()) {
+      <dt>{{ s().compression }}</dt>
+      <dd>
+        {{ p.z ? s().compressionValue(p.z, p.zb == null ? '' : t().bytes(p.zb)) : t().none }}
+      </dd>
+    }
+    @if (p.s) {
+      <dt>{{ s().cache }}</dt>
+      <dd>{{ p.cc ?? t().none }}</dd>
+    }
+  }
+  @if (refresh(); as refresh) {
+    <dt>{{ s().refresh }}</dt>
+    <dd>
+      <span>{{ refresh.before }}</span>
+      @if (refresh.to !== null) {
+        <ng-container *ngTemplateOutlet="ref; context: { $implicit: refresh.to }" />
+      }
+      <span>{{ refresh.after }}</span>
+    </dd>
+  }
+</dl>
+@if (hops().to.length) {
+  <p>{{ s().redirectsTo }}</p>
+  <ol class="trail">
+    @for (to of hops().to; track $index) {
+      <li>
+        <span>{{ $index + 1 }}</span>
+        <span>
+          <ng-container *ngTemplateOutlet="ref; context: { $implicit: to }" />
+          @if (isKnown(to)) {
+            &ngsp;<span class="detail">{{ urlWords.shortStatus(crawl().pages[to]) }}</span>
+          }
+        </span>
+      </li>
+    }
+  </ol>
+  @if (hops().isLoop) {
+    <p>{{ s().loop }}</p>
+  }
+}
+
+@if (!p.x && finished()) {
+  <h2>{{ s().indexing }}</h2>
+  <dl class="facts">
+    <dt>{{ s().indexable }}</dt>
+    <dd>{{ indexable() }}</dd>
+    <dt>{{ s().robots }}</dt>
+    <dd>{{ p.rb ? s().robotsForbids : s().robotsAllows }}</dd>
+    <dt>{{ s().inSitemap }}</dt>
+    <dd>{{ p.sm ? t().yes : t().no }}</dd>
+    @if (h || canonicals().length) {
+      <dt>{{ s().canonical }}</dt>
+      <dd>
+        @for (canonical of canonicals(); track $index) {
+          <div>
+            @if (canonical.isThis) {
+              {{ s().thisUrl }}
+            } @else {
+              <ng-container *ngTemplateOutlet="ref; context: { $implicit: canonical.ref }" />
+            }
+            @if (canonical.note) {
+              &ngsp;<span class="detail">{{ canonical.note }}</span>
+            }
+          </div>
+        } @empty {
+          {{ t().none }}
+        }
+      </dd>
+    }
+    @if (h) {
+      <dt>{{ s().metaRobots }}</dt>
+      <dd>{{ h.mr ?? t().none }}</dd>
+    }
+    @if (p.s) {
+      <dt>{{ s().robotsHeader }}</dt>
+      <dd>{{ p.xr ?? t().none }}</dd>
+    }
+  </dl>
+}
+
+@if (p.hl || p.hb) {
+  <h2>{{ s().versions }}</h2>
+  @if (p.hl) {
+    @if (p.hln) {
+      <p>{{ s().firstVersions(p.hl.length, p.hln) }}</p>
+    }
+    <dl class="facts versions">
+      @for (version of versions(); track $index) {
+        <dt>
+          <code>{{ version.code || s().noCode }}</code>
+        </dt>
+        <dd>
+          @if (version.isThis) {
+            {{ s().thisUrl }}
+          } @else {
+            <ng-container *ngTemplateOutlet="ref; context: { $implicit: version.to }" />
+          }
+          <span class="detail">{{ version.note }}</span>
+        </dd>
+      }
+    </dl>
+  }
+  @if (p.hb) {
+    <p>{{ s().namedBy(p.hb.length, p.hbn ?? p.hb.length) }}</p>
+    <ul class="sheet-list">
+      @for (from of p.hb; track from) {
+        <li><button type="button" [appPage]="from" [isInSheet]="true"></button></li>
+      }
+    </ul>
+  }
+}
+
+@if (h && !finished()) {
+  <h2>{{ s().content }}</h2>
+  <dl class="facts">
+    <dt>{{ s().title }}</dt>
+    <dd>{{ h.t ?? t().none }}</dd>
+  </dl>
+} @else if (h) {
+  <h2>{{ s().content }}</h2>
+  <dl class="facts">
+    <dt>{{ s().title }}</dt>
+    <dd>
+      @if (h.t) {
+        <bdi [appSaid]="h.t" [by]="p"></bdi>&ngsp;<span class="detail">{{
+          characters(h.t, h.tl)
+        }}</span>
+        @if (h.tn && h.tn > 1) {
+          &ngsp;<span class="detail">{{ s().titleTags(h.tn) }}</span>
+        }
+      } @else {
+        {{ t().none }}
+      }
+    </dd>
+    <dt>{{ s().description }}</dt>
+    <dd>
+      @if (h.ds) {
+        <bdi [appSaid]="h.ds" [by]="p"></bdi>&ngsp;<span class="detail">{{
+          characters(h.ds, h.dl)
+        }}</span>
+        @if (h.dn && h.dn > 1) {
+          &ngsp;<span class="detail">{{ s().descriptionTags(h.dn) }}</span>
+        }
+      } @else {
+        {{ t().none }}
+      }
+    </dd>
+    <dt>{{ s().heading }}</dt>
+    <dd>
+      @for (text of h.h1; track $index) {
+        <div><bdi [appSaid]="text" [by]="p"></bdi></div>
+      } @empty {
+        {{ t().none }}
+      }
+      @if (h.hn) {
+        <div>
+          …&ngsp;<span class="detail">{{ s().headings(h.hn) }}</span>
+        </div>
+      }
+    </dd>
+    <dt>{{ s().subheadings }}</dt>
+    <dd>{{ s().subheadingsValue(h.h2 ?? 0) }}</dd>
+    <dt>{{ s().language }}</dt>
+    <dd>{{ h.lang ?? s().notDeclared }}</dd>
+    <dt>{{ s().viewport }}</dt>
+    <dd>{{ h.vp === 0 ? s().notSet : s().set }}</dd>
+    <dt>{{ s().words }}</dt>
+    <dd>{{ t().num(h.w ?? 0) }}</dd>
+    <dt>{{ s().images }}</dt>
+    <dd>{{ h.img ? s().imagesValue(h.img, h.alt ?? 0) : t().none }}</dd>
+    <dt>{{ s().structuredData }}</dt>
+    <dd>{{ structured() }}</dd>
+    @if (h.lt) {
+      <dt>{{ s().structuredTypes }}</dt>
+      <dd>
+        <code>{{ h.lt.join(', ') }}</code>
+      </dd>
+    }
+    <dt>{{ s().openGraph }}</dt>
+    <dd>{{ h.og ? s().present : s().missing }}</dd>
+    @if (h.mx) {
+      <dt>{{ s().insecure }}</dt>
+      <dd>{{ t().num(h.mx) }}</dd>
+    }
+  </dl>
+}
+
+@if (extracted().length) {
+  <h2>{{ s().extracted }}</h2>
+  <dl class="facts">
+    @for (field of extracted(); track $index) {
+      <dt>{{ field.name }}</dt>
+      <dd>
+        {{ field.text }}
+        @for (value of field.values; track $index) {
+          <div><bdi [appSaid]="value" [by]="p"></bdi></div>
+        }
+        @if (field.more) {
+          <div>
+            …&ngsp;<span class="detail">{{ field.more }}</span>
+          </div>
+        }
+      </dd>
+    }
+  </dl>
+}
+
+@if (p.lo; as use) {
+  <h2>{{ s().use }}</h2>
+  <dl class="facts">
+    <dt>{{ s().usedBy }}</dt>
+    <dd>{{ s().pages(use.n) }}</dd>
+    <dt>{{ use.n > 1 ? s().usedByExample : s().usedByOne }}</dt>
+    <dd><ng-container *ngTemplateOutlet="ref; context: { $implicit: use.eg }" /></dd>
+    @if (use.css != null) {
+      <dt>{{ s().namedInSheet }}</dt>
+      <dd><ng-container *ngTemplateOutlet="ref; context: { $implicit: use.css }" /></dd>
+    }
+  </dl>
+}
+
+@if (hasLinks()) {
+  <h2>{{ s().links }}</h2>
+  <dl class="facts">
+    @if (!p.x && !named()) {
+      <dt>{{ s().clicks }}</dt>
+      <dd>{{ p.d ?? s().notLinked }}</dd>
+    }
+    <dt>{{ s().linkedFrom }}</dt>
+    <dd>{{ linkedFrom() }}</dd>
+    @if (p.ls != null) {
+      <dt>{{ s().linkScore }}</dt>
+      <dd>{{ s().linkScoreValue(p.ls) }}</dd>
+    }
+    @if (h) {
+      <dt>{{ s().linksOut }}</dt>
+      <dd>{{ s().linksOutValue(h.li ?? 0, h.le ?? 0) }}</dd>
+    }
+  </dl>
+}
+@if (way().length) {
+  <p>{{ s().way }}</p>
+  <ol class="trail">
+    @for (step of way(); track step.i) {
+      <li>
+        <span>{{ step.d }}</span>
+        @if (step === p) {
+          <b class="u" [appUrl]="p.path"></b>
+        } @else {
+          <button type="button" [appPage]="step.i" [isInSheet]="true"></button>
+        }
+      </li>
+    }
+  </ol>
+}
+@if (hasLinks()) {
+  @if (redirecting().length) {
+    <p>{{ s().redirecting(firstRedirecting().length, redirecting().length) }}</p>
+    <ul class="sheet-list">
+      @for (from of firstRedirecting(); track from.i) {
+        <li>
+          <button type="button" [appPage]="from.i" [isInSheet]="true"></button>
+          <span class="detail">{{ from.r === p.i ? urlWords.status(from) : s().refresh }}</span>
+        </li>
+      }
+    </ul>
+  }
+  @if (links().length) {
+    <p>{{ s().linking(links().length, p.n ?? links().length) }}</p>
+    <ul class="sheet-list">
+      @for (link of links(); track $index) {
+        <li>
+          <button type="button" [appPage]="link.from" [isInSheet]="true"></button>
+          <span class="detail"
+            ><span>{{ link.before }}</span>
+            @if (link.text) {
+              <bdi [appSaid]="link.text" [by]="crawl().pages[link.from]"></bdi>
+            }
+            <span>{{ link.after }}</span></span
+          >
+        </li>
+      }
+    </ul>
+  }
+}

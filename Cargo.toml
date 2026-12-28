@@ -3,15 +3,16 @@ name = "crawlroad"
 version = "0.1.0"
 edition = "2024"
 description = "Crawlroad is a fast, polite SEO crawler for the command line: broken links, redirect chains, duplicate titles, sitemap and robots.txt checks."
-# The code is MIT. The typefaces inside the HTML report are OFL-1.1: see
-# src/report/assets/fonts/OFL.txt.
-license = "MIT AND OFL-1.1"
+# The code is MIT. The typefaces of the reports and the application are OFL-1.1:
+# see src/report/assets/fonts/OFL.txt. The application has Angular (MIT), RxJS
+# (Apache-2.0) and tslib (0BSD) inside: see src/server/page/licences.txt.
+license = "MIT AND OFL-1.1 AND Apache-2.0 AND 0BSD"
 repository = "https://github.com/IvanChesa/crawlroad"
 rust-version = "1.89"
 readme = "README.md"
 keywords = ["seo", "crawler", "audit", "spider", "cli"]
 categories = ["command-line-utilities", "web-programming"]
-exclude = ["/.github/", "/design/", "/docs/", "/.gitattributes", "/.gitignore", "/CLAUDE.md", "/CONTRIBUTING.md"]
+exclude = ["/.github/", "/app/", "/design/", "/docs/", "/.gitattributes", "/.gitignore", "/CLAUDE.md", "/CONTRIBUTING.md"]
 
 [dependencies]
 anstream = "1.0.1"

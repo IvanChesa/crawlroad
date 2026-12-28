@@ -1,0 +1,136 @@
+<div class="sites-head">
+  <h2 id="sites-h">{{ w().sites.title }}</h2>
+  <p>{{ total() }}</p>
+  @if (isLong()) {
+    <label class="field"
+      ><span>{{ t().pageHtml.search }}</span
+      ><input
+        #search
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="view.search()"
+        (input)="view.search.set(search.value)"
+    /></label>
+    <label class="field"
+      ><span>{{ w().sites.order }}</span
+      ><select #order (change)="view.order.set(asOrder(order.value))">
+        @for (option of orders; track option) {
+          <option [value]="option" [selected]="option === view.order()">
+            {{ w().sites.orders[option] }}
+          </option>
+        }
+      </select></label
+    >
+  }
+</div>
+<ol class="site-list">
+  @if (live.isRunning() && live.job(); as job) {
+    <li class="site is-running">
+      <div class="site-row">
+        <div class="site-road is-ahead" aria-hidden="true"></div>
+        <div class="site-t">
+          <h3>
+            <a class="site-name" routerLink="/now/map">{{ job.site }}</a>
+          </h3>
+          <p>{{ w().live.now }}</p>
+        </div>
+        <app-odometer class="job-n" [value]="live.progress().done" />
+        <div class="site-do">
+          <a class="btn" routerLink="/now/map">{{ w().live.watchIt }}</a>
+          <button type="button" class="btn" (click)="dialogs.ask({ kind: 'stop' })">
+            {{ w().live.stop }}
+          </button>
+        </div>
+      </div>
+    </li>
+  }
+  @if (live.waiting()) {
+    <li class="site is-running">
+      <div class="site-row">
+        <div class="site-road is-ahead" aria-hidden="true"></div>
+        <div class="site-t">
+          <p>{{ w().live.waitingFor(live.waiting()?.address ?? '') }}</p>
+        </div>
+        <span></span>
+        <div class="site-do">
+          <button type="button" class="btn" (click)="live.waiting.set(null)">
+            {{ w().live.doNotWait }}
+          </button>
+        </div>
+      </div>
+    </li>
+  }
+  @for (site of shown(); track site.name; let i = $index) {
+    @let last = site.crawls[0];
+    @let isOpen = view.open().has(site.name);
+    <li class="site" [class.is-open]="isOpen">
+      <div class="site-row">
+        <div
+          class="site-road"
+          aria-hidden="true"
+          [class.is-seen]="isAllSeen(last)"
+          [class.is-ahead]="!isAllSeen(last)"
+        ></div>
+        <div class="site-t">
+          <h3>
+            <a class="site-name" [routerLink]="['/crawl', last.id]">{{ site.name }}</a>
+          </h3>
+          <p>{{ about(last) }}</p>
+          @if (last.problems.length) {
+            <p class="seen">
+              {{ w().sites.lookedAt(last.looked_at.length, last.problems.length) }}
+            </p>
+          }
+        </div>
+        <app-tally [of]="last.summary" />
+        <div class="site-do">
+          <button
+            type="button"
+            class="btn"
+            [attr.aria-label]="w().sites.crawlAgain(site.name)"
+            (click)="start.repeat(last)"
+          >
+            {{ w().top.crawlAgain }}
+          </button>
+          <button
+            type="button"
+            class="btn is-fold"
+            [attr.aria-expanded]="isOpen"
+            [attr.aria-controls]="'crawls-' + i"
+            (click)="view.toggle(site.name)"
+          >
+            {{ w().sites.crawls(site.crawls.length) }}<svg appIcon="down"></svg>
+          </button>
+        </div>
+      </div>
+      <div class="site-crawls" [id]="'crawls-' + i" [hidden]="!isOpen">
+        @if (isOpen) {
+          <app-crawls-table [site]="site" />
+        }
+      </div>
+    </li>
+  } @empty {
+    @if (crawls.sites().length) {
+      <li class="site-none">{{ w().sites.noneCalled }}</li>
+    }
+  }
+</ol>
+@if (crawls.listing()?.pending; as pending) {
+  <p class="stays" role="status">{{ w().sites.pending(pending) }}</p>
+}
+@if (crawls.listing()?.unreadable; as folders) {
+  @if (folders.length) {
+    <details class="stays">
+      <summary>{{ w().sites.unreadable(folders.length) }}</summary>
+      <ul>
+        @for (folder of folders; track folder.folder) {
+          <li>
+            <code class="u">{{ folder.folder }}</code>: {{ folder.why }}
+          </li>
+        }
+      </ul>
+    </details>
+  }
+}
+<p class="stays"><app-add-crawl /></p>

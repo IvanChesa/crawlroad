@@ -1,0 +1,205 @@
+<app-back-bar />
+<div class="desk-in is-table">
+  <header class="table-head">
+    <h1 appHeading>{{ t().pageHtml.urlsTitle }}</h1>
+  </header>
+  <div class="filters" role="search" [attr.aria-label]="w().table.filters">
+    <label class="field grow"
+      ><span>{{ t().pageHtml.search }}</span
+      ><input
+        #search
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="view.text()"
+        [placeholder]="t().pageLabels.searchHint"
+        (input)="view.text.set(search.value)"
+    /></label>
+    @if (!isLive()) {
+      <label class="field"
+        ><span>{{ w().crawl.problems }}</span
+        ><select #issue (change)="chooseProblem(issue.value)">
+          @for (severity of severities; track severity) {
+            <option [value]="severity" [selected]="!rule() && severity === view.severity()">
+              {{ t().issueFilter[severity] }}
+            </option>
+          }
+          <optgroup [label]="t().issueFilter.oneCheck">
+            @for (one of rules(); track one.code) {
+              <option [value]="one.code" [selected]="one === rule()">
+                {{ one.title.replaceAll('`', '') }} ({{ t().num(one.pages.length) }})
+              </option>
+            }
+          </optgroup>
+        </select></label
+      >
+    }
+    <label class="field"
+      ><span>{{ t().pageHtml.kinds }}</span
+      ><select #kind (change)="chooseKind(kind.value)">
+        @for (option of kinds(); track option) {
+          <option [value]="option" [selected]="option === view.kind()">
+            {{ t().kindFilter[option] }}
+          </option>
+        }
+      </select></label
+    >
+    @if (!isCompact()) {
+      <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+      <details #menu class="cols" (keydown.escape)="fold($event, menu)">
+        <summary class="btn">{{ w().table.columns }}<svg appIcon="down"></svg></summary>
+        <fieldset>
+          <legend class="vh">{{ w().table.onScreen }}</legend>
+          @for (column of choices(); track column.key) {
+            <label class="tickbox"
+              ><input
+                #box
+                type="checkbox"
+                [checked]="isShown(column.key)"
+                (change)="chooseColumn(column.key, box.checked)"
+              /><span>{{ cells.column(column.key).label }}</span></label
+            >
+          }
+        </fieldset>
+      </details>
+    }
+  </div>
+  <ul class="chips" [attr.aria-label]="t().pageHtml.answers">
+    @for (chip of chips(); track chip.key) {
+      <li>
+        <button
+          type="button"
+          class="chip"
+          [attr.aria-pressed]="chip.key === view.answer()"
+          (click)="view.answer.set(chip.key)"
+        >
+          @if (chip.key !== 'all') {
+            <svg [appSign]="chip.key"></svg>
+          }
+          <span>{{ chip.label }}</span><b>{{ t().num(chip.n) }}</b>
+        </button>
+      </li>
+    }
+  </ul>
+  <p class="t-status">
+    <span role="status">{{ status() }}</span>
+    @if (news()) {
+      <button type="button" class="linkbtn" (click)="showNews()">
+        {{ w().table.more(news()) }}
+      </button>
+    }
+    @if (isFiltered()) {
+      <button type="button" class="linkbtn" (click)="clear(); search.focus()">
+        {{ t().pageHtml.clear }}
+      </button>
+    }
+    @if (rows().length) {
+      <button type="button" class="linkbtn" (click)="saveList()">{{ w().table.save }}</button>
+    }
+  </p>
+  <div
+    #grid
+    class="grid"
+    role="grid"
+    tabindex="0"
+    aria-describedby="grid-help"
+    [class.is-compact]="isCompact()"
+    [style.--cols]="widths()"
+    [style.--least]="least()"
+    [style.--row.px]="rowHeight()"
+    [attr.aria-label]="t().pageHtml.urlsTitle"
+    [attr.aria-rowcount]="rows().length + 1"
+    [attr.aria-colcount]="columns().length"
+    [attr.aria-activedescendant]="active()"
+    (scroll)="scrolled()"
+    (keydown)="key($event)"
+  >
+    <div #head class="g-head" role="rowgroup">
+      <div class="g-row" role="row" aria-rowindex="1">
+        @for (column of columns(); track column.key) {
+          <div
+            role="columnheader"
+            [class.num]="column.isNumber"
+            [attr.aria-sort]="directionOf(column.key)"
+          >
+            <button type="button" (click)="sortBy(column)">
+              {{ cells.column(column.key).label }}
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+    <div class="g-body" role="rowgroup" [style.block-size.px]="rows().length * rowHeight()">
+      @for (row of inSight(); track $index) {
+        @let page = row.page;
+        <!-- The keyboard is in the grid, that has the same with the Enter key. -->
+        <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+        <div
+          class="g-row"
+          role="row"
+          [id]="'row-' + row.at"
+          [class.is-at]="row.at === at()"
+          [class.is-shown]="page.i === inSheet()"
+          [attr.aria-rowindex]="row.at + 2"
+          [style.translate]="'0 ' + row.at * rowHeight() + 'px'"
+          (click)="openRow(row.at)"
+        >
+          @for (column of columns(); track column.key) {
+            @switch (column.key) {
+              @case ('url') {
+                <div role="gridcell">
+                  <span class="cut-t">{{ page.path }}</span>
+                  @if (isCompact()) {
+                    <span class="sub cut-t"
+                      ><bdi
+                        [appSaid]="cells.said('title', page) || urlWords.about(crawl(), page)"
+                        [by]="page"
+                      ></bdi
+                    ></span>
+                  }
+                </div>
+              }
+              @case ('status') {
+                <div role="gridcell" class="g-status">
+                  <svg [appSign]="signOf(page)"></svg>{{ urlWords.shortStatus(page) }}
+                </div>
+              }
+              @case ('issues') {
+                <div role="gridcell">
+                  @for (found of problemsOf(page); track found.sign) {
+                    <span class="iss"
+                      ><svg [appSign]="found.sign"></svg>{{ found.n
+                      }}<span class="vh"> {{ found.noun }}</span></span
+                    >
+                  }
+                </div>
+              }
+              @case ('title') {
+                <div role="gridcell">
+                  @if (cells.said('title', page); as title) {
+                    <span class="cut-t"><bdi [appSaid]="title" [by]="page"></bdi></span>
+                  } @else {
+                    <span class="sub cut-t">{{ instead(page) }}</span>
+                  }
+                </div>
+              }
+              @case ('desc') {
+                <div role="gridcell">
+                  <span class="cut-t"
+                    ><bdi [appSaid]="cells.said('desc', page)" [by]="page"></bdi
+                  ></span>
+                </div>
+              }
+              @default {
+                <div role="gridcell" [class.num]="column.isNumber">
+                  <span class="cut-t">{{ cells.text(column.key, page) }}</span>
+                </div>
+              }
+            }
+          }
+        </div>
+      }
+    </div>
+  </div>
+  <p class="vh" id="grid-help">{{ w().table.help }}</p>
+</div>

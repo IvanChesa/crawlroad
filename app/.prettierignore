@@ -1,0 +1,5 @@
+node_modules/
+.angular/
+dist/
+src/app/words/report/
+package-lock.json

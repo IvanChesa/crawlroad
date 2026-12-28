@@ -1,0 +1,26 @@
+<div class="two">
+  <dl class="facts">
+    <dt>{{ t().about.startUrl }}</dt>
+    <dd><span class="u" [appUrl]="data().seed"></span></dd>
+    @for (fact of facts(); track fact[0]) {
+      <dt>{{ fact[0] }}</dt>
+      <dd>{{ fact[1] }}</dd>
+    }
+  </dl>
+  <dl class="facts">
+    @for (fact of choices(); track fact[0]) {
+      <dt>{{ fact[0] }}</dt>
+      <dd>{{ fact[1] }}</dd>
+    }
+    <dt>{{ t().about.userAgent }}</dt>
+    <dd><span class="u" [appUrl]="data().settings.user_agent"></span></dd>
+  </dl>
+</div>
+<p>{{ t().about.command }}</p>
+<pre><code>{{ data().command }}</code></pre>
+@if (data().config; as config) {
+  <p>
+    <code>{{ config[0] }}</code>
+  </p>
+  <pre><code>{{ config[1] }}</code></pre>
+}

@@ -17,7 +17,7 @@ use crate::BRAND;
 use crate::checks::links::DEEP_CLICKS;
 use crate::checks::metadata::{DESCRIPTION_MAX, DESCRIPTION_MIN, TITLE_MAX, TITLE_MIN};
 use crate::checks::responses::SLOW_MS;
-use crate::checks::{Issue, Rule, rules_in};
+use crate::checks::{Issue, Rule, rule_for, rules_in};
 use crate::config::{LIST_FILE, Mode, Settings};
 use crate::config_file::CONFIG_FILE;
 use crate::detail::failure;
@@ -67,7 +67,15 @@ pub fn write(out: &mut impl Write, saved: &Saved, lang: Lang) -> io::Result<()> 
 /// also has the rules that could not look.
 pub fn write_data(out: &mut impl Write, saved: &Saved, lang: Lang) -> io::Result<()> {
     let mut data = Data::new(saved, lang);
-    data.not_run = Some(&saved.rules.not_run);
+    let limits = &saved.crawl.settings.limits;
+    let not_run = saved.rules.not_run.iter().map(|code| {
+        let rule = rule_for(code);
+        let (severity, title) = rule.map_or(("", code.clone()), |rule| {
+            (rule.severity.as_str(), title_for(rule, lang, limits))
+        });
+        [code.clone(), severity.into(), title]
+    });
+    data.not_run = Some(not_run.collect());
     page::write_data(out, &data)
 }
 
@@ -107,9 +115,10 @@ struct Data<'a> {
     /// Code, severity, title, what it means, why it matters, how to fix it. Only
     /// the rules that ran.
     rules: Vec<[Cow<'a, str>; 6]>,
-    /// The codes of the ones that could not look. Not in the report.
+    /// Code, severity and title of the ones that could not look. Not in the
+    /// report.
     #[serde(skip_serializing_if = "Option::is_none")]
-    not_run: Option<&'a [Cow<'static, str>]>,
+    not_run: Option<Vec<[Cow<'a, str>; 3]>>,
     pages: Vec<PageRow<'a>>,
     issues: Vec<IssueRow<'a>>,
 }

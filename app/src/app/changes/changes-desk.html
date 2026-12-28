@@ -1,0 +1,157 @@
+<app-back-bar />
+<div class="desk-in is-since">
+  @if (data(); as data) {
+    <h1 appHeading class="verdict">
+      <span class="signs">
+        @for (sign of signs(); track sign) {
+          <svg [appSign]="sign"></svg>
+        }
+      </span>
+      <span>{{ data.says }}</span>
+    </h1>
+    <p class="facts-line">{{ data.facts }}</p>
+  } @else {
+    <h1 appHeading>{{ w().changes.title }}</h1>
+    @if (!from()) {
+      <p class="big">{{ w().changes.chooseText }}</p>
+    } @else if (failed()) {
+      <p class="big">{{ w().changes.cannot }}. {{ failed() }}</p>
+    } @else {
+      <p class="reading" role="status">{{ w().changes.reading }}</p>
+    }
+  }
+  <div class="row since-tools">
+    <label class="field"
+      ><span>{{ w().changes.with }}</span
+      ><select #with (change)="compareWith(with.value)">
+        @if (!from()) {
+          <option value="">{{ w().changes.choose }}</option>
+        }
+        @for (crawl of others(); track crawl.id) {
+          <option [value]="crawl.id" [selected]="crawl.id === from()">{{ name(crawl) }}</option>
+        }
+      </select></label
+    >
+    @if (comparison(); as comparison) {
+      <button
+        type="button"
+        class="btn"
+        (click)="files.show('changes', words.lang(), comparison.since)"
+      >
+        {{ w().changes.openReport }}
+      </button>
+    }
+  </div>
+  @if (comparison(); as comparison) {
+    @let data = comparison.data;
+    @if (data.differs.length) {
+      <div class="cut is-list">
+        <p>
+          <b>{{ data.apart }}</b>
+        </p>
+        <ul>
+          @for (difference of data.differs; track $index) {
+            <li>
+              <b>{{ difference.what }}</b> {{ difference.so }}
+            </li>
+          }
+        </ul>
+      </div>
+    }
+    <div class="since-top">
+      <section>
+        <h2>{{ w().crawl.problems }}</h2>
+        <table class="score">
+          <caption class="vh">
+            {{
+              c().scoreCaption
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <td></td>
+              @for (head of c().scoreHeads; track head) {
+                <th scope="col">{{ head }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (severity of severities; track severity) {
+              <tr>
+                <th scope="row">
+                  <svg [appSign]="signOf[severity]"></svg>{{ t().severity[severity].title }}
+                </th>
+                @for (n of score()?.[severity]; track $index) {
+                  <td [class.is-quiet]="!n || $index === 2">{{ t().num(n) }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+      @if (comparison.fresh.length) {
+        <section>
+          <h2>{{ w().changes.fresh }}</h2>
+          <app-fates [fates]="comparison.fresh" [crawl]="crawl().id" [linked]="found()" />
+        </section>
+      }
+      @if (comparison.solved.length) {
+        <section>
+          <h2>{{ w().changes.solved }}</h2>
+          <app-fates [fates]="comparison.solved" />
+        </section>
+      }
+    </div>
+    <h2>{{ w().changes.pages }}</h2>
+    <ol class="road">
+      <li
+        appLeg="start"
+        [number]="t().num(data.counts.start)"
+        [under]="c().startCount(data.counts.start)"
+        [heading]="c().startTitle(data.counts.start)"
+        [text]="dates().was"
+      ></li>
+      @for (step of steps(); track $index) {
+        <li
+          [appLeg]="step.kind"
+          [mark]="step.mark"
+          [number]="step.number"
+          [under]="step.total"
+          [heading]="step.heading"
+          [text]="step.text"
+          [urls]="step.urls"
+          [origin]="crawl().origin"
+          [pageOf]="pageOf()"
+        ></li>
+      }
+      @if (changed().urls.length; as n) {
+        <li
+          appLeg="changed"
+          [number]="t().num(n)"
+          [under]="c().stays(n)"
+          [heading]="c().changedTitle(n)"
+          [text]="changed().text"
+          [urls]="changed().urls"
+          [origin]="crawl().origin"
+          [pageOf]="pageOf()"
+        ></li>
+      }
+      @if (data.counts.straight; as n) {
+        <li
+          appLeg="same"
+          [number]="t().num(n)"
+          [under]="c().stays(n)"
+          [heading]="c().straightTitle(n)"
+          [text]="c().straightText"
+        ></li>
+      }
+      <li
+        appLeg="end"
+        [number]="t().num(data.counts.end)"
+        [under]="c().startCount(data.counts.end)"
+        [heading]="c().endTitle(data.counts.end)"
+        [text]="dates().now"
+      ></li>
+    </ol>
+  }
+</div>

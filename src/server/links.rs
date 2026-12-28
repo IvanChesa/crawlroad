@@ -19,10 +19,11 @@ pub enum What {
     /// What changed since another crawl, as a page and as a table.
     ChangesPage,
     ChangesTable,
+    Sitemap,
 }
 
 impl What {
-    pub const ALL: [(&'static str, What); 8] = [
+    pub const ALL: [(&'static str, What); 9] = [
         ("report", What::Of(report::File::Report)),
         ("pages", What::Of(report::File::Pages)),
         ("links", What::Of(report::File::Links)),
@@ -31,6 +32,7 @@ impl What {
         ("crawl", What::Of(report::File::Crawl)),
         ("changes", What::ChangesPage),
         ("changes_table", What::ChangesTable),
+        ("sitemap", What::Sitemap),
     ];
 
     pub fn named(name: &str) -> Option<Self> {
@@ -43,6 +45,7 @@ impl What {
             What::Of(file) => file.name(),
             What::ChangesPage => report::changes::PAGE,
             What::ChangesTable => report::changes::TABLE,
+            What::Sitemap => "sitemap.xml",
         }
     }
 

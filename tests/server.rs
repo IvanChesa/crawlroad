@@ -15,6 +15,7 @@ use anyhow::bail;
 use common::{Reply, Site, html, serve, serve_unevenly};
 use crawlroad::kept::Kept;
 use crawlroad::server::{self, Closer, Options, Pace, Started};
+use regex::Regex;
 use reqwest::{Method, Response, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -50,6 +51,14 @@ fn no_bin(_: &Path) -> anyhow::Result<()> {
     bail!("this disk has none")
 }
 
+/// Something in the place of the window of the system: it writes down what it
+/// was asked to open.
+fn opened(path: &Path) -> anyhow::Result<()> {
+    let list = path.with_extension("opened");
+    let before = fs::read_to_string(&list).unwrap_or_default();
+    Ok(fs::write(list, format!("{before}{}\n", path.display()))?)
+}
+
 /// The usual one is for people: here everything is faster.
 fn pace() -> Pace {
     Pace {
@@ -81,6 +90,7 @@ async fn app_with(name: &str, pace: Pace, bin: fn(&Path) -> anyhow::Result<()>) 
         port: Some(0),
         state: dir.join("state"),
         pace,
+        open_folder: opened,
     };
     let Started::Here(server) = server::start(options).await.unwrap() else {
         panic!("nobody else has this folder");
@@ -122,6 +132,12 @@ impl App {
         let (status, body) = self.send(Method::GET, path, Value::Null).await;
         assert_eq!(status, 200, "{path}: {body}");
         body
+    }
+
+    async fn get_text(&self, path: &str) -> String {
+        let answer = self.request(Method::GET, path).send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        answer.text().await.unwrap()
     }
 
     async fn post(&self, path: &str, body: Value) -> Value {
@@ -348,6 +364,8 @@ async fn from_the_start_to_the_recycle_bin() {
     let told = app.post("/api/check", asked.clone()).await;
     assert_eq!(told["address"], site.url("/"));
     assert!(told["command"].as_str().unwrap().contains("--max-pages 50"));
+    let config = Path::new(told["config_path"].as_str().unwrap());
+    assert!(config.starts_with(&app.dir) && config.ends_with("crawlroad.toml"));
     assert_eq!(site.hits("/"), 0, "checking does not ask for anything");
 
     let job = app.start(asked.clone()).await;
@@ -387,6 +405,13 @@ async fn from_the_start_to_the_recycle_bin() {
     let english = app.get(&format!("/api/crawls/{first}/data")).await;
     assert_eq!(data["pages"], english["pages"]);
     assert_ne!(data["rules"], english["rules"]);
+    let not_run = data["not_run"].as_array().unwrap();
+    let external = json!([
+        "broken-external-link",
+        "warning",
+        "Enlace externo que da error"
+    ]);
+    assert!(not_run.contains(&external), "{not_run:?}");
 
     // Compare it with the next one, that is worse. It has to be of another
     // second, or it would be the same crawl.
@@ -834,7 +859,7 @@ async fn only_its_own_pages_are_listened_to() {
     let rebound = format!("evil.example:{port}");
     let refused = (421, "wrong_address".to_string());
     for name in ["evil.example", "127.0.0.1", "", &localhost, &rebound] {
-        for first in [list, "GET /", "GET /app.js", "POST /api/enter"] {
+        for first in [list, "GET /", "GET /main.js", "POST /api/enter"] {
             let headers = [("Host", name), ("Authorization", &key)];
             assert_eq!(
                 attack(&app, first, &headers, "").await,
@@ -862,7 +887,7 @@ async fn only_its_own_pages_are_listened_to() {
         ("Sec-Fetch-Site", "cross-site"),
         ("Sec-Fetch-Site", "same-site"),
     ] {
-        for first in [list, "POST /api/enter", "POST /api/quit", "GET /app.js"] {
+        for first in [list, "POST /api/enter", "POST /api/quit", "GET /main.js"] {
             assert_eq!(
                 attack(&app, first, &with(&[more]), "").await,
                 refused,
@@ -1023,6 +1048,98 @@ async fn a_path_is_never_the_one_of_a_file() {
     app.close().await;
 }
 
+/// To open a folder is an order to the computer: there is one, and nobody says
+/// which.
+#[tokio::test]
+async fn it_only_opens_its_own_folder() {
+    let app = app("open-folder").await;
+    let path = "/api/open-folder";
+    let list = app.dir.join("crawls.opened");
+    let elsewhere = app.dir.to_string_lossy().into_owned();
+    for asked in [
+        json!({"folder": elsewhere}),
+        json!({"path": ".."}),
+        json!({"crawl": "../.."}),
+    ] {
+        let refused = app.refused(Method::POST, path, asked.clone()).await;
+        assert_eq!(refused, (400, "bad_request".into()), "{asked}");
+    }
+    let host = app.base.strip_prefix("http://").unwrap().to_string();
+    let key = format!("Bearer {}", app.key);
+    let kind = ("Content-Type", "application/json");
+    let post = format!("POST {path}");
+    for (first, headers, wanted) in [
+        (&*post, vec![("Host", &*host), kind], 401),
+        (
+            &post,
+            vec![
+                ("Host", &host),
+                kind,
+                ("Authorization", &key),
+                ("Origin", "https://evil.example"),
+            ],
+            403,
+        ),
+        (
+            &post,
+            vec![
+                ("Host", &host),
+                ("Content-Type", "text/plain"),
+                ("Authorization", &key),
+            ],
+            415,
+        ),
+        (
+            "GET /api/open-folder",
+            vec![("Host", &*host), ("Authorization", &key)],
+            405,
+        ),
+    ] {
+        let (status, _) = attack(&app, first, &headers, "{}").await;
+        assert_eq!(status, wanted, "{first} {headers:?}");
+    }
+    assert!(!list.exists());
+
+    let done = app.post(path, json!({})).await;
+    assert_eq!(done, json!({"opened": true}));
+    let root = app.dir.join("crawls");
+    assert_eq!(
+        fs::read_to_string(list).unwrap(),
+        format!("{}\n", root.display())
+    );
+    app.close().await;
+}
+
+/// The same rules as `--save-sitemap`: half a site has none.
+#[tokio::test]
+async fn a_sitemap_comes_from_a_whole_site() {
+    let site = small().await;
+    let app = app("sitemap").await;
+    let whole = app.kept(json!({"address": site.url("/")})).await;
+    let link = app.link(json!({"crawl": whole, "file": "sitemap"})).await;
+    let url = link["url"].as_str().unwrap();
+    assert!(url.ends_with("/sitemap.xml"), "{link}");
+    let answer = app.open(url).await;
+    let header = |name| answer.headers()[name].to_str().unwrap().to_string();
+    assert_eq!(header("content-type"), "application/xml; charset=utf-8");
+    assert!(header("content-disposition").starts_with("attachment; "));
+    let text = answer.text().await.unwrap();
+    let home = format!("<loc>{}</loc>", site.url("/"));
+    assert!(text.starts_with("<?xml ") && text.contains(&home), "{text}");
+
+    for other in [
+        json!({"address": site.url("/"), "max_urls": 1}),
+        json!({"address": site.url("/"), "max_depth": 1}),
+        json!({"address": site.url("/"), "what": "list", "list": "/"}),
+    ] {
+        let id = app.kept(other.clone()).await;
+        let asked = json!({"crawl": id, "file": "sitemap"});
+        let refused = app.refused(Method::POST, "/api/files", asked).await;
+        assert_eq!(refused, (422, "no_sitemap".into()), "{other}");
+    }
+    app.close().await;
+}
+
 /// Each ticket is for one page. If it comes twice, somebody has read it.
 #[tokio::test]
 async fn a_ticket_that_somebody_else_uses() {
@@ -1102,7 +1219,7 @@ async fn what_is_private_is_not_told_nor_written() {
 /// What a site writes goes to its report, that is a page of this same address.
 #[tokio::test]
 async fn a_hostile_site_does_not_get_to_the_application() {
-    let hostile = "</script><script src=/app.js></script><img src=x onerror=alert(1)>";
+    let hostile = "</script><script src=/main.js></script><img src=x onerror=alert(1)>";
     let site = serve(|_| {
         let escaped = hostile.replace('<', "&lt;");
         HashMap::from([("/", html(&escaped, "", "<a href=\"/a\">A</a>"))])
@@ -1148,7 +1265,7 @@ async fn a_hostile_site_does_not_get_to_the_application() {
         }
     }
     // Every answer, whatever it is, goes with the same guards.
-    for path in ["/", "/app.js", "/any/screen", "/api/about", "/nothing.js"] {
+    for path in ["/", "/main.js", "/any/screen", "/api/about", "/nothing.js"] {
         let answer = app.request(Method::GET, path).send().await.unwrap();
         for (name, value) in [
             ("x-content-type-options", "nosniff"),
@@ -1163,6 +1280,41 @@ async fn a_hostile_site_does_not_get_to_the_application() {
             .to_str()
             .unwrap();
         assert!(policy.contains("script-src 'self'") && !policy.contains("unsafe"));
+    }
+    app.close().await;
+}
+
+/// What `npm run build` leaves in `src/server/page/`, whole, with nothing that
+/// its policy would not let through.
+#[tokio::test]
+async fn the_application_comes_from_the_program() {
+    let app = app("application").await;
+    let page = app.get_text("/").await;
+    assert_eq!(page, app.get_text("/crawl/any/map").await);
+    for inline in ["<style", "style=\"", "<script>", "onload=", "<base"] {
+        assert!(!page.contains(inline), "{inline}");
+    }
+    let own = Regex::new(r#"(?:src|href)="(/[^"]+)""#).unwrap();
+    let mut files: Vec<String> = own.captures_iter(&page).map(|c| c[1].into()).collect();
+    files.sort();
+    assert_eq!(files, ["/main.js", "/styles.css"]);
+    let style = app.get_text("/styles.css").await;
+    let of_style = Regex::new(r#"url\(["']?([^"')]+)"#).unwrap();
+    files.extend(of_style.captures_iter(&style).map(|c| c[1].to_string()));
+    files.extend(["/licences.txt".into(), "/fonts/OFL.txt".into()]);
+    assert_eq!(files.len(), 7, "{files:?}");
+    for file in files {
+        let answer = app.request(Method::GET, &file).send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{file}");
+        let kind = answer.headers()["content-type"].to_str().unwrap();
+        let expected = match file.rsplit('.').next().unwrap() {
+            "js" => "text/javascript; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "woff2" => "font/woff2",
+            _ => "text/plain; charset=utf-8",
+        };
+        assert_eq!(kind, expected, "{file}");
+        assert!(!answer.bytes().await.unwrap().is_empty(), "{file}");
     }
     app.close().await;
 }

@@ -1,0 +1,67 @@
+<app-ask (answered)="closed.emit()">
+  <h1 id="ask-h">{{ w().settings.title }}</h1>
+  <dl class="settings">
+    <div>
+      <dt id="set-lang">{{ w().settings.language }}</dt>
+      <dd>
+        <div class="seg" role="radiogroup" aria-labelledby="set-lang">
+          @for (item of languages; track item.value) {
+            <label
+              ><input
+                type="radio"
+                name="lang"
+                [checked]="words.lang() === item.value"
+                (change)="words.use(item.value)"
+              /><span [attr.lang]="item.value">{{ item.label }}</span></label
+            >
+          }
+        </div>
+        <p>{{ w().settings.languageText }}</p>
+      </dd>
+    </div>
+    <div>
+      <dt id="set-theme">{{ w().settings.appearance }}</dt>
+      <dd>
+        <div class="seg" role="radiogroup" aria-labelledby="set-theme">
+          @for (item of themes; track item.value) {
+            <label
+              ><input
+                type="radio"
+                name="theme"
+                [checked]="theme.name() === item.value"
+                (change)="theme.use(item.value)"
+              /><span>{{ w().settings[item.label] }}</span></label
+            >
+          }
+        </div>
+      </dd>
+    </div>
+    <div>
+      <dt>{{ w().settings.folder }}</dt>
+      <dd>
+        <p>
+          <code class="u">{{ api.about()?.folder }}</code>
+        </p>
+        <p>{{ kept() }}</p>
+        <p>
+          <button type="button" class="btn" (click)="openFolder()">
+            {{ w().settings.openFolder }}
+          </button>
+        </p>
+        <p [appRich]="w().settings.otherFolder"></p>
+      </dd>
+    </div>
+    <div>
+      <dt>Crawlroad {{ api.about()?.version }}</dt>
+      <dd>
+        <p>{{ w().settings.program }}</p>
+        <p>
+          <button type="button" class="btn" (click)="quit()">{{ w().settings.quit }}</button>
+        </p>
+      </dd>
+    </div>
+  </dl>
+  <p class="ask-do">
+    <button type="submit" class="btn is-main" value="">{{ w().settings.done }}</button>
+  </p>
+</app-ask>

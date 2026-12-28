@@ -1,6 +1,6 @@
 //! What comes out of a kept crawl: its data for the application, and its files.
 
-use std::io;
+use std::io::{self, Write};
 use std::sync::Arc;
 
 use hyper::header::{CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, HeaderValue};
@@ -77,6 +77,7 @@ pub async fn file(app: Arc<App>, link: Link, save: bool) -> Result<Reply, Refusa
     let kind = match what {
         _ if what.is_page() => "text/html; charset=utf-8",
         What::Of(report::File::Crawl) => "application/json",
+        What::Sitemap => "application/xml; charset=utf-8",
         _ => "text/csv; charset=utf-8",
     };
     let how = if what.is_page() && !save {
@@ -93,6 +94,17 @@ pub async fn file(app: Arc<App>, link: Link, save: bool) -> Result<Reply, Refusa
             };
             let written = file.write(&mut out, &saved, link.lang);
             out.finish(written);
+        }
+        (What::Sitemap, _) => {
+            let saved = app.kept.read(&link.crawl).map_err(refusal);
+            let text = saved.and_then(|saved| {
+                let text = report::sitemap(&saved.crawl);
+                text.map_err(|why| Refusal::new("no_sitemap").with("detail", format!("{why:#}")))
+            });
+            if let Some(text) = start.with(text) {
+                let written = out.write_all(text.as_bytes());
+                out.finish(written.map_err(Into::into));
+            }
         }
         (_, Some(since)) => compared(app, since, &link.crawl, start, |diff| {
             let written = if what == What::ChangesPage {

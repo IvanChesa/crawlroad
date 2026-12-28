@@ -1,0 +1,30 @@
+/* The typefaces of the reports. The program serves them, with their licence
+   next to them (/fonts/OFL.txt). They only have the Latin letters: the rest is
+   drawn with the ones of the system. */
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 400 500;
+  font-display: block;
+  src: url('/fonts/Barlow-Medium.woff2') format('woff2');
+  ascent-override: 79.4%;
+  descent-override: 20.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  font-display: block;
+  src: url('/fonts/Barlow-SemiBold.woff2') format('woff2');
+  ascent-override: 79.4%;
+  descent-override: 20.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 700;
+  font-display: block;
+  src: url('/fonts/BarlowCondensed-Bold.woff2') format('woff2');
+  ascent-override: 79.4%;
+  descent-override: 20.6%;
+  line-gap-override: 0%;
+}

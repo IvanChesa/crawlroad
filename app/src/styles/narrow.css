@@ -1,0 +1,464 @@
+@media (max-width: 80rem) {
+  [data-screen='crawl'] .stage {
+    grid-template-columns: 20.5rem minmax(0, 1fr) auto;
+  }
+  .live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .last ol {
+    min-height: 0;
+  }
+  .top-when select {
+    max-width: 17rem;
+  }
+}
+@media (max-width: 66rem) {
+  .site-row {
+    grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .site-road {
+    grid-row: span 2;
+  }
+  .site-row > .tally,
+  .site-row > .job-n {
+    grid-column: 3;
+    padding-right: 1rem;
+  }
+  .site-do {
+    grid-column: 2 / -1;
+    padding-bottom: 0.7rem;
+  }
+  .wide {
+    display: none;
+  }
+  .roadbook,
+  .live .roadbook {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+  .band-dist {
+    grid-row: span 2;
+  }
+  .band-note {
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+    padding-block: 0.3rem;
+  }
+  .band-note b {
+    display: inline;
+    font-size: 0.875rem;
+  }
+  .band-note b::after {
+    content: '. ';
+  }
+  .file {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .file-n {
+    grid-row: 2;
+    display: flex;
+    gap: 0.75rem;
+  }
+  .file-do {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .moves > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* On a phone there is one thing on screen: the strip, or the open box. */
+@media (max-width: 52rem) {
+  [data-screen='crawl'] .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strip {
+    border-right: 0;
+  }
+  [data-side='desk'] .strip,
+  [data-side='strip'] .desk {
+    display: none;
+  }
+  .back {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    background: var(--paper);
+    border-bottom: 1.5px solid var(--line);
+    color: var(--ink-2);
+  }
+  .back .btn {
+    color: var(--ink);
+  }
+  .top-row {
+    flex-wrap: wrap;
+    padding: 0.5rem 1rem 0.6rem;
+    gap: 0.3rem 1rem;
+  }
+  .top-where {
+    order: 3;
+    flex: 1 1 100%;
+    padding: 0;
+    border: 0;
+    flex-wrap: wrap;
+  }
+  .top-site {
+    flex: 0 1 auto;
+    font-size: 1.6rem;
+  }
+  .top-when {
+    flex: 1 1 9rem;
+  }
+  .top-when select {
+    max-width: none;
+  }
+  /* The crawl that runs goes under the buttons, and they stay next to the name. */
+  .top-tools {
+    display: contents;
+  }
+  .brand {
+    margin-right: auto;
+  }
+  .job-slot:not([hidden], :empty) {
+    order: 5;
+    flex: 1 1 100%;
+  }
+  .top-tools .btn {
+    padding-inline: 0.6rem;
+  }
+  .job-t b {
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .trip {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.7rem 1rem;
+    padding-bottom: 0.8rem;
+  }
+  .trip-t {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .trip .odo {
+    font-size: 3.2rem;
+  }
+  .btn.is-stop {
+    min-width: 5rem;
+  }
+  .finds li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .is-door {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 1.25rem;
+  }
+  .shut {
+    display: none;
+  }
+  .leg {
+    grid-template-columns: 4rem minmax(0, 1fr);
+  }
+  .leg-d {
+    display: none;
+  }
+  .leg-n b {
+    font-size: 1.7rem;
+  }
+  .site-row {
+    grid-template-columns: 2.4rem minmax(0, 1fr);
+  }
+  .site-row > .tally,
+  .site-row > .job-n {
+    grid-column: 2;
+    padding: 0 0 0.5rem;
+    justify-self: start;
+  }
+  .site-road {
+    grid-row: span 3;
+  }
+  .site-do {
+    flex-wrap: wrap;
+  }
+  .site-crawls {
+    padding: 0.2rem 1rem 0.8rem;
+  }
+  .crawls,
+  .crawls tbody,
+  .crawls tr,
+  .crawls th,
+  .crawls td {
+    display: block;
+  }
+  .crawls thead {
+    display: none;
+  }
+  .crawls tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--hair);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.3rem 1rem;
+  }
+  .crawls tbody th,
+  .crawls tbody td {
+    padding: 0;
+    border: 0;
+  }
+  .crawls tbody th,
+  .crawls td.num,
+  .crawls .row-do {
+    grid-column: 1 / -1;
+  }
+  .crawls .num {
+    text-align: left;
+  }
+  .crawls td.row-do {
+    text-align: left;
+  }
+  .crawls td.wide {
+    display: none;
+  }
+  .crawls .unit {
+    display: inline;
+  }
+  .row-do .btn {
+    margin: 0 0.4rem 0 0;
+  }
+  .address {
+    flex-wrap: wrap;
+  }
+  .address input {
+    border-right: 2px solid var(--ink);
+    font-size: 1.5rem;
+    border-radius: 2px;
+  }
+  .address .btn {
+    width: 100%;
+    min-height: 3rem;
+    margin-top: 0.5rem;
+    border-radius: 2px;
+  }
+  .settings > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .facts,
+  .sheet-body .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .facts dt {
+    border: 0;
+    padding-bottom: 0;
+    font-size: 0.875rem;
+  }
+  .facts dd {
+    padding-top: 0;
+  }
+  .file {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .file-n,
+  .file-do {
+    grid-row: auto;
+    grid-column: 1;
+    justify-content: flex-start;
+  }
+  .filters {
+    gap: 0.5rem 0.75rem;
+  }
+  .filters .field:not(.grow) {
+    flex: 1 1 8rem;
+  }
+  .filters .grow {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .is-table {
+    padding-top: 0.75rem;
+    gap: 0.5rem;
+  }
+  .is-table .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 3px;
+    margin: -3px;
+  }
+  .chip {
+    white-space: nowrap;
+  }
+  .cols {
+    display: none;
+  }
+  .sheet:modal {
+    width: 100%;
+    border: 0;
+  }
+}
+/* The narrowest phones: the buttons of the top still go in one line. */
+@media (max-width: 22rem) {
+  .top-row {
+    column-gap: 0.4rem;
+  }
+  .top-tools .btn {
+    padding-inline: 0.4rem;
+  }
+}
+/* A low window, or a page enlarged a lot: everything scrolls together instead of in pieces. */
+@media (max-height: 34rem) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .stage,
+  .strip-roll,
+  .desk {
+    overflow: visible !important;
+  }
+  [data-screen='crawl'] .stage {
+    min-height: 0;
+  }
+  .bar,
+  .go-on,
+  .back {
+    position: static;
+  }
+  .is-table > .grid {
+    flex: none;
+    height: 24rem;
+  }
+  .dock .sheet[open]:not(:modal) {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+}
+/* Fingers get targets of 44 px. */
+@media (pointer: coarse) {
+  .btn,
+  .btn.is-small,
+  .chip,
+  .seg label span,
+  input:not([type='checkbox'], [type='radio']),
+  select,
+  .g-head button,
+  .job {
+    min-height: 2.75rem;
+  }
+  .linkbtn {
+    min-height: 2.75rem;
+  }
+  .linkbtn,
+  .url,
+  .site-name,
+  .sheet-links a,
+  summary:not(.btn),
+  .tickbox {
+    padding-block: 0.7rem;
+  }
+  /* In a line of text only an inline block has a height. */
+  a.linkbtn,
+  .crawls .url {
+    display: inline-block;
+  }
+  .detail .url,
+  .pairs .url {
+    padding-block: 0;
+  }
+  .summary .linkbtn {
+    display: block;
+  }
+  .brand {
+    min-height: 2.75rem;
+  }
+}
+@media (forced-colors: active) {
+  .s-ok,
+  .s-file,
+  .m-ok,
+  .m-file,
+  .s-redirect,
+  .s-warn,
+  .m-redirect,
+  .m-warn {
+    fill: CanvasText;
+    stroke: CanvasText;
+  }
+  .s-note,
+  .m-note,
+  .s-broken,
+  .m-broken,
+  .s-blocked,
+  .m-blocked,
+  .ring,
+  .way,
+  .post-l,
+  .post {
+    stroke: CanvasText;
+  }
+  .tipp {
+    fill: CanvasText;
+  }
+  a.box.is-open {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  a.box.is-open :is(small, .box-n) {
+    color: HighlightText;
+  }
+  a.box.is-open :is(.way, .post, .post-l) {
+    stroke: HighlightText;
+  }
+  a.box.is-open .tipp {
+    fill: HighlightText;
+  }
+  a.box.is-open .box-d::before {
+    background: HighlightText !important;
+  }
+  .seg input:checked + span,
+  .is-seen > .box-d::before,
+  .site-road.is-seen::before,
+  .trip-road i,
+  .leg-d::before {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .is-ahead > .box-d::before,
+  .site-road.is-ahead::before {
+    forced-color-adjust: none;
+    background: repeating-linear-gradient(180deg, CanvasText 0 6px, Canvas 6px 11px);
+  }
+  .chip[aria-pressed='true'],
+  .g-row.is-shown {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .odo i {
+    border: 1px solid CanvasText;
+  }
+  .bar {
+    border-block: 1px solid CanvasText;
+  }
+}
+@media print {
+  .strip,
+  .top-tools,
+  .go-on,
+  .tools {
+    display: none !important;
+  }
+  body,
+  .stage,
+  .desk {
+    height: auto;
+    overflow: visible !important;
+    display: block !important;
+  }
+}
