@@ -36,6 +36,10 @@
       }
     </ul>
   }
+  @if (changed(); as changed) {
+    <h2>{{ w().changes.inSheet }}</h2>
+    <dl [appPairs]="changed" [origin]="crawl().origin"></dl>
+  }
 } @else {
   <p class="aside">{{ w().live.stillRunning }}</p>
 }

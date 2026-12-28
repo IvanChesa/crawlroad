@@ -24,6 +24,11 @@ export class OpenCrawl {
   });
   /** The crawl that has just ended while somebody was watching it. */
   readonly justEnded = signal('');
+  /** There is another crawl of the same site. */
+  readonly canCompare = computed(() => {
+    const kept = this.kept();
+    return !!kept && this.crawls.siblings(kept).length > 1;
+  });
   readonly lookedAt = computed(() => new Set(this.kept()?.looked_at));
 
   private readonly memory = new Map<string, FinishedCrawl>();

@@ -25,6 +25,9 @@ instead of 4351: `http://localhost:4200/#…`.
 Before calling something finished: `npm run lint`, `npm test` and
 `npm run build`.
 
+`npm test` also opens the HTML report of the program (`tools/report.test.mjs`),
+that says some of the same things with its own script.
+
 ## How it gets into the program
 
 `npm run build` leaves the application in `src/server/page/`, and `cargo build`
@@ -33,14 +36,15 @@ program. They are not edited by hand.
 
 ## Where things are
 
-| Folder in `src/app/`             | What is in it                                                                                                   |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `core`                           | The key, the API, the stream of a crawl, what is open                                                           |
-| `model`                          | A crawl, as the screens need it: rows, problems, counts                                                         |
-| `home`, `live`, `crawl`, `sheet` | The screens                                                                                                     |
-| `map`                            | The depth map: `marks.ts` draws and moves, without Angular                                                      |
-| `shell`, `text`, `dialogs`       | The pieces that they share                                                                                      |
-| `words`                          | Every text, in English and Spanish. The ones of the report are copied from it when building (`tools/words.mjs`) |
+| Folder in `src/app/`             | What is in it                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `core`                           | The key, the API, the stream of a crawl, what is open                                                              |
+| `model`                          | A crawl, as the screens need it: rows, problems, counts                                                            |
+| `home`, `live`, `crawl`, `sheet` | The screens                                                                                                        |
+| `table`, `changes`, `finish`     | The table of URLs, what has changed, handing it over                                                               |
+| `map`                            | The depth map: `marks.ts` draws and moves, without Angular                                                         |
+| `shell`, `text`, `dialogs`       | The pieces that they share                                                                                         |
+| `words`                          | Every text, in English and Spanish. The ones of the reports are copied from them when building (`tools/words.mjs`) |
 
 The styles are in `src/styles/`, and not in the components: the policy of the
 page only takes styles from files.

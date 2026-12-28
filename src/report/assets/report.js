@@ -392,10 +392,12 @@ function fillRule(det) {
   const r = R.rules[+det.dataset.rule];
   const [what, why, fix] = r.explain;
   const urls = new Set(r.pages).size;
-  const wide = urls >= 10 && urls >= R.htmlPages * 0.8;
+  // Files, redirects and URLs that do not answer are not pages: they do not count here.
+  const onPages = new Set(r.pages.filter((i) => isPage(R.pages[i]))).size;
+  const wide = onPages >= 10 && onPages >= R.htmlPages * 0.8;
   body.innerHTML =
     `<dl class="explain"><div><dt>${TEXT.meaning}</dt><dd>${rich(what)}</dd></div><div><dt>${TEXT.whyItMatters}</dt><dd>${rich(why)}</dd></div><div><dt>${TEXT.howToFix}</dt><dd>${rich(fix)}</dd></div></dl>`
-    + (wide ? `<p class="sitewide">${TEXT.widespread(urls, R.htmlPages)}</p>` : '')
+    + (wide ? `<p class="sitewide">${TEXT.widespread(onPages, R.htmlPages)}</p>` : '')
     + (urls
       ? `<div class="actions"><button type="button" class="btn" data-hl-rule="${r.i}">${TEXT.showOnMap}</button>`
         + `<button type="button" class="btn" data-table-rule="${r.i}">${TEXT.listInTable}</button>`

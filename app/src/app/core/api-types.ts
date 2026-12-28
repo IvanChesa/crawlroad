@@ -336,3 +336,120 @@ export interface CrawlData {
   issues: IssueRow[];
   pages: PageData[];
 }
+
+// ---------------------------------------------------------------- what has changed
+
+export interface ChangeSide {
+  version: string;
+  started: string;
+  duration: number;
+  command: string;
+  cut?: boolean;
+  limit?: number;
+  urls: number;
+  external: number;
+  pages: number;
+  sitemap: number;
+  checks: number;
+  found: [errors: number, warnings: number, notices: number];
+}
+
+export type ChangedField =
+  'status' | 'redirect' | 'index' | 'canonical' | 'title' | 'description' | 'heading';
+
+/** How a URL was, or how it is. The keys are the ones of `PageData`. */
+export interface ChangedState {
+  s?: number;
+  e?: string;
+  rb?: boolean;
+  /** It was read as a page. */
+  pg?: boolean;
+  r?: string;
+  ix?: boolean;
+  why?: string;
+  c?: Canonical;
+  t?: string;
+  ds?: string;
+  h1?: string;
+  lang?: string;
+  d?: number;
+  n?: number;
+  w?: number;
+  ms?: number;
+  sm?: boolean;
+}
+
+export interface ChangedUrl {
+  u: string;
+  x?: boolean;
+  /** No crawl asked for it. */
+  o?: boolean;
+  /** What happened to it. */
+  k?: string;
+  /** 1 if a crawl did not get there, 2 if it did not check it. */
+  un?: number;
+  ch?: ChangedField[];
+  was?: ChangedState;
+  now?: ChangedState;
+}
+
+/** A stretch of the road: what happened, and to which `urls`. */
+export interface ChangeStep {
+  k: string;
+  t: string;
+  why?: string;
+  list: number[];
+}
+
+export type ChangedRule = [code: string, severity: Severity, title: string, ...rest: string[]];
+export type ChangedProblem = [rule: number, url: number, detail: Piece[]];
+
+export interface ChangesData {
+  v: number;
+  tool: string;
+  version: string;
+  seed: string;
+  was: ChangeSide;
+  now: ChangeSide;
+  verdict: Verdict;
+  says: string;
+  facts: string;
+  apart: string;
+  differs: { k: string; what: string; so: string; row?: [string, string, string] }[];
+  counts: { start: number; end: number; straight: number; compared: number; same: number };
+  steps: ChangeStep[];
+  changed: number[];
+  beside: number[];
+  urls: ChangedUrl[];
+  rules: ChangedRule[];
+  problems: {
+    new: ChangedProblem[];
+    solved: ChangedProblem[];
+    left: ChangedProblem[];
+    unsure: [problem: ChangedProblem, doubt: number, side: number][];
+    still: [rule: number, count: number, first: ChangedProblem[]][];
+  };
+  doubts: { t: string; why: string }[];
+  again: string;
+}
+
+// ---------------------------------------------------------------- the files
+
+export type FileKind =
+  | 'report'
+  | 'changes'
+  | 'pages'
+  | 'links'
+  | 'issues'
+  | 'extracted'
+  | 'changes_table'
+  | 'crawl'
+  | 'sitemap';
+
+export interface FileAddress {
+  /** To see it. */
+  url: string;
+  /** To save it. */
+  save: string;
+  name: string;
+}

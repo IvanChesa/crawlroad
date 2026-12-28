@@ -1,0 +1,120 @@
+<app-back-bar />
+<div class="desk-in is-finish">
+  <h1 appHeading>{{ w().finish.title }}</h1>
+  @if (left().length) {
+    <p class="aside">
+      {{ w().finish.left(left().length, crawl().found.length) }}
+      <a class="linkbtn" [routerLink]="['/crawl', crawl().id, 'problem', left()[0].code]">{{
+        w().finish.lookFirst
+      }}</a>
+    </p>
+  } @else if (crawl().found.length) {
+    <p class="aside">{{ w().finish.allLooked }}</p>
+  }
+  <section>
+    <div class="part-head">
+      <h2>{{ w().finish.toSend }}</h2>
+      <div class="seg" role="radiogroup" [attr.aria-label]="w().finish.language">
+        @for (item of languages; track item.value) {
+          <label
+            ><input
+              type="radio"
+              name="report-lang"
+              [checked]="lang() === item.value"
+              (change)="lang.set(item.value)"
+            /><span [attr.lang]="item.value">{{ item.label }}</span></label
+          >
+        }
+      </div>
+    </div>
+    <p>{{ w().finish.toSendText }}</p>
+    <ul class="files">
+      <li
+        appFile="report.html"
+        [heading]="w().finish.report"
+        [text]="reportText()"
+        [canOpen]="true"
+        (opened)="files.show('report', lang())"
+        (saved)="save('report')"
+      ></li>
+      @if (before(); as date) {
+        <li
+          appFile="changes.html"
+          [heading]="w().finish.changes"
+          [text]="w().finish.changesText(date)"
+          [canOpen]="true"
+          (opened)="files.show('changes', lang())"
+          (saved)="save('changes')"
+        ></li>
+      }
+    </ul>
+  </section>
+  <section>
+    <h2>{{ w().finish.spreadsheet }}</h2>
+    <ul class="files">
+      <li
+        appFile="issues.csv"
+        [heading]="w().finish.issues"
+        [text]="w().finish.issuesText"
+        (saved)="save('issues')"
+      ></li>
+      <li
+        appFile="pages.csv"
+        [heading]="w().finish.pages"
+        [text]="w().finish.pagesText"
+        (saved)="save('pages')"
+      ></li>
+      <li
+        appFile="links.csv"
+        [heading]="w().finish.links"
+        [text]="w().finish.linksText"
+        (saved)="save('links')"
+      ></li>
+      @if (extracted(); as fields) {
+        <li
+          appFile="extracted.csv"
+          [heading]="w().finish.extracted"
+          [text]="fields"
+          (saved)="save('extracted')"
+        ></li>
+      }
+      @if (before()) {
+        <li
+          appFile="changes.csv"
+          [heading]="w().finish.changesTable"
+          [text]="w().finish.changesTableText"
+          (saved)="save('changes_table')"
+        ></li>
+      }
+    </ul>
+    @if (files.canSaveAll) {
+      <p>
+        <button type="button" class="btn" [disabled]="!!files.saving()" (click)="saveAll()">
+          @if (files.saving(); as at) {
+            {{ w().finish.saving(at.n, at.total) }}
+          } @else {
+            {{ w().finish.saveAll }}
+          }
+        </button>
+      </p>
+    }
+  </section>
+  <section>
+    <h2>{{ w().finish.machines }}</h2>
+    <ul class="files">
+      <li
+        appFile="sitemap.xml"
+        [heading]="w().finish.sitemap"
+        [text]="sitemap().text"
+        [isOff]="sitemap().isOff"
+        (saved)="save('sitemap')"
+      ></li>
+      <li
+        appFile="crawl.json"
+        [heading]="w().finish.crawl"
+        [text]="w().finish.crawlText"
+        (saved)="save('crawl')"
+      ></li>
+    </ul>
+  </section>
+</div>

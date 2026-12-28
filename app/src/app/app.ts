@@ -1,7 +1,6 @@
-import { Component, computed, effect, inject, linkedSignal } from '@angular/core';
+import { Component, effect, inject, linkedSignal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { Api } from './core/api';
-import { Live } from './core/live';
 import { Notices } from './core/notices';
 import { Place } from './core/place';
 import { Theme } from './core/theme';
@@ -18,7 +17,6 @@ import { Words } from './words/words';
 })
 export class App {
   private readonly api = inject(Api);
-  private readonly live = inject(Live);
   protected readonly notices = inject(Notices);
   protected readonly place = inject(Place).now;
   protected readonly w = inject(Words).w;
@@ -29,7 +27,6 @@ export class App {
     source: () => this.api.door() === 'in',
     computation: (isIn, before) => isIn || !!before?.value,
   });
-  private readonly isClosed = computed(() => this.live.isGone() || this.api.door() === 'out');
 
   constructor() {
     inject(Theme);
@@ -39,7 +36,6 @@ export class App {
       document.body.dataset['screen'] = screen === 'home' ? 'home' : 'crawl';
       document.body.dataset['side'] = side;
     });
-    effect(() => document.body.classList.toggle('is-closed', this.isClosed()));
   }
 
   /** The address does not change: with it, the router would go somewhere else. */

@@ -5,7 +5,8 @@ import { KeptCrawl } from './api-types';
 export type Question =
   | { kind: 'settings' }
   | { kind: 'stop' }
-  | { kind: 'delete'; crawl: KeptCrawl }
+  /** `why` it could not go to the Recycle Bin: then, it is asked whether to delete it for ever. */
+  | { kind: 'delete'; crawl: KeptCrawl; why?: string }
   | { kind: 'note'; crawl: KeptCrawl }
   | { kind: 'quit' };
 

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { JobTold, LiveRow, Settings } from './api-types';
+import { Api } from './api';
+import { CrawlRequest, JobTold, LiveRow, Settings } from './api-types';
 import { Live } from './live';
 
 const job = (id: string, from = 0): JobTold => ({
@@ -52,6 +53,32 @@ describe('what the program says while it crawls', () => {
     expect(live.outcome()).toEqual({ kind: 'kept', crawl: 'k' });
     live.take({ type: 'now', crawls: 1, job: job('two') });
     expect(live.outcome()).toBeNull();
+  });
+
+  it('is not kept if it was lost or did not start, and one that is being opened is', () => {
+    expect(live.isNotKept()).toBe(false);
+    live.hasLostCrawl.set(true);
+    expect(live.isNotKept()).toBe(true);
+    live.take({ type: 'now', crawls: 0, job: job('two') });
+    live.take({ type: 'ended', outcome: { kind: 'kept', crawl: 'k' } });
+    expect(live.isNotKept()).toBe(false);
+    live.take({ type: 'now', crawls: 0, job: job('three') });
+    live.take({
+      type: 'ended',
+      outcome: { kind: 'failed', error: { code: 'x', message: { en: '', es: '' } } },
+    });
+    expect(live.isNotKept()).toBe(true);
+  });
+
+  it('has started a crawl when the stream names it, and not before', async () => {
+    vi.spyOn(TestBed.inject(Api), 'post').mockResolvedValue({ job: 'two' });
+    let answer = '';
+    void live.start({} as CrawlRequest).then((said) => (answer = said));
+    await new Promise((done) => setTimeout(done));
+    expect(answer).toBe('');
+    live.take({ type: 'now', crawls: 0, job: job('two') });
+    await new Promise((done) => setTimeout(done));
+    expect(answer).toBe('started');
   });
 
   it('asks for the list of crawls when it changes', () => {

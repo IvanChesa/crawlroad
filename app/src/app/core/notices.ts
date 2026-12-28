@@ -34,7 +34,8 @@ export class Notices {
   reason(error: unknown): string {
     if (error instanceof ApiError) {
       const { message, detail } = error.refusal;
-      return detail ? `${this.words.of(message)} (${detail})` : this.words.of(message);
+      const text = this.words.of(message);
+      return detail ? `${text.replace(/\.$/, '')} (${detail}).` : text;
     }
     if (error instanceof NoProgram) return this.words.w().top.closedFirst;
     console.error(error);

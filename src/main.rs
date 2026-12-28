@@ -195,8 +195,6 @@ enum Command {
     },
 
     /// Open the application in the browser of this computer
-    // It is not ready: the server is there, and the application is not.
-    #[command(hide = true)]
     Ui {
         /// Port of this computer to use. By default 7623, or any other if it is
         /// taken
@@ -466,6 +464,7 @@ async fn ui(
         port,
         state: state.context("the folder of the user is not known")?,
         pace: server::Pace::default(),
+        open_folder: server::open_folder,
     };
     // The address has a ticket in it: it is only shown if somebody has to open
     // it by hand.

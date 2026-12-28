@@ -18,6 +18,8 @@ const NOTHING: Progress = {
 /** Without a word for this long, the program is not there. It says something every five seconds. */
 export const SILENCE_MS = 10_000;
 const RETRY_MS = 3_000;
+/** How long a crawl that was started is waited for in the stream. */
+const TOLD_MS = 5_000;
 const LAST = 9;
 
 /** What the program is doing, as it says it. It is the only one that reads the stream. */
@@ -45,11 +47,16 @@ export class Live {
   readonly hasLostCrawl = signal(false);
 
   readonly isRunning = computed(() => !!this.job() && !this.outcome());
+  /** It did not start, or it broke. */
+  readonly isShut = computed(() => ['shut', 'failed'].includes(this.outcome()?.kind ?? ''));
+  /** Nothing of it will be kept. One that ends well does not say it while it is being opened. */
+  readonly isNotKept = computed(() => this.hasLostCrawl() || this.isShut());
   readonly isGone = computed(() => this.line() === 'lost' || this.line() === 'closed');
   /** What the crawl is known to have, at least. */
   readonly known = computed(() => this.progress().done + this.progress().queued);
 
   private stream: AbortController | null = null;
+  private expected: { id: string; done: () => void } | null = null;
   private retry: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -72,7 +79,8 @@ export class Live {
   /** Start a crawl. If there is one running, this one waits for it. */
   async start(request: CrawlRequest): Promise<'started' | 'waiting'> {
     try {
-      await this.api.post<{ job: string }>('/api/job', request);
+      const { job } = await this.api.post<{ job: string }>('/api/job', request);
+      await this.untilTold(job);
       return 'started';
     } catch (error) {
       if (!(error instanceof ApiError) || error.code !== 'crawling') throw error;
@@ -81,9 +89,26 @@ export class Live {
     }
   }
 
+  /**
+   * The answer to starting a crawl can come before the stream names it. Until
+   * then there is no crawl to watch, or it is still the one before.
+   */
+  private untilTold(id: string): Promise<void> {
+    if (this.job()?.id === id) return Promise.resolve();
+    return new Promise((done) => {
+      this.expected = { id, done };
+      setTimeout(done, TOLD_MS);
+    });
+  }
+
   async stop(keep: boolean): Promise<void> {
     const job = this.job();
     if (job) await this.api.post('/api/job/stop', { job: job.id, keep });
+  }
+
+  /** Close the program. With a crawl running it has to be said what happens to it. */
+  async quit(crawl?: 'keep' | 'throw_away'): Promise<void> {
+    await this.api.post('/api/quit', crawl ? { crawl } : {});
   }
 
   /** Try now, without waiting for the next time. */
@@ -199,6 +224,7 @@ export class Live {
     }
     if (job) this.hasLostCrawl.set(false);
     this.job.set(job);
+    if (job && job.id === this.expected?.id) this.expected.done();
     this.count.set(this.crawl.pages.length);
   }
 

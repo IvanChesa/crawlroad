@@ -17,14 +17,17 @@ use super::options::{self, AT_ONCE_MAX, Fields};
 use super::reply::{Refusal, Reply, json as reply_json, whole, wrong_method};
 use super::secret::Refused;
 use super::{App, files, guard, stream};
+use crate::config::Mode;
 use crate::config_file::CONFIG_FILE;
 use crate::explanations::Lang;
-use crate::kept::{Crawl, Edit, Listing, NOTE_MAX, Way};
+use crate::kept::{Brief, Crawl, Edit, Listing, NOTE_MAX, Way};
 
 /// The options of a crawl, with a list of many URLs.
 const JSON_MAX: usize = 32 << 20;
 /// A crawl that is added. It is in the memory while it is read.
 const CRAWL_MAX: usize = 1 << 30;
+/// The URLs of one sitemap.
+const SITEMAP_MAX: usize = 50_000;
 /// Without a single byte of what is being sent.
 const SILENCE: Duration = Duration::from_secs(30);
 
@@ -90,7 +93,7 @@ async fn route(app: Arc<App>, parts: Parts, body: Incoming) -> Reply {
         ["api", "crawls", _, "data" | "changes"] => "GET",
         [
             "api",
-            "enter" | "ticket" | "check" | "job" | "files" | "quit",
+            "enter" | "ticket" | "check" | "job" | "files" | "open-folder" | "quit",
         ] => "POST",
         ["api", "job", "stop"] => "POST",
         ["api", ..] => return Refusal::new("not_found").into_reply(),
@@ -235,6 +238,17 @@ async fn api(
             fields.end()?;
             Ok(reply_json(&url))
         }
+        // There is only one, and the page cannot say another.
+        ["open-folder"] => {
+            fields(body, headers).await?.end()?;
+            let open = app.open_folder;
+            let opening = app.with_kept(move |kept| Ok(open(kept.root())));
+            opening.await?.map_err(|why| {
+                let why = format!("{:#}", why.root_cause());
+                Refusal::new("no_folder").with("detail", why)
+            })?;
+            Ok(reply_json(&json!({"opened": true})))
+        }
         // Only `quit` is left.
         _ => {
             let mut fields = fields(body, headers).await?;
@@ -315,6 +329,9 @@ async fn make_link(app: &App, fields: &mut Fields) -> Result<Value, Refusal> {
     if what == What::Of(crate::report::File::Extracted) && crawl.brief.settings.extract.is_empty() {
         return Err(Refusal::of("nothing_extracted", "file"));
     }
+    if what == What::Sitemap && !may_have_sitemap(&crawl.brief) {
+        return Err(Refusal::of("no_sitemap", "file"));
+    }
     let since = match what.needs_two() {
         true => Some(files::since(&listing, &id, since)?),
         false => None,
@@ -334,6 +351,14 @@ async fn make_link(app: &App, fields: &mut Fields) -> Result<Value, Refusal> {
     let secret = app.links().add(link);
     let url = format!("/files/{}/{file}", secret.told());
     Ok(json!({"url": url, "save": format!("{url}?save=yes"), "name": name}))
+}
+
+/// What the summary knows. The rest is known when it is made.
+fn may_have_sitemap(brief: &Brief) -> bool {
+    let settings = &brief.settings;
+    let is_site = settings.mode == Mode::Site && settings.max_depth.is_none();
+    let pages = brief.summary.indexable_pages;
+    is_site && brief.is_whole() && (1..=SITEMAP_MAX).contains(&pages)
 }
 
 /// Something that can go between quotes in a header, whoever wrote it.

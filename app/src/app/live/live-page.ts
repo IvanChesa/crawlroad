@@ -1,6 +1,7 @@
-import { Component, computed, effect, inject, untracked } from '@angular/core';
+import { Component, effect, inject, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
-import { Router } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
+import { NoProgram } from '../core/api';
 import { Crawls } from '../core/crawls';
 import { Focus } from '../core/focus';
 import { Live } from '../core/live';
@@ -9,7 +10,6 @@ import { OpenCrawl } from '../core/open-crawl';
 import { Place } from '../core/place';
 import { SheetPanel } from '../sheet/sheet-panel';
 import { Words } from '../words/words';
-import { LiveDesk } from './live-desk';
 import { LiveStrip } from './live-strip';
 import { ShutDesk } from './shut-desk';
 
@@ -18,15 +18,15 @@ const SPOKEN_MS = 15_000;
 /** The crawl that runs. When it ends, the page of the kept one takes its place. */
 @Component({
   selector: 'app-live-page',
-  imports: [LiveDesk, LiveStrip, SheetPanel, ShutDesk],
+  imports: [LiveStrip, RouterOutlet, SheetPanel, ShutDesk],
   template: `
     @if (live.job()) {
       <app-live-strip class="holder" />
-      <main class="desk" id="desk" tabindex="-1">
-        @if (isShut()) {
+      <main class="desk" id="desk" tabindex="-1" [class.is-urls]="place().box === 'urls'">
+        @if (live.isShut()) {
           <app-shut-desk />
         } @else {
-          <app-live-desk />
+          <router-outlet />
         }
       </main>
       <app-sheet-panel class="dock" />
@@ -40,20 +40,19 @@ export class LivePage {
   private readonly focus = inject(Focus);
   private readonly notices = inject(Notices);
   private readonly open = inject(OpenCrawl);
-  private readonly place = inject(Place).now;
+  protected readonly place = inject(Place).now;
   private readonly router = inject(Router);
   private readonly words = inject(Words);
-
-  protected readonly isShut = computed(() => {
-    const kind = this.live.outcome()?.kind;
-    return kind === 'shut' || kind === 'failed';
-  });
 
   constructor() {
     const title = inject(Title);
     effect(() => {
       const site = this.live.job()?.site ?? '';
-      title.setTitle(`${this.words.w().live.title(site)}. Crawlroad`);
+      const { live, top } = this.words.w();
+      const what = this.live.isNotKept()
+        ? `${site}, ${top.notKept.toLowerCase()}`
+        : live.title(site);
+      title.setTitle(`${what}. Crawlroad`);
     });
     effect(() => {
       // Each crawl has its own object.
@@ -62,11 +61,14 @@ export class LivePage {
     });
     effect(() => {
       const [job, outcome, line] = [this.live.job(), this.live.outcome(), this.live.line()];
-      if (line !== 'open') return;
+      const isClosed = line === 'closed';
+      if (line !== 'open' && !(isClosed && outcome)) return;
       untracked(() => {
-        if (outcome?.kind === 'kept') void this.goToKept(outcome.crawl);
+        // Somebody quit the program, that can keep a crawl and not show it.
+        if (outcome?.kind === 'kept' && isClosed) this.leave(this.words.w().quit.kept);
+        else if (outcome?.kind === 'kept') void this.goToKept(outcome.crawl);
         else if (outcome?.kind === 'thrown_away') this.leave(this.words.w().live.thrownAway);
-        else if (this.isShut()) this.focus.want();
+        else if (this.live.isShut()) this.focus.want();
         // Nothing has been crawled since the program was opened.
         else if (!job) this.leave();
       });
@@ -88,12 +90,15 @@ export class LivePage {
     const isElsewhere = !!document.activeElement?.closest('dialog, .dock');
     try {
       this.open.show(await this.open.read(id, this.words.lang()));
-    } catch {
-      // The page of the crawl says what happens.
+    } catch (error) {
+      // It was kept because somebody quit the program.
+      if (error instanceof NoProgram) return this.leave(this.words.w().quit.kept);
+      // For the rest, the page of the crawl says what happens.
     }
     this.open.justEnded.set(id);
     this.focus.skipNext();
-    const half = this.place().side === 'desk' ? ['map'] : [];
+    const { box, side } = this.place();
+    const half = side === 'desk' ? [box] : [];
     await this.router.navigate(['/crawl', id, ...half], { replaceUrl: true });
     requestAnimationFrame(() => {
       document.getElementById('desk')?.scrollTo(0, scroll);

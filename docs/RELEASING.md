@@ -55,9 +55,10 @@ pre-release, which is not shown as the latest version.
    that the crates.io package builds.
 2. It builds for Windows (x64), macOS (Intel and Apple silicon) and Linux (x64
    and arm64).
-3. It packages each executable with `README.md`, `LICENSE` and `OFL.txt` (the
-   licence of the typeface of the report), and tests what it packaged: it
-   starts, says the right version and reads a page of https://ivanchesa.com.
+3. It packages each executable with `README.md`, `LICENSE`, `OFL.txt` (the
+   licence of the typefaces) and `licences.txt` (the ones of what the
+   application is built with), and tests what it packaged: it starts, says the
+   right version and reads a page of https://ivanchesa.com.
 4. It computes the checksums and saves them in `SHA256SUMS`.
 5. It creates the version on GitHub Releases, already public, with the six
    files.

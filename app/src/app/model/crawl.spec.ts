@@ -7,6 +7,7 @@ import {
   liveCrawl,
   markOf,
   shortUrl,
+  widespreadOn,
 } from './crawl';
 
 describe('a crawl that ended', () => {
@@ -96,4 +97,35 @@ it('shortens only the URLs of the site', () => {
   expect(shortUrl('https://a.example', 'https://a.example/x?y')).toBe('/x?y');
   expect(shortUrl('https://a.example', 'https://a.example.evil/x')).toBe('a.example.evil/x');
   expect(shortUrl('https://a.example', 'javascript:alert(1)')).toBe('javascript:alert(1)');
+});
+
+describe('a problem that is nearly everywhere', () => {
+  const many = (n: number, folder: string, rest = {}) =>
+    Array.from({ length: n }, (_, i) => page(`/${folder}/${i}`, rest));
+  const lost = { s: 404, h: undefined };
+  const found = (crawl: ReturnType<typeof finishedCrawl>) =>
+    crawl.found.map((rule) => [rule.code, widespreadOn(crawl, rule)]);
+
+  it('is not one of the URLs that are not pages, even if there are more of them', () => {
+    const crawl = finishedCrawl(
+      'x',
+      crawlData({
+        pages: [...many(12, 'page'), ...many(30, 'lost', lost)],
+        issues: Array.from({ length: 30 }, (_, i) => [0, 12 + i, []]),
+      }),
+    );
+    expect(crawl.htmlPages).toBe(12);
+    expect(found(crawl)).toEqual([['broken-page', null]]);
+  });
+
+  it('is counted on the pages that have it, and not on the rest of the URLs', () => {
+    const crawl = finishedCrawl(
+      'x',
+      crawlData({
+        pages: [...many(12, 'page'), ...many(5, 'lost', lost)],
+        issues: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13].map((i) => [1, i, []]),
+      }),
+    );
+    expect(found(crawl)).toEqual([['no-title', 11]]);
+  });
 });

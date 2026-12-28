@@ -6,7 +6,7 @@
         <svg [appSign]="sign()"></svg>{{ kind() }}<code>{{ rule.code }}</code>
       </p>
       <h1 appHeading [appRich]="rule.title"></h1>
-      <p class="big">{{ w().problem.on(rule.pages.length) }}</p>
+      <p class="big">{{ w().problem.on(rule.pages.length) }} {{ since().text }}</p>
     </header>
     <details class="why" [open]="isExplained" (toggle)="foldExplanation($event)">
       <summary>{{ w().problem.explain }}</summary>
@@ -25,8 +25,8 @@
         </div>
       </dl>
     </details>
-    @if (isWidespread()) {
-      <p class="aside">{{ t().widespread(rule.pages.length, crawl().htmlPages) }}</p>
+    @if (widespread(); as pages) {
+      <p class="aside">{{ t().widespread(pages, crawl().htmlPages) }}</p>
     }
     @if (rule.pages.length) {
       <div class="row tools">
@@ -36,6 +36,12 @@
         <button type="button" class="btn" (click)="copyUrls(rule)">
           {{ t().copyUrls(rule.pages.length) }}
         </button>
+        <a
+          class="btn"
+          [routerLink]="['/crawl', crawl().id, 'urls']"
+          [queryParams]="{ problem: rule.code }"
+          >{{ w().problem.inTable }}</a
+        >
         <a
           class="btn"
           [routerLink]="['/crawl', crawl().id, 'map']"
@@ -55,6 +61,9 @@
                 [list]="rule.pages"
                 listName="problem"
               ></button>
+              @if (since().fresh?.has(crawl().pages[row[1]].u)) {
+                &ngsp;<span class="tag">{{ w().problem.fresh }}</span>
+              }
             } @else {
               <span class="u" [appUrl]="row[3] ?? crawl().data.seed"></span>
             }

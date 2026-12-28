@@ -20,15 +20,15 @@ import { boxesOf } from './boxes';
 export class BackBar {
   protected readonly w = inject(Words).w;
   private readonly place = inject(Place).now;
-  private readonly crawl = inject(OpenCrawl).finished;
+  private readonly open = inject(OpenCrawl);
 
   protected readonly strip = computed(() =>
     this.place().screen === 'live' ? ['/now'] : ['/crawl', this.place().id],
   );
   protected readonly position = computed(() => {
-    const crawl = this.crawl();
+    const crawl = this.open.finished();
     if (this.place().screen === 'live' || !crawl) return '';
-    const boxes = boxesOf(crawl);
+    const boxes = boxesOf(crawl, this.open.canCompare());
     return this.w().strip.boxOf(boxes.indexOf(this.place().box) + 1, boxes.length);
   });
 }

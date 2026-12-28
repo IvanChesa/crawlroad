@@ -12,7 +12,7 @@
     "prebuild": "npm run words",
     "build": "ng build && node tools/embed.mjs",
     "pretest": "npm run words",
-    "test": "ng test --watch=false",
+    "test": "ng test --watch=false && node --test \"tools/*.test.mjs\"",
     "prelint": "npm run words",
     "lint": "eslint . && prettier --check ."
   },

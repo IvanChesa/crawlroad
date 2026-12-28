@@ -1,17 +1,19 @@
 import { Component, computed, inject, input, linkedSignal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { Comparisons } from '../core/comparisons';
 import { Crawls } from '../core/crawls';
 import { Heading } from '../core/focus';
 import { Notices } from '../core/notices';
 import { OpenCrawl } from '../core/open-crawl';
 import { Sheet } from '../core/sheet';
 import { store } from '../core/store';
-import { FinishedCrawl, Rule, SIGN_OF } from '../model/crawl';
+import { Fate } from '../model/comparison';
+import { FinishedCrawl, Rule, SIGN_OF, widespreadOn } from '../model/crawl';
 import { Detail } from '../text/detail';
 import { PageButton } from '../text/page-button';
 import { Icon, Sign } from '../text/sign';
 import { RichText, UrlText } from '../text/text';
-import { capital } from '../words/dates';
+import { capital, when } from '../words/dates';
 import { Words } from '../words/words';
 import { BackBar } from './back-bar';
 import { boxesOf } from './boxes';
@@ -30,32 +32,45 @@ export class ProblemDesk {
   /** From the address: the code of the check. */
   readonly code = input.required<string>();
 
+  private readonly comparisons = inject(Comparisons);
   private readonly crawls = inject(Crawls);
   private readonly notices = inject(Notices);
   private readonly open = inject(OpenCrawl);
   private readonly router = inject(Router);
   private readonly sheet = inject(Sheet);
-  protected readonly t = inject(Words).t;
-  protected readonly w = inject(Words).w;
+  private readonly words = inject(Words);
+  protected readonly t = this.words.t;
+  protected readonly w = this.words.w;
 
   protected readonly crawl = computed(() => this.open.finished() as FinishedCrawl);
   protected readonly rule = computed(() =>
     this.crawl().found.find((rule) => rule.code === this.code()),
   );
+  /** What happened to it since the crawl before. */
+  protected readonly since = computed(() => {
+    const comparison = this.comparisons.before();
+    const fate = (fates: Fate[] = []) => fates.find((fate) => fate.code === this.code());
+    const [fresh, solved] = [fate(comparison?.fresh), fate(comparison?.solved)];
+    if (!comparison || !(fresh || solved)) return { text: '', fresh: undefined };
+    const date = when(comparison.data.was.started, this.words.lang());
+    return {
+      text: this.w().problem.since(date, fresh?.count ?? 0, solved?.count ?? 0),
+      fresh: fresh?.urls,
+    };
+  });
   protected readonly isLookedAt = computed(() => this.open.lookedAt().has(this.code()));
   protected readonly sign = computed(() => SIGN_OF[this.rule()?.severity ?? 'notice']);
   protected readonly kind = computed(() =>
     capital(this.t().severity[this.rule()?.severity ?? 'notice'].noun(1)),
   );
-  /** When most of the pages have it, it usually is one thing to fix and not many. */
-  protected readonly isWidespread = computed(() => {
-    const n = this.rule()?.pages.length ?? 0;
-    return n >= 10 && n >= this.crawl().htmlPages * 0.8;
+  protected readonly widespread = computed(() => {
+    const rule = this.rule();
+    return rule ? widespreadOn(this.crawl(), rule) : null;
   });
 
   /** The boxes before and after this one. */
   protected readonly beside = computed(() => {
-    const boxes = boxesOf(this.crawl());
+    const boxes = boxesOf(this.crawl(), this.open.canCompare());
     const at = boxes.indexOf(`problem/${this.code()}`);
     const link = (box: string | undefined) =>
       box ? ['/crawl', this.crawl().id, ...box.split('/')] : null;
@@ -107,7 +122,11 @@ export class ProblemDesk {
     const at = waiting.findIndex((rule) => rule.code === code);
     const next = waiting[at + 1] ?? waiting.find((rule) => rule.code !== code);
     this.notices.say(this.w().problem.left(waiting.length - 1));
-    await this.router.navigate(['/crawl', crawl.id, ...(next ? ['problem', next.code] : ['map'])]);
+    await this.router.navigate([
+      '/crawl',
+      crawl.id,
+      ...(next ? ['problem', next.code] : ['finish']),
+    ]);
   }
 
   /** Ready to paste in a message or in a list of tasks. */
