@@ -111,9 +111,10 @@ Status on 2026-12-27:
 - **Two crawls that end at the same time, fixed** (pull request 24) on 2026-12-27: one
   of them could be lost, and so could one that ended while the last crawl of its site
   was being deleted. The CI of `main` found it on Windows after block 5.2.
-- **The same fault on macOS**, found by the new test on 2026-12-28: there a folder that is
-  being deleted answers with another error, and the crawl that ends in that moment is
-  lost. Being fixed in the branch `fix-kept-macos`.
+- **The same fault on macOS, fixed** (pull request 27) on 2026-12-28: there a folder that
+  is being deleted answers with another error. Measured on GitHub's Macs: 621 failures in
+  1,051 rounds without the fix, none in 1,081 with it. Not tried with two programs, only
+  with two crawls in one.
 - **Block 5.3, merged** (pull requests 25 and 26) on 2026-12-28: the application, in
   Angular, in `app/`, embedded already built. `crawlroad ui` is announced. Used in a
   browser against the mockup, with a hostile site, one of 5,921 URLs and the program
