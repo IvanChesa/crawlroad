@@ -1,6 +1,7 @@
 # Crawlroad: rules for the sessions
 
-Command line SEO crawler in Rust, open source (MIT).
+SEO crawler in Rust, open source (MIT): a command line program, and an
+application in the browser of the same computer (`crawlroad ui`).
 The phased plan is in `docs/PLAN.md`. Read it before you start.
 
 ## Your brief
@@ -27,6 +28,10 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+If you touch `app/` or `src/report/assets/`, also in `app/`: `npm ci` the first
+time, `npm run lint`, `npm test` and `npm run build`. What it builds is committed,
+in `src/server/page/`.
 
 And a real run: `cargo run --release -- https://ivanchesa.com`.
 It is the only real site to test against; for everything else there is the
