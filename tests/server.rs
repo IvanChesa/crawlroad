@@ -15,6 +15,7 @@ use anyhow::bail;
 use common::{Reply, Site, html, serve, serve_unevenly};
 use crawlroad::kept::Kept;
 use crawlroad::server::{self, Closer, Options, Pace, Started};
+use regex::Regex;
 use reqwest::{Method, Response, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -122,6 +123,12 @@ impl App {
         let (status, body) = self.send(Method::GET, path, Value::Null).await;
         assert_eq!(status, 200, "{path}: {body}");
         body
+    }
+
+    async fn get_text(&self, path: &str) -> String {
+        let answer = self.request(Method::GET, path).send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{path}");
+        answer.text().await.unwrap()
     }
 
     async fn post(&self, path: &str, body: Value) -> Value {
@@ -348,6 +355,8 @@ async fn from_the_start_to_the_recycle_bin() {
     let told = app.post("/api/check", asked.clone()).await;
     assert_eq!(told["address"], site.url("/"));
     assert!(told["command"].as_str().unwrap().contains("--max-pages 50"));
+    let config = Path::new(told["config_path"].as_str().unwrap());
+    assert!(config.starts_with(&app.dir) && config.ends_with("crawlroad.toml"));
     assert_eq!(site.hits("/"), 0, "checking does not ask for anything");
 
     let job = app.start(asked.clone()).await;
@@ -387,6 +396,13 @@ async fn from_the_start_to_the_recycle_bin() {
     let english = app.get(&format!("/api/crawls/{first}/data")).await;
     assert_eq!(data["pages"], english["pages"]);
     assert_ne!(data["rules"], english["rules"]);
+    let not_run = data["not_run"].as_array().unwrap();
+    let external = json!([
+        "broken-external-link",
+        "warning",
+        "Enlace externo que da error"
+    ]);
+    assert!(not_run.contains(&external), "{not_run:?}");
 
     // Compare it with the next one, that is worse. It has to be of another
     // second, or it would be the same crawl.
@@ -834,7 +850,7 @@ async fn only_its_own_pages_are_listened_to() {
     let rebound = format!("evil.example:{port}");
     let refused = (421, "wrong_address".to_string());
     for name in ["evil.example", "127.0.0.1", "", &localhost, &rebound] {
-        for first in [list, "GET /", "GET /app.js", "POST /api/enter"] {
+        for first in [list, "GET /", "GET /main.js", "POST /api/enter"] {
             let headers = [("Host", name), ("Authorization", &key)];
             assert_eq!(
                 attack(&app, first, &headers, "").await,
@@ -862,7 +878,7 @@ async fn only_its_own_pages_are_listened_to() {
         ("Sec-Fetch-Site", "cross-site"),
         ("Sec-Fetch-Site", "same-site"),
     ] {
-        for first in [list, "POST /api/enter", "POST /api/quit", "GET /app.js"] {
+        for first in [list, "POST /api/enter", "POST /api/quit", "GET /main.js"] {
             assert_eq!(
                 attack(&app, first, &with(&[more]), "").await,
                 refused,
@@ -1102,7 +1118,7 @@ async fn what_is_private_is_not_told_nor_written() {
 /// What a site writes goes to its report, that is a page of this same address.
 #[tokio::test]
 async fn a_hostile_site_does_not_get_to_the_application() {
-    let hostile = "</script><script src=/app.js></script><img src=x onerror=alert(1)>";
+    let hostile = "</script><script src=/main.js></script><img src=x onerror=alert(1)>";
     let site = serve(|_| {
         let escaped = hostile.replace('<', "&lt;");
         HashMap::from([("/", html(&escaped, "", "<a href=\"/a\">A</a>"))])
@@ -1148,7 +1164,7 @@ async fn a_hostile_site_does_not_get_to_the_application() {
         }
     }
     // Every answer, whatever it is, goes with the same guards.
-    for path in ["/", "/app.js", "/any/screen", "/api/about", "/nothing.js"] {
+    for path in ["/", "/main.js", "/any/screen", "/api/about", "/nothing.js"] {
         let answer = app.request(Method::GET, path).send().await.unwrap();
         for (name, value) in [
             ("x-content-type-options", "nosniff"),
@@ -1163,6 +1179,41 @@ async fn a_hostile_site_does_not_get_to_the_application() {
             .to_str()
             .unwrap();
         assert!(policy.contains("script-src 'self'") && !policy.contains("unsafe"));
+    }
+    app.close().await;
+}
+
+/// What `npm run build` leaves in `src/server/page/`, whole, with nothing that
+/// its policy would not let through.
+#[tokio::test]
+async fn the_application_comes_from_the_program() {
+    let app = app("application").await;
+    let page = app.get_text("/").await;
+    assert_eq!(page, app.get_text("/crawl/any/map").await);
+    for inline in ["<style", "style=\"", "<script>", "onload=", "<base"] {
+        assert!(!page.contains(inline), "{inline}");
+    }
+    let own = Regex::new(r#"(?:src|href)="(/[^"]+)""#).unwrap();
+    let mut files: Vec<String> = own.captures_iter(&page).map(|c| c[1].into()).collect();
+    files.sort();
+    assert_eq!(files, ["/main.js", "/styles.css"]);
+    let style = app.get_text("/styles.css").await;
+    let of_style = Regex::new(r#"url\(["']?([^"')]+)"#).unwrap();
+    files.extend(of_style.captures_iter(&style).map(|c| c[1].to_string()));
+    files.extend(["/licences.txt".into(), "/fonts/OFL.txt".into()]);
+    assert_eq!(files.len(), 7, "{files:?}");
+    for file in files {
+        let answer = app.request(Method::GET, &file).send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{file}");
+        let kind = answer.headers()["content-type"].to_str().unwrap();
+        let expected = match file.rsplit('.').next().unwrap() {
+            "js" => "text/javascript; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "woff2" => "font/woff2",
+            _ => "text/plain; charset=utf-8",
+        };
+        assert_eq!(kind, expected, "{file}");
+        assert!(!answer.bytes().await.unwrap().is_empty(), "{file}");
     }
     app.close().await;
 }

@@ -1,0 +1,191 @@
+.desk.is-urls {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.is-table {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding-bottom: 0;
+}
+.is-table > * {
+  flex: none;
+}
+.table-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.6rem 1rem;
+}
+.filters .grow {
+  flex: 1 1 14rem;
+  max-width: 26rem;
+}
+.filters .field:not(.grow) {
+  flex: 0 1 12.5rem;
+}
+.cols {
+  position: relative;
+}
+.cols summary {
+  list-style: none;
+}
+.cols summary::-webkit-details-marker {
+  display: none;
+}
+.cols fieldset {
+  position: absolute;
+  right: 0;
+  z-index: 6;
+  top: calc(100% + 0.3rem);
+  width: 13rem;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  background: var(--field);
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.2);
+}
+.t-status {
+  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.9rem;
+}
+.t-status .linkbtn {
+  color: var(--ink);
+}
+.is-table > .grid {
+  flex: 1 1 16rem;
+  min-height: 9rem;
+  overflow: auto;
+  border-top: var(--box) solid var(--line);
+  margin-inline: calc(-1 * clamp(1rem, 2.5vw, 2.25rem));
+  overscroll-behavior: contain;
+  contain: strict;
+}
+.grid:focus-visible {
+  outline: none;
+}
+.g-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--paper);
+  border-bottom: 1.5px solid var(--line);
+  min-width: var(--least);
+}
+.g-body {
+  position: relative;
+  min-width: var(--least);
+  background: var(--field);
+}
+.g-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  padding-inline: clamp(1rem, 2.5vw, 2.25rem);
+  width: 100%;
+}
+.g-body {
+  width: 100%;
+}
+.g-head {
+  width: 100%;
+}
+.g-body .g-row {
+  contain: strict;
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--row);
+  align-items: center;
+  border-bottom: 1px solid var(--hair);
+  cursor: pointer;
+}
+.g-body .g-row:hover {
+  background: var(--wash);
+}
+.g-row.is-shown {
+  background: var(--wash);
+  box-shadow: inset 5px 0 var(--ink);
+}
+.grid:focus-visible .g-row.is-at {
+  outline: 2.5px solid var(--ink);
+  outline-offset: -2.5px;
+}
+.g-row > div {
+  min-width: 0;
+  padding-right: 1rem;
+  white-space: nowrap;
+}
+.g-row .num {
+  text-align: right;
+}
+.g-status {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.cut-t {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 2.1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: inherit;
+}
+.g-head .num button {
+  justify-content: flex-end;
+}
+.g-head button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+[aria-sort] button::after {
+  content: '';
+  border: 0.28rem solid transparent;
+}
+[aria-sort='ascending'] button::after {
+  border-bottom-color: currentColor;
+  translate: 0 -0.14rem;
+}
+[aria-sort='descending'] button::after {
+  border-top-color: currentColor;
+  translate: 0 0.14rem;
+}
+.is-compact .g-row > div {
+  padding-right: 0.5rem;
+}
+.is-compact .g-row > div:last-child {
+  padding-right: 0;
+}
+.iss {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-right: 0.6rem;
+}
+.grid.is-compact .iss {
+  display: flex;
+  margin: 0;
+  line-height: 1.2;
+}

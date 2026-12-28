@@ -1,0 +1,60 @@
+<nav
+  class="strip"
+  [class.has-ended]="crawl().id === justEnded()"
+  [attr.aria-label]="w().strip.label"
+>
+  <ol class="boxes strip-head">
+    <li
+      appBox
+      to="map"
+      draw="start"
+      end="first"
+      [isSeen]="true"
+      [number]="t().num(crawl().data.summary.internal_urls)"
+      [heading]="w().strip.crawl"
+      [sub]="crawl().named ? w().strip.namedMap : w().strip.map"
+    ></li>
+  </ol>
+  <div class="strip-roll" #roll>
+    @for (group of groups(); track group.severity) {
+      <h2 class="bar">
+        {{ t().severity[group.severity].title }}
+        <span>{{ w().strip.onUrls(group.total, group.pages) }}</span>
+      </h2>
+      <ol class="boxes">
+        @for (rule of group.rules; track rule.code) {
+          <li
+            appBox
+            [to]="'problem/' + rule.code"
+            [draw]="group.sign"
+            [number]="t().num(rule.rows.length)"
+            [heading]="rule.title"
+            [isSeen]="lookedAt().has(rule.code)"
+            [isDone]="lookedAt().has(rule.code)"
+          ></li>
+        }
+      </ol>
+    } @empty {
+      <p class="strip-none"><svg appSign="ok"></svg>{{ w().strip.none }}</p>
+    }
+    <h2 class="bar is-thin">{{ w().strip.otherChecks }}</h2>
+    <ol class="boxes">
+      <li
+        appBox
+        to="quiet"
+        [isSeen]="true"
+        [number]="t().num(crawl().quiet.length)"
+        [heading]="w().strip.quiet"
+      ></li>
+      @if (crawl().data.not_run.length; as n) {
+        <li
+          appBox
+          to="not-run"
+          [number]="t().num(n)"
+          [heading]="w().strip.notRun"
+          [sub]="crawl().isWhole ? w().strip.notRunOther : w().strip.notRunText"
+        ></li>
+      }
+    </ol>
+  </div>
+</nav>

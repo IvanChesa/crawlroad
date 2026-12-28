@@ -1,0 +1,50 @@
+<section class="start" aria-labelledby="start-h">
+  <form novalidate (submit)="submit($event)">
+    <h1 id="start-h" appHeading>{{ w().home.title }}</h1>
+    @let error = wrong()?.field === 'address' ? wrong()?.text : '';
+    <div class="address" [class.is-wrong]="error">
+      <label class="vh" for="address">{{ w().home.address }}</label>
+      <input
+        #address
+        id="address"
+        name="address"
+        type="text"
+        inputmode="url"
+        autocomplete="url"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="example.com"
+        aria-describedby="oops summary"
+        [attr.aria-invalid]="error ? true : null"
+        [value]="form().address"
+        (input)="change({ address: address.value })"
+      />
+      <button type="submit" class="btn is-main">
+        {{ isStarting() ? w().home.starting : w().home.crawl }}
+      </button>
+    </div>
+    <p class="oops" id="oops">{{ error }}</p>
+    @for (text of missing(); track text) {
+      <p class="oops" [appRich]="text"></p>
+    }
+    <p class="summary">
+      <span id="summary">{{ sentence() }}</span>&ngsp;<button
+        type="button"
+        class="linkbtn"
+        aria-controls="options"
+        [attr.aria-expanded]="isOpen()"
+        (click)="isOpen.set(!isOpen())"
+      >
+        {{ isOpen() ? w().home.fold : w().home.change }}
+      </button>
+    </p>
+    @if (isOpen()) {
+      <app-options
+        [form]="form()"
+        [wrong]="wrong()"
+        [checked]="checked()"
+        (changed)="change($event)"
+      />
+    }
+  </form>
+</section>

@@ -17,6 +17,7 @@ use super::options::{self, AT_ONCE_MAX, Fields};
 use super::reply::{Refusal, Reply, json as reply_json, whole, wrong_method};
 use super::secret::Refused;
 use super::{App, files, guard, stream};
+use crate::config_file::CONFIG_FILE;
 use crate::explanations::Lang;
 use crate::kept::{Crawl, Edit, Listing, NOTE_MAX, Way};
 
@@ -28,8 +29,45 @@ const CRAWL_MAX: usize = 1 << 30;
 const SILENCE: Duration = Duration::from_secs(30);
 
 const PAGE: &str = include_str!("page/index.html");
-const SCRIPT: &str = include_str!("page/app.js");
-const STYLE: &str = include_str!("page/app.css");
+const HTML: &str = "text/html; charset=utf-8";
+const TEXT: &str = "text/plain; charset=utf-8";
+const FONT: &str = "font/woff2";
+
+/// The files of the application, as `npm run build` leaves them (see
+/// `app/README.md`), and the typefaces, that are the ones of the report.
+const FILES: &[(&str, &str, &[u8])] = &[
+    (
+        "main.js",
+        "text/javascript; charset=utf-8",
+        include_bytes!("page/main.js"),
+    ),
+    (
+        "styles.css",
+        "text/css; charset=utf-8",
+        include_bytes!("page/styles.css"),
+    ),
+    ("licences.txt", TEXT, include_bytes!("page/licences.txt")),
+    (
+        "fonts/Barlow-Medium.woff2",
+        FONT,
+        include_bytes!("../report/assets/fonts/Barlow-Medium.latin.woff2"),
+    ),
+    (
+        "fonts/Barlow-SemiBold.woff2",
+        FONT,
+        include_bytes!("../report/assets/fonts/Barlow-SemiBold.latin.woff2"),
+    ),
+    (
+        "fonts/BarlowCondensed-Bold.woff2",
+        FONT,
+        include_bytes!("../report/assets/fonts/BarlowCondensed-Bold.latin.woff2"),
+    ),
+    (
+        "fonts/OFL.txt",
+        TEXT,
+        include_bytes!("../report/assets/fonts/OFL.txt"),
+    ),
+];
 
 pub async fn answer(app: Arc<App>, request: Request<Incoming>) -> Reply {
     let (parts, body) = request.into_parts();
@@ -70,12 +108,15 @@ async fn route(app: Arc<App>, parts: Parts, body: Incoming) -> Reply {
                 Err(refused) => refused.into_text(),
             };
         }
-        ["app.js"] => Ok(whole(SCRIPT, "text/javascript; charset=utf-8")),
-        ["app.css"] => Ok(whole(STYLE, "text/css; charset=utf-8")),
-        // A file that is not there is not a page.
-        _ if steps.last().is_some_and(|last| last.contains('.')) => Err(Refusal::new("not_found")),
-        // The addresses of the application are its own business.
-        _ => Ok(whole(PAGE, "text/html; charset=utf-8")),
+        _ => match FILES.iter().find(|(name, ..)| *name == steps.join("/")) {
+            Some((_, kind, bytes)) => Ok(whole(*bytes, kind)),
+            // A file that is not there is not a page.
+            None if steps.last().is_some_and(|last| last.contains('.')) => {
+                Err(Refusal::new("not_found"))
+            }
+            // The addresses of the application are its own business.
+            None => Ok(whole(PAGE, HTML)),
+        },
     };
     done.unwrap_or_else(Refusal::into_reply)
 }
@@ -162,7 +203,10 @@ async fn api(
             let mut fields = fields(body, headers).await?;
             let cfg = options::config(&mut fields, &app.kept)?;
             fields.end()?;
-            Ok(reply_json(&options::told(&cfg)))
+            let mut told = options::told(&cfg);
+            let of_site = app.kept.site_folder(cfg.seed.as_str());
+            told["config_path"] = json!(of_site.join(CONFIG_FILE).to_string_lossy());
+            Ok(reply_json(&told))
         }
         ["job"] => {
             let mut fields = fields(body, headers).await?;
@@ -212,6 +256,7 @@ fn about(app: &App) -> Value {
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "folder": app.kept.root().to_string_lossy(),
+        "checks": crate::checks::RULES.len(),
         "defaults": options::defaults(),
         "limits": {
             "at_once": AT_ONCE_MAX,

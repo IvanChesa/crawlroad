@@ -1,0 +1,24 @@
+@if (isReady()) {
+  <app-strip />
+  <main class="desk" id="desk" tabindex="-1">
+    <router-outlet />
+  </main>
+  <app-sheet-panel class="dock" />
+} @else if (failed(); as failed) {
+  <main class="home" id="desk" tabindex="-1">
+    <div class="desk-in">
+      <h1 appHeading>{{ failed.isGone ? w().crawl.gone : w().crawl.cannotRead }}</h1>
+      <p class="big">{{ failed.why }}</p>
+      <p class="row">
+        <a class="btn is-main" routerLink="/">{{ w().crawl.toSites }}</a>
+        @if (!failed.isGone) {
+          <button type="button" class="btn" (click)="retry()">{{ w().door.tryAgain }}</button>
+        }
+      </p>
+    </div>
+  </main>
+} @else {
+  <main class="home" id="desk" tabindex="-1">
+    <p class="desk-in reading" role="status">{{ w().crawl.reading }}</p>
+  </main>
+}

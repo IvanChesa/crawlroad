@@ -1,0 +1,65 @@
+<header class="top">
+  <div class="top-row">
+    @if (place().screen === 'home') {
+      <p class="brand">Crawlroad</p>
+    } @else {
+      <a class="brand" routerLink="/"
+        ><svg appIcon="left"></svg><span>{{ w().top.sites }}</span></a
+      >
+    }
+    @if (site(); as site) {
+      <div class="top-where">
+        <p class="top-site">{{ site }}</p>
+        @if (place().screen === 'live') {
+          <span class="top-when is-text">{{
+            live.isRunning() && !live.hasLostCrawl() ? w().top.crawlingNow : w().top.notKept
+          }}</span>
+        } @else if (siblings().length > 1) {
+          <label class="top-when"
+            ><span class="vh">{{ w().top.pickCrawl }}</span
+            ><select #picker (change)="pick(picker.value)">
+              @for (crawl of siblings(); track crawl.id) {
+                <option [value]="crawl.id" [selected]="crawl.id === place().id">
+                  {{ name(crawl) }}
+                </option>
+              }
+            </select></label
+          >
+        } @else if (siblings()[0]; as crawl) {
+          <span class="top-when is-text">{{ name(crawl) }}</span>
+        }
+      </div>
+    }
+    <div class="top-tools">
+      <app-job-chip />
+      @if (place().screen === 'crawl' && open.kept(); as crawl) {
+        <button type="button" class="btn" (click)="start.repeat(crawl)">
+          {{ w().top.crawlAgain }}
+        </button>
+      }
+      <button type="button" class="btn" (click)="dialogs.ask({ kind: 'settings' })">
+        {{ w().top.settings }}
+      </button>
+    </div>
+  </div>
+  @if (place().screen === 'live' && live.isRunning()) {
+    <app-trip class="trip-slot" />
+  }
+  @if (api.door() === 'out' || live.isGone()) {
+    <div class="closed" role="alert">
+      <p>
+        @if (api.door() === 'out') {
+          <b>{{ w().top.outTitle }}</b>&ngsp;<span [appRich]="w().top.outText"></span>
+        } @else if (live.line() === 'closed') {
+          <b>{{ w().top.closedTitle }}</b> {{ w().top.closedText }}
+        } @else {
+          <b>{{ w().top.lostTitle }}</b> {{ w().top.lostText }}
+        }
+        @if (live.hasLostCrawl()) {
+          {{ w().top.closedLost }}
+        }
+      </p>
+      <button type="button" class="btn" (click)="connect()">{{ w().top.connect }}</button>
+    </div>
+  }
+</header>

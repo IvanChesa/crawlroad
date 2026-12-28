@@ -1,0 +1,190 @@
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button,
+select,
+summary,
+label:has(input[type='radio'], input[type='checkbox']) {
+  cursor: pointer;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.8rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: transparent;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.2;
+}
+.btn:hover:not(:disabled) {
+  background: var(--wash);
+}
+.btn.is-main {
+  background: var(--ink);
+  color: var(--paper);
+}
+.btn.is-main:hover:not(:disabled) {
+  background: var(--ink-2);
+  border-color: var(--ink-2);
+}
+.btn.is-small {
+  min-height: 2rem;
+  padding: 0.15rem 0.6rem;
+}
+.btn:disabled {
+  border-color: var(--hair);
+  color: var(--mute);
+  cursor: default;
+}
+.linkbtn,
+.url {
+  padding: 0.06rem 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+.linkbtn {
+  font-weight: 600;
+}
+.url {
+  min-width: 1.5rem;
+  overflow-wrap: anywhere;
+  text-decoration-color: var(--mute);
+}
+.url:hover,
+.linkbtn:hover {
+  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+}
+input:not([type='checkbox'], [type='radio']),
+select,
+textarea {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.6rem;
+  background: var(--field);
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+}
+textarea {
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+::placeholder {
+  color: var(--mute);
+  opacity: 1;
+}
+.field {
+  display: grid;
+  gap: 0.15rem;
+  align-content: start;
+}
+.field > span {
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+.field small {
+  color: var(--ink-2);
+}
+.field .short {
+  max-width: 8rem;
+}
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg label {
+  position: relative;
+}
+.seg label span {
+  display: grid;
+  place-items: center;
+  min-height: 2.25rem;
+  padding: 0.2rem 0.8rem;
+  margin-left: -1.5px;
+  border: 1.5px solid var(--ink);
+  font-weight: 600;
+}
+.seg label:first-of-type span {
+  margin-left: 0;
+  border-radius: 2px 0 0 2px;
+}
+.seg label:last-of-type span {
+  border-radius: 0 2px 2px 0;
+}
+.seg input:checked + span {
+  background: var(--ink);
+  color: var(--paper);
+}
+.seg input:focus-visible + span {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+  position: relative;
+  z-index: 1;
+}
+.tickbox {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: start;
+  padding: 0.2rem 0;
+}
+.tickbox input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--ink);
+}
+.tickbox b {
+  font-weight: 600;
+}
+.tickbox small {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 2.1rem;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.1rem;
+  padding: 0.15rem 0.6rem;
+  border: 1.5px solid var(--mute);
+  border-radius: 2px;
+  background: transparent;
+}
+.chip:hover {
+  border-color: var(--ink);
+}
+.chip b {
+  font-weight: 600;
+}
+.chip[aria-pressed='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font-weight: 600;
+}

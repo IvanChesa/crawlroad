@@ -1,0 +1,32 @@
+/* tokens
+   The same as in the reports. Colour is data: blue, amber and red are only on the marks
+   that say what state a URL is in. Everything else is ink on paper. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f2f4f3, #14191b);
+  --field: light-dark(#ffffff, #1d2427);
+  --wash: light-dark(#e6eae8, #263034);
+  --ink: light-dark(#161b1e, #e9eeec);
+  --ink-2: light-dark(#485154, #aab4b2);
+  --line: light-dark(#161b1e, #6b777a);
+  --hair: light-dark(#cdd4d2, #2f393d);
+  --mute: light-dark(#667073, #8d999b);
+  --road: light-dark(#161b1e, #aab4b2);
+  --blue: light-dark(#257de0, #338ced);
+  --amber: light-dark(#f2a600, #d28e05);
+  --amber-edge: light-dark(#7d5200, #d28e05);
+  --red: #dc3c3d;
+  --box: 2px; /* the lines of the roadbook */
+  --display:
+    'Barlow Condensed', Bahnschrift, 'DIN Alternate', 'Avenir Next Condensed', 'Roboto Condensed',
+    'Arial Narrow', sans-serif;
+  --text:
+    Barlow, Bahnschrift, 'Avenir Next', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, ui-monospace, monospace;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

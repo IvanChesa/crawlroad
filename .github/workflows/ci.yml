@@ -25,3 +25,25 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+
+  # The application of `crawlroad ui`. What it is built into is committed, so
+  # that Rust is enough to build the program: here it is built again, and it has
+  # to be the same.
+  app:
+    name: Application
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }

@@ -1,0 +1,37 @@
+<nav class="strip" [attr.aria-label]="w().strip.label">
+  <ol class="boxes strip-head">
+    <li
+      appBox
+      to="map"
+      draw="start"
+      end="first"
+      [isSeen]="true"
+      [heading]="w().strip.crawl"
+      [sub]="
+        live.isRunning()
+          ? live.hasLostCrawl()
+            ? w().top.notKept.toLowerCase()
+            : w().live.running
+          : w().shut.strip
+      "
+    ></li>
+  </ol>
+  <div class="strip-roll">
+    @if (live.isRunning()) {
+      <h2 class="bar">{{ w().live.asItArrives }}</h2>
+      <ol class="boxes">
+        @for (answer of answers(); track answer.key) {
+          <li appBox [draw]="answer.key" [number]="answer.n" [heading]="answer.label"></li>
+        }
+      </ol>
+      <h2 class="bar is-thin">{{ w().live.whenItEnds }}</h2>
+      <ol class="boxes">
+        <li appBox [number]="checks()" [heading]="w().live.checks" [sub]="w().live.checksText"></li>
+      </ol>
+    } @else {
+      <ol class="boxes">
+        <li appBox [sub]="w().shut.nothing"></li>
+      </ol>
+    }
+  </div>
+</nav>

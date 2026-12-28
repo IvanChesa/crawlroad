@@ -1,0 +1,5 @@
+/node_modules
+/.angular
+/dist
+# Made from the words of the report by tools/words.mjs
+/src/app/words/report

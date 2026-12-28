@@ -1,0 +1,52 @@
+<app-back-bar />
+@if (told(); as told) {
+  <div class="desk-in is-door">
+    <div class="shut" aria-hidden="true">
+      <svg viewBox="0 0 160 200">
+        <path class="way" d="M60 200V96" />
+        <path class="way" d="M22 92H98" />
+        <g [attr.class]="'sign s-' + told.mark" transform="translate(36 24) scale(3)">
+          <path [attr.d]="signs[told.mark]" />
+        </g>
+      </svg>
+    </div>
+    <div>
+      <h1 appHeading>{{ told.title }}</h1>
+      <p class="big">{{ told.text }}</p>
+      @if (told.todo.length) {
+        <h2>{{ w().shut.whatToTry }}</h2>
+        <ul class="todo">
+          @for (text of told.todo; track text) {
+            <li>
+              <span [appRich]="text"></span>
+              @if ($first && told.code) {
+                &ngsp;<code class="u">{{ told.code }}</code>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (told.note) {
+        <p>{{ told.note }}</p>
+      }
+      <p class="row">
+        @if (told.other; as other) {
+          <button type="button" class="btn is-main" (click)="crawlOther(other)">
+            {{ w().shut.elsewhere.crawl(siteOf(other)) }}
+          </button>
+        }
+        <button type="button" class="btn" [class.is-main]="!told.other" (click)="again()">
+          {{ w().shut.again }}
+        </button>
+        <button type="button" class="btn" (click)="change()">{{ w().shut.change }}</button>
+      </p>
+      @if (exact(); as exact) {
+        <details class="exact">
+          <summary>{{ w().shut.exact }}</summary>
+          <pre><code>{{ exact }}</code></pre>
+        </details>
+      }
+      <p class="small">{{ w().shut.notKept }}</p>
+    </div>
+  </div>
+}
