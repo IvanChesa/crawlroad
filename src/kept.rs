@@ -700,7 +700,7 @@ impl Unfinished {
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(None),
                 // Somebody has deleted the last crawl of the site, and its
                 // folder with it, since it was made.
-                Err(error) if error.kind() == io::ErrorKind::NotFound && tries > 0 => tries -= 1,
+                Err(error) if folder_was_deleted(&error) && tries > 0 => tries -= 1,
                 Err(error) => {
                     return Err(error)
                         .with_context(|| format!("could not create {}", part.display()));
@@ -754,6 +754,15 @@ fn make_site(dir: &Path) -> anyhow::Result<()> {
         Err(error) => Err(error).with_context(|| format!("could not read {}", dir.display())),
         Ok(_) => Ok(()),
     }
+}
+
+/// Whether something could not be made because the folder that it goes in has
+/// been deleted. macOS calls that an invalid argument (`EINVAL`) while the
+/// folder is still being deleted. The number, and not `InvalidInput`, which is
+/// also what a path that can never be made answers.
+fn folder_was_deleted(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound
+        || cfg!(target_os = "macos") && error.raw_os_error() == Some(22)
 }
 
 /// On Windows a folder cannot change its name while an antivirus or an indexer
