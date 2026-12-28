@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { JobTold, LiveRow, Settings } from './api-types';
+import { Api } from './api';
+import { CrawlRequest, JobTold, LiveRow, Settings } from './api-types';
 import { Live } from './live';
 
 const job = (id: string, from = 0): JobTold => ({
@@ -67,6 +68,17 @@ describe('what the program says while it crawls', () => {
       outcome: { kind: 'failed', error: { code: 'x', message: { en: '', es: '' } } },
     });
     expect(live.isNotKept()).toBe(true);
+  });
+
+  it('has started a crawl when the stream names it, and not before', async () => {
+    vi.spyOn(TestBed.inject(Api), 'post').mockResolvedValue({ job: 'two' });
+    let answer = '';
+    void live.start({} as CrawlRequest).then((said) => (answer = said));
+    await new Promise((done) => setTimeout(done));
+    expect(answer).toBe('');
+    live.take({ type: 'now', crawls: 0, job: job('two') });
+    await new Promise((done) => setTimeout(done));
+    expect(answer).toBe('started');
   });
 
   it('asks for the list of crawls when it changes', () => {
