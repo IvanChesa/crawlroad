@@ -16,8 +16,7 @@ test('nothing goes out of a narrow screen', async ({ app, shop, watch }) => {
       return [...document.querySelectorAll('body :not(.chips *)')]
         .filter((element) => element.checkVisibility())
         .filter((element) => element.getBoundingClientRect().right > width + 1)
-        .map((element) => element.cloneNode() as Element)
-        .map((element) => element.outerHTML);
+        .map(({ tagName, classList }) => `${tagName}.${classList}`);
     });
     expect.soft(out, name).toEqual([]);
   });
