@@ -291,8 +291,16 @@
 .crawls .sub {
   display: block;
 }
+/* High enough for a finger, one on top of the other, without moving the rest. */
 .crawls .url {
+  display: inline-block;
   font-weight: 600;
+  padding-top: 0.4rem;
+  margin-top: -0.4rem;
+}
+.crawls .linkbtn {
+  padding-block: 0.06rem 0.26rem;
+  margin-bottom: -0.2rem;
 }
 .crawls tbody tr:last-child > * {
   border-bottom: 0;
