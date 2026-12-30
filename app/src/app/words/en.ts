@@ -399,7 +399,7 @@ export const en = {
     crawls: (n: number) => count(n, 'crawl'),
     cutShort: ', cut short',
     lookedAt: (n: number, total: number) => `${num(n)} of ${count(total, 'problem')} looked at`,
-    crawlAgain: (site: string) => `Crawl ${site} again`,
+    crawlAgain: (site: string) => `Crawl again ${site}`,
     order: 'Order',
     orders: { last: 'Last crawled first', errors: 'Most errors first', name: 'By name' },
     noneCalled: 'No site has that name.',
