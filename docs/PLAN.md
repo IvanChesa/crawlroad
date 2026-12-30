@@ -120,7 +120,7 @@ Status on 2026-12-27:
   browser against the mockup, with a hostile site, one of 5,921 URLs and the program
   killed in the middle. Not tried in Firefox or Safari, on a real phone, with a screen
   reader, nor opening the folder on macOS and Linux.
-- **Next:** 5.4.
+- **Next:** 5.4, started on 2026-12-30.
 - 0.3 is not published: Iván said on 2026-12-27 to wait.
 
 ## 3. The field
@@ -443,7 +443,33 @@ browser; everything is still a single executable.
   - Repeating a crawl of a list asks for the list again. The mockup says that the user
     agent goes in `crawlroad.toml`, and it does not: it is an option of the crawl.
   - Whoever has Rust and not Node can still build the program.
-- **5.4 Packaging and end-to-end tests.**
+- **5.4 Packaging and end-to-end tests.** Two pull requests, in this order.
+  - **Tests in a browser.** The real program, with a local site made for it, used as a
+    person does: the first crawl, watching it, a problem and its sheet, marking it as
+    looked at, crawling again after a fix, what has changed, the table, handing over
+    (the files are downloaded and opened), the kept crawls, deleting one, settings,
+    both languages, stopping, and the program closed in the middle.
+    - Recommendation: Playwright, only for development. In the CI, with its Chromium,
+      Firefox and WebKit, which is the engine of Safari; on the computer of whoever
+      programs, with the Chrome that is already there, without downloading browsers.
+    - Also at 375 px, with the keyboard only, and with an automatic check of
+      accessibility in every screen, light and dark.
+    - No fixed waits. A test that fails now and then is a fault, of the test or of the
+      program: it is found, and not tried again until it passes.
+    - Never the real `~/Crawlroad`, nor anything left in the Recycle Bin.
+    - They are a job of the CI, of ten minutes at most.
+  - **What people download.** Whoever does not use a terminal has to be able to open the
+    application from the unpacked folder with a double click, on Windows, macOS and
+    Linux, and today they cannot. Recommendation: a small file next to the program that
+    runs `crawlroad ui`, and not a change in what the program does without arguments.
+    - The release job opens the application from every package it makes, on its own
+      system, and crawls a local site through it.
+    - Neither the program nor that file are signed: Windows and macOS warn about them.
+      The README says what is seen and what to do, without telling anybody to turn a
+      protection off for the whole computer.
+    - Opening the folder of the crawls has not been tried on macOS nor on Linux.
+    - No installers, no signing and no package managers: they cost money or accounts,
+      and are Iván's to decide. No version is published.
 - **5.5 The name of the agency on the reports.** Name and logo of whoever sends
   them. It changes the two reports and not the application. A mockup first.
 
