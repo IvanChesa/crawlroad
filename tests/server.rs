@@ -1414,14 +1414,18 @@ struct Program {
 
 impl Program {
     fn start(dir: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_crawlroad"))
-            .args(["ui", "--no-browser", "--folder"])
-            .arg(dir.join("crawls"))
-            .arg("--state")
-            .arg(dir.join("state"))
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        Self::of(
+            Command::new(env!("CARGO_BIN_EXE_crawlroad"))
+                .args(["ui", "--no-browser", "--folder"])
+                .arg(dir.join("crawls"))
+                .arg("--state")
+                .arg(dir.join("state")),
+        )
+    }
+
+    /// Whatever opens it.
+    fn of(command: &mut Command) -> Self {
+        let mut child = command.stdout(Stdio::piped()).spawn().unwrap();
         let mut lines = Vec::new();
         for line in BufReader::new(child.stdout.take().unwrap()).lines() {
             lines.push(line.unwrap());
@@ -1528,6 +1532,49 @@ async fn a_program_that_is_killed_leaves_nothing_shut() {
     assert_eq!(request.bearer_auth(key).send().await.unwrap().status(), 401);
     let key = second.enter(&second.page().1).await;
     second.ask(&key, "/api/quit", json!({})).await;
+}
+
+/// The window of a terminal, for the program to be in it. `script` is that: when
+/// it is killed, the terminal goes away with the program inside.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn closing_the_window_keeps_the_crawl() {
+    let site = slow().await;
+    let dir = folder("window");
+    let command = format!(
+        "exec '{}' ui --no-browser --folder '{}' --state '{}'",
+        env!("CARGO_BIN_EXE_crawlroad"),
+        dir.join("crawls").display(),
+        dir.join("state").display()
+    );
+    let mut window = Command::new("script");
+    window.args(["--quiet", "--command", &command, "/dev/null"]);
+    let mut first = Program::of(&mut window);
+    let key = first.enter(&first.page().1).await;
+    first
+        .ask(&key, "/api/job", json!({"address": site.url("/")}))
+        .await;
+    while site.hits("/page-1") == 0 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    first.child.kill().unwrap();
+    first.child.wait().unwrap();
+
+    // The program ends on its own, with the crawl in its folder.
+    let of_the_site = dir.join("crawls/127.0.0.1");
+    let kept = || {
+        let folders = fs::read_dir(&of_the_site).into_iter().flatten().flatten();
+        folders
+            .map(|folder| folder.path().join("crawl.json.gz"))
+            .any(|file| file.exists() && !file.to_string_lossy().contains(".part"))
+    };
+    for _ in 0..500 {
+        if kept() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the crawl was lost");
 }
 
 // ------------------------------------------------------------- the document

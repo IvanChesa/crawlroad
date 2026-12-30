@@ -490,7 +490,11 @@ async fn ui(
     tokio::spawn(async move {
         asked_to_end().await;
         if closer.is_crawling() {
-            eprintln!("Stopping the crawl to keep it. Again to lose it.");
+            // If the window was closed there is nowhere to write it.
+            let _ = writeln!(
+                std::io::stderr(),
+                "Stopping the crawl to keep it. Again to lose it."
+            );
         }
         closer.close();
         asked_to_end().await;
@@ -500,23 +504,48 @@ async fn ui(
     Ok(ExitCode::SUCCESS)
 }
 
-/// Ctrl+C, or what a Unix system says to a program to end.
+/// Ctrl+C, the window of the terminal being closed, or what a Unix system says
+/// to a program to end.
 async fn asked_to_end() {
     let interrupted = async {
         if tokio::signal::ctrl_c().await.is_err() {
             std::future::pending::<()>().await;
         }
     };
-    #[cfg(unix)]
-    if let Ok(mut ended) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-    {
-        tokio::select! {
-            () = interrupted => {}
-            _ = ended.recv() => {}
-        }
-        return;
+    tokio::select! {
+        () = interrupted => {}
+        () = told_to_end() => {}
     }
-    interrupted.await;
+}
+
+#[cfg(unix)]
+async fn told_to_end() {
+    use tokio::signal::unix::{SignalKind, signal};
+    async fn told(kind: SignalKind) {
+        match signal(kind) {
+            Ok(mut signal) => _ = signal.recv().await,
+            Err(_) => std::future::pending().await,
+        }
+    }
+    // With `nohup` a program goes on when the window is closed. There what it
+    // writes does not go to a window, and it is left as it is.
+    if std::io::stdout().is_terminal() {
+        tokio::select! {
+            () = told(SignalKind::terminate()) => {}
+            () = told(SignalKind::hangup()) => {}
+        }
+    } else {
+        told(SignalKind::terminate()).await;
+    }
+}
+
+#[cfg(windows)]
+async fn told_to_end() {
+    // Windows waits a few seconds for the program before it ends it.
+    match tokio::signal::windows::ctrl_close() {
+        Ok(mut closed) => _ = closed.recv().await,
+        Err(_) => std::future::pending().await,
+    }
 }
 
 #[tokio::main]
