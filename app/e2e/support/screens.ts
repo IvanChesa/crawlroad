@@ -60,7 +60,8 @@ export async function everyScreen(
   await expect(app.getByRole('dialog', { name: 'Quit with a crawl running?' })).toBeVisible();
   await lookAtDialog('quitting with a crawl running');
   apples.letGo();
-  await expect(app.getByRole('link', { name: shop.name, exact: true })).toBeVisible();
+  // The site is in the list since the crawl started: this is there when it has ended.
+  await expect(button('1 crawl')).toBeVisible();
 
   shop.becomes(shopAfter);
   await crawlWhole(app, shop);
