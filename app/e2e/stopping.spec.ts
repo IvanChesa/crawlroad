@@ -52,8 +52,7 @@ test('a second crawl waits for the first one, and starts by itself', async ({
     // The one that runs is seen from here, and from the chip at the top.
     await expect(app.getByRole('link', { name: `Watch the crawl of ${shop.name}` })).toBeVisible();
     apples.letGo();
-    await expect(app.locator('.site')).toHaveCount(2);
-    await expect(app.locator('.site.is-running')).toHaveCount(0);
+    await expect(app.getByRole('button', { name: '1 crawl', exact: true })).toHaveCount(2);
     await expect(app.getByRole('link', { name: other.name, exact: true })).toBeVisible();
   } finally {
     await other.close();
