@@ -65,7 +65,8 @@ export class SheetPanel {
   });
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
-  private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
+  // Its text is a component, and without `read` that is what the name gives.
+  private readonly heading = viewChild('heading', { read: ElementRef<HTMLElement> });
   private readonly body = viewChild<ElementRef<HTMLElement>>('body');
   private readonly beside = matchMedia('(min-width: 75rem)');
 

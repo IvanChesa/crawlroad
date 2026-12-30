@@ -34,7 +34,7 @@ test('the whole way with only the keyboard', async ({ app, shop }) => {
     const broken = app.getByRole('article').getByRole('button', { name: '/missing' });
     await tabTo(app, broken);
     await press('Enter');
-    await expect(sheet.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(sheet.getByRole('heading', { level: 1 })).toBeFocused();
     await press('Escape');
     await expect(sheet).toBeHidden();
     await expect(broken).toBeFocused();
@@ -80,7 +80,7 @@ test('the whole way with only the keyboard', async ({ app, shop }) => {
     await press('PageDown');
     await expect(app.getByRole('listbox').nth(1)).toBeFocused();
     await press('Enter');
-    await expect(sheet.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(sheet.getByRole('heading', { level: 1 })).toBeFocused();
     await press('Escape');
     await expect(app.getByRole('listbox').nth(1)).toBeFocused();
   });
