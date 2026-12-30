@@ -51,15 +51,49 @@ nothing else installed.
 | Linux (x64) | `crawlroad-linux-x64.tar.gz` |
 | Linux (arm64) | `crawlroad-linux-arm64.tar.gz` |
 
-**Windows.** Download the zip and choose "Extract all". Open a terminal in the
-extracted folder (right-click, "Open in Terminal") and run:
+#### Open it without a terminal
+
+Unpack what you downloaded and, in the folder that comes out, open the file next to the
+program. [The application](#in-the-browser-crawlroad-ui) opens in your browser.
+
+| System | What to do |
+|--------|------|
+| Windows | Right-click the zip, "Extract all…", and double-click `Open Crawlroad.cmd` |
+| macOS | Double-click the download, and then `Open Crawlroad.command` |
+| Linux | Extract it, and open `Open Crawlroad.sh`. In GNOME (Ubuntu, Fedora): right-click, "Run as a Program". Others ask what to do with it: run it, or execute it |
+
+It also opens a window with some text, except in some Linux desktops. Leave it there
+while you work: closing it closes Crawlroad. If a crawl is running, what it has read is
+kept.
+
+**The first time, your system will warn you.** Neither the program nor that file is
+signed, so it cannot tell you who made them. [Check the download](#check-the-download)
+if you want to be sure that it is the one of this page. Then:
+
+- **Windows** says that it protected your PC, or asks if you are sure that you want to
+  open the file. Choose "More info" and "Run anyway", or "Open". If Smart App Control
+  is on, it can block the program, and it has no exceptions for a single one: do not
+  turn it off for Crawlroad.
+- **macOS** says that it was not opened. Close the warning with "Done", go to System
+  Settings > Privacy & Security, and at the end of that page choose "Open Anyway". It
+  can ask twice, for `Open Crawlroad.command` and for `crawlroad`: then do it again and
+  open the first one once more. Apple [explains
+  it](https://support.apple.com/en-us/102445). Whoever prefers a terminal can do the
+  same with one command, only for that folder:
+  `xattr -dr com.apple.quarantine crawlroad-macos-arm64`.
+
+These steps let through these two files, and nothing else. No protection of the
+computer has to be turned off.
+
+#### Use it in a terminal
+
+**Windows.** In the extracted folder, right-click, "Open in Terminal", and run:
 
 ```powershell
 .\crawlroad.exe https://example.com
 ```
 
-The program is not signed, so Windows may show a warning the first time. To
-use it from any folder, add its folder to your `PATH`.
+To use it from any folder, add its folder to your `PATH`.
 
 **macOS and Linux.** In a terminal, with the file for your system:
 
@@ -69,15 +103,15 @@ tar -xzf crawlroad-macos-arm64.tar.gz
 ./crawlroad-macos-arm64/crawlroad https://example.com
 ```
 
-To use it from any folder, move `crawlroad` to one in your `PATH`, such as
-`/usr/local/bin`. The program is not signed by Apple: if you download it with
-a browser instead of `curl`, macOS blocks it until you run
-`xattr -d com.apple.quarantine` on the extracted `crawlroad`.
+macOS does not warn about what is downloaded with `curl`. To use it from any folder,
+move `crawlroad` to one in your `PATH`, such as `/usr/local/bin`.
 
 On Linux the program uses the system's root certificates. A desktop or a server
 has them; a minimal container may need the `ca-certificates` package.
 
-**Check the download** (optional). Each release has a `SHA256SUMS` file. Your
+#### Check the download
+
+Each release has a `SHA256SUMS` file. Your
 file's sum must be the one listed there:
 
 ```sh
@@ -179,8 +213,8 @@ and on which URLs, one after another until the end, where the report is.
   `--folder`, until you delete them. Two crawls of a site can be compared.
 - **The files are the same**: `report.html`, the CSV files, `crawl.json` and the
   sitemap. A `crawl.json` made on the command line can be added too.
-- **Closing the tab does not close the program.** Quit it from Settings, or with
-  Ctrl+C in the terminal.
+- **Closing the tab does not close the program.** Quit it from Settings, with
+  Ctrl+C in the terminal, or closing the window of the terminal.
 
 In English and Spanish. The settings file of `--config` is only for the command line for
 now. `--no-browser` prints the address instead of opening it, and `--port` changes the

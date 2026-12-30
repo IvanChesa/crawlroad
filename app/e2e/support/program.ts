@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 export const ROOT = resolve(import.meta.dirname, '../../..');
-const EXE = process.platform === 'win32' ? '.exe' : '';
+export const EXE = process.platform === 'win32' ? '.exe' : '';
 
 /** Without `CRAWLROAD_BIN` it is the one of this repository, that is built before the tests. */
-export const isOwnProgram = !process.env['CRAWLROAD_BIN'];
+export const isOwnProgram = !process.env['CRAWLROAD_BIN'] && !process.env['CRAWLROAD_PACKAGE'];
 const BIN = process.env['CRAWLROAD_BIN'] ?? join(ROOT, `target/debug/crawlroad${EXE}`);
 
 /** A line with an address that works once. */
@@ -73,17 +73,21 @@ export class Program {
 
   private run(env: NodeJS.ProcessEnv = {}): ChildProcess {
     const [port, state] = [String(this.port), join(this.home, 'state')];
-    const args = ['ui', '--no-browser', '--port', port, '--folder', this.folder, '--state', state];
-    return spawn(BIN, args, {
-      // On Linux the Recycle Bin is in the data of the user.
-      env: { ...process.env, XDG_DATA_HOME: join(this.home, 'data'), ...env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    const args = ['--no-browser', '--port', port, '--folder', this.folder, '--state', state];
+    // On Linux the Recycle Bin is in the data of the user.
+    return start(BIN, args, { XDG_DATA_HOME: join(this.home, 'data'), ...env });
   }
 }
 
-async function addressFrom(program: ChildProcess): Promise<string> {
+export const start = (program: string, args: string[], env: NodeJS.ProcessEnv = {}): ChildProcess =>
+  spawn(program, ['ui', ...args], {
+    env: { ...process.env, ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+
+/** What it says when it opens. */
+export async function addressFrom(program: ChildProcess): Promise<string> {
   let said = '';
   return new Promise((found, fail) => {
     const listen = (text: Buffer) => {

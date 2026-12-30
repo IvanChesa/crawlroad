@@ -13,6 +13,8 @@ const viewport = { width: 1440, height: 900 };
 
 export default defineConfig({
   testDir: '.',
+  // What is downloaded has its own test, that the workflow of the versions runs.
+  [process.env['CRAWLROAD_PACKAGE'] ? 'testMatch' : 'testIgnore']: 'package.spec.ts',
   outputDir: '../dist-e2e/results',
   globalSetup: './setup.ts',
   fullyParallel: true,
