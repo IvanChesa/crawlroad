@@ -13,6 +13,9 @@ on:
       - .github/workflows/release.yml
       - Cargo.toml
       - Cargo.lock
+      - packaging/**
+      - app/e2e/package.spec.ts
+      - app/e2e/support/desktop.ts
   workflow_dispatch:
 
 permissions:
@@ -120,14 +123,19 @@ jobs:
       - name: Package (zip)
         if: runner.os == 'Windows'
         run: |
-          mkdir dist
-          7z a "dist/$PACKAGE.zip" "./$BIN_DIR/crawlroad.exe" ./README.md ./LICENSE ./src/report/assets/fonts/OFL.txt ./src/server/page/licences.txt
+          mkdir -p dist stage
+          cp "$BIN_DIR/crawlroad.exe" README.md LICENSE src/report/assets/fonts/OFL.txt src/server/page/licences.txt stage/
+          cp packaging/open-crawlroad.cmd "stage/Open Crawlroad.cmd"
+          7z a "dist/$PACKAGE.zip" ./stage/*
 
       - name: Package (tar.gz)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist "stage/$PACKAGE"
           cp "$BIN_DIR/crawlroad" README.md LICENSE src/report/assets/fonts/OFL.txt src/server/page/licences.txt "stage/$PACKAGE/"
+          # What each system can open with a double click has its own ending.
+          [[ "$RUNNER_OS" == macOS ]] && opener="Open Crawlroad.command" || opener="Open Crawlroad.sh"
+          install -m 755 packaging/open-crawlroad.sh "stage/$PACKAGE/$opener"
           tar -czf "dist/$PACKAGE.tar.gz" -C stage "$PACKAGE"
 
       # Runs what was packaged, not what was built. The one-page crawl is
@@ -137,22 +145,56 @@ jobs:
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          mkdir try
+          # What the second download of the same file is called: the spaces and
+          # the brackets are not to be in the way of anything.
+          try="try/crawlroad (1)"
+          mkdir -p "$try"
+          echo "CRAWLROAD_PACKAGE=$GITHUB_WORKSPACE/$try" >> "$GITHUB_ENV"
           if [[ "$RUNNER_OS" == Windows ]]; then
-            7z x -otry "dist/$PACKAGE.zip"
-            program=try/crawlroad.exe
+            7z x "-o$try" "dist/$PACKAGE.zip"
+            program=$try/crawlroad.exe
           else
-            tar -xzf "dist/$PACKAGE.tar.gz" -C try --strip-components 1
-            program=try/crawlroad
+            tar -xzf "dist/$PACKAGE.tar.gz" -C "$try" --strip-components 1
+            program=$try/crawlroad
           fi
-          ls -l try
-          test -f try/README.md
-          test -f try/LICENSE
-          test -f try/OFL.txt
-          test -f try/licences.txt
+          ls -l "$try"
+          test -f "$try/README.md"
+          test -f "$try/LICENSE"
+          test -f "$try/OFL.txt"
+          test -f "$try/licences.txt"
           [[ "$("$program" --version | tr -d '\r')" == "crawlroad $VERSION" ]]
           "$program" https://ivanchesa.com --max-pages 1 --no-sitemap --quiet | tee summary.txt
           grep -Eq 'Failed requests +0' summary.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # What `xdg-open` opens a folder with, and a screen to see it.
+      - name: Install a file manager
+        if: runner.os == 'Linux'
+        run: sudo apt-get install --yes xvfb xdg-utils xdotool pcmanfm
+
+      # app/e2e/package.spec.ts: the application, opened as somebody who has
+      # just downloaded it does.
+      - name: Open the application with a double click, and crawl a site
+        working-directory: app
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          screen=()
+          [[ "$RUNNER_OS" == Linux ]] && screen=(xvfb-run --auto-servernum)
+          "${screen[@]}" npm run e2e -- --project chromium
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-${{ matrix.name }}
+          path: app/dist-e2e
+          if-no-files-found: ignore
+          retention-days: 7
 
       - uses: actions/upload-artifact@v7
         with:

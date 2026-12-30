@@ -56,20 +56,27 @@ pre-release, which is not shown as the latest version.
 2. It builds for Windows (x64), macOS (Intel and Apple silicon) and Linux (x64
    and arm64).
 3. It packages each executable with `README.md`, `LICENSE`, `OFL.txt` (the
-   licence of the typefaces) and `licences.txt` (the ones of what the
-   application is built with), and tests what it packaged: it starts, says the
-   right version and reads a page of https://ivanchesa.com.
-4. It computes the checksums and saves them in `SHA256SUMS`.
-5. It creates the version on GitHub Releases, already public, with the six
+   licence of the typefaces), `licences.txt` (the ones of what the application
+   is built with) and the file that opens the application with a double click,
+   from `packaging/`: `Open Crawlroad.cmd`, `.command` or `.sh`.
+4. It tests what it packaged, on each system: the program starts, says the
+   right version and reads a page of https://ivanchesa.com. Then it opens the
+   application as a double click does, sees that it opens the browser, crawls a
+   local site in it, opens the folder of the crawls, and closes it
+   (`app/e2e/package.spec.ts`).
+5. It computes the checksums and saves them in `SHA256SUMS`.
+6. It creates the version on GitHub Releases, already public, with the six
    files.
 
-If something fails before step 5, nothing is created.
+If something fails before step 6, nothing is created.
 
 ## 5. Check it
 
 At https://github.com/IvanChesa/crawlroad/releases: the six files are there and
-the text is the one in `CHANGELOG.md`. Download the Windows one and run
-`.\crawlroad.exe --version`.
+the text is the one in `CHANGELOG.md`. Download the Windows one with a browser,
+extract it, and open `Open Crawlroad.cmd` with a double click: the CI cannot
+see the warning of an unsigned file, and it has to be the one that the README
+says.
 
 ## 6. Publish on crates.io
 

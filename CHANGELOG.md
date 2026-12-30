@@ -178,6 +178,10 @@ a public interface: any change to them is listed here.
   folder `Crawlroad` of the user, or in the one of `--folder`. It only listens to the
   computer that it runs on. Its interface is in `docs/API.md`. Building the program needs
   Rust 1.89, and nothing else: the application is in the repository already built.
+- The downloads open the application with a double click, without a terminal: next to
+  the program there is an `Open Crawlroad.cmd` (Windows), `.command` (macOS) or `.sh`
+  (Linux). Closing the window that it opens closes the program, and keeps the crawl
+  that was running.
 
 ### Changed
 

@@ -1,3 +1,5 @@
 * text=auto eol=lf
+# cmd.exe does not always understand the other ends of line.
+*.cmd text eol=crlf
 # Built from app/: see app/README.md.
 /src/server/page/** linguist-generated
