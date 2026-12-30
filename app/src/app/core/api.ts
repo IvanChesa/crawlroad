@@ -41,6 +41,11 @@ export class Api {
       if (this.door() === 'out') void this.connect();
       else this.newKeys.update((n) => n + 1);
     });
+    // The address that the program gives, written in a tab where the application already is: only what
+    // goes after the `#` changes, and then the browser does not load the page.
+    addEventListener('hashchange', () => {
+      if (TICKET.test(location.hash)) location.reload();
+    });
   }
 
   /** The first thing that the page does: change the ticket of its address for a key. */

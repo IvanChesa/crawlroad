@@ -61,7 +61,6 @@ test('quitting with a crawl running, and keeping it', async ({ app, shop, progra
   await ask.getByRole('button', { name: 'Keep it and quit' }).click();
   await expect(app.locator('.toast')).toContainText('The crawl has been kept.');
   expect(await program.ended()).toBe(0);
-  await app.goto('about:blank');
   await app.goto(await program.open());
   await app.getByRole('button', { name: '1 crawl', exact: true }).click();
   await expect(app.getByText('Stopped by hand.')).toBeVisible();
@@ -88,7 +87,6 @@ test('an address only opens one page, and a second one is asked of the program',
   watch.allow(/401/);
   await app.reload();
   await expect(app.getByText('This page is not connected to Crawlroad').first()).toBeVisible();
-  await app.goto('about:blank');
   await app.goto(await program.anotherPage());
   await expect(app.getByRole('heading', { name: 'Which site?' })).toBeVisible();
   expect(new URL(app.url()).hash).toBe('');
