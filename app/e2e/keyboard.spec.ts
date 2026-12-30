@@ -92,9 +92,9 @@ test('the whole way with only the keyboard', async ({ app, shop }) => {
     const dialog = app.getByRole('dialog', { name: 'Settings' });
     await expect(dialog).toBeVisible();
     await tabTo(app, dialog.getByRole('radio', { name: 'English' }));
-    await press('ArrowLeft');
-    await expect(app.locator('html')).toHaveAttribute('lang', 'es');
     await press('ArrowRight');
+    await expect(app.locator('html')).toHaveAttribute('lang', 'es');
+    await press('ArrowLeft');
     await expect(app.locator('html')).toHaveAttribute('lang', 'en');
     await press('Escape');
     await expect(dialog).toBeHidden();

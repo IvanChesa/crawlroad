@@ -2,15 +2,24 @@ import { crawlWhole } from './support/actions';
 import { everyScreen } from './support/screens';
 import { expect, test } from './support/test';
 
-test.use({ viewport: { width: 375, height: 812 } });
+// Without movement: a sheet that is coming in is still out.
+test.use({
+  viewport: { width: 375, height: 812 },
+  contextOptions: { reducedMotion: 'reduce' },
+});
 
 test('nothing goes out of a narrow screen', async ({ app, shop, watch }) => {
   await everyScreen({ app, shop, watch }, async (name) => {
-    const { asked, there } = await app.evaluate(() => {
-      const page = document.documentElement;
-      return { asked: page.scrollWidth, there: page.clientWidth };
+    const out = await app.evaluate(() => {
+      // The chips are the only thing that is moved sideways.
+      const width = document.documentElement.clientWidth;
+      return [...document.querySelectorAll('body :not(.chips *)')]
+        .filter((element) => element.checkVisibility())
+        .filter((element) => element.getBoundingClientRect().right > width + 1)
+        .map((element) => element.cloneNode() as Element)
+        .map((element) => element.outerHTML);
     });
-    expect.soft(asked, name).toBeLessThanOrEqual(there);
+    expect.soft(out, name).toEqual([]);
   });
 });
 

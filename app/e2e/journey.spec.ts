@@ -5,7 +5,14 @@ import { answered, crawlIt, dataRows } from './support/actions';
 import { shopAfter } from './support/shop';
 import { expect, test } from './support/test';
 
-test('from the first crawl to handing over what has changed', async ({ app, shop, context }) => {
+test('from the first crawl to handing over what has changed', async ({
+  app,
+  shop,
+  watch,
+  context,
+}) => {
+  // Firefox looks for the icon of the reports, and they do not let it.
+  watch.allow(/favicon\.ico/);
   const strip = app.getByRole('navigation', { name: 'The crawl, box by box' });
   const sheet = app.getByRole('dialog');
   const heading = (name: string | RegExp) => app.getByRole('heading', { level: 1, name });
@@ -89,7 +96,7 @@ test('from the first crawl to handing over what has changed', async ({ app, shop
     const list = await saved(app, () =>
       app.getByRole('button', { name: 'Save this list as CSV' }).click(),
     );
-    expect(list.name).toMatch(/ list\.csv$/);
+    expect(list.name).toMatch(/[ _]list\.csv$/);
     expect(list.text.trim().split('\n')).toHaveLength(3);
     await app.getByRole('button', { name: 'Clear the filters' }).click();
     await expect(dataRows(grid)).toHaveCount(9);

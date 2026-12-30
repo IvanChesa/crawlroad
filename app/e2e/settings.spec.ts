@@ -57,8 +57,8 @@ test('the folder of the crawls is told, and opened', async ({ app, program }) =>
     await mkdir(bin);
     await writeFile(join(bin, 'xdg-open'), `#!/bin/sh\nprintf %s "$1" > '${bin}/opened'\n`);
     await chmod(join(bin, 'xdg-open'), 0o755);
-    await program.kill();
     await app.goto('about:blank');
+    await program.kill();
     await app.goto(await program.open({ PATH: `${bin}${delimiter}${process.env['PATH']}` }));
     opened = () => readFile(join(bin, 'opened'), 'utf8').catch(() => '');
   } else {
