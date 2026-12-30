@@ -94,17 +94,6 @@ jobs:
           - name: macos-arm64
             os: macos-latest
             target: aarch64-apple-darwin
-          - name: macos-x64
-            os: macos-26-intel
-            target: x86_64-apple-darwin
-          # musl: one static file that does not depend on the glibc version
-          # of the distribution.
-          - name: linux-x64
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-musl
-          - name: linux-arm64
-            os: ubuntu-26.04-arm
-            target: aarch64-unknown-linux-musl
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
       PACKAGE: crawlroad-${{ matrix.name }}
@@ -166,93 +155,39 @@ jobs:
           "$program" https://ivanchesa.com --max-pages 1 --no-sitemap --quiet | tee summary.txt
           grep -Eq 'Failed requests +0' summary.txt
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      # What `xdg-open` opens a folder with, and a screen to see it.
-      - name: Install a file manager
-        if: runner.os == 'Linux'
-        run: sudo apt-get install --yes xvfb xdg-utils xdotool pcmanfm
-
-      # app/e2e/package.spec.ts: the application, opened as somebody who has
-      # just downloaded it does.
-      - name: Open the application with a double click, and crawl a site
-        working-directory: app
+      - name: What is seen the first time
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          screen=()
-          [[ "$RUNNER_OS" == Linux ]] && screen=(xvfb-run --auto-servernum)
-          "${screen[@]}" npm run e2e -- --project chromium
-
-      - uses: actions/upload-artifact@v7
-        if: failure()
-        with:
-          name: browser-${{ matrix.name }}
-          path: app/dist-e2e
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.PACKAGE }}
-          path: dist/*
-          if-no-files-found: error
-
-  checksums:
-    name: Checksums
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: crawlroad-*
-          path: dist
-          merge-multiple: true
-
-      - name: Compute SHA-256 sums
-        working-directory: dist
-        run: |
-          sha256sum crawlroad-* > SHA256SUMS
-          cat SHA256SUMS
-          [[ $(wc -l < SHA256SUMS) -eq 5 ]]
-
+          mkdir shots; cd shots
+          dir="$CRAWLROAD_PACKAGE"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            for f in "$dir"/*; do xattr -w com.apple.quarantine "0083;$(printf %x $(date +%s));Safari;" "$f"; done
+            xattr -l "$dir"/*
+            spctl --status || true
+            spctl -a -vv -t open "$dir/Open Crawlroad.command" || true
+            spctl -a -vv "$dir/crawlroad" || true
+            open "$dir/Open Crawlroad.command" || true
+            sleep 12; screencapture -x 1.png || true
+            osascript -e 'tell application "System Events" to get name of every window of every process whose visible is true' || true
+            killall CoreServicesUIAgent || true
+            xattr -d com.apple.quarantine "$dir/Open Crawlroad.command"
+            open "$dir/Open Crawlroad.command" || true
+            sleep 12; screencapture -x 2.png || true
+            curl -sI http://127.0.0.1:7623/ | head -1 || true
+          else
+            powershell -NoProfile -Command '
+              $d = $env:CRAWLROAD_PACKAGE
+              Get-ChildItem $d | % { Set-Content -LiteralPath $_.FullName -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3" }
+              Start-Process explorer.exe -ArgumentList ("`"" + (Join-Path $d "Open Crawlroad.cmd").Replace("/","\\") + "`"")
+              Start-Sleep 12
+              Get-Process | ? MainWindowTitle | select ProcessName, MainWindowTitle | ft
+              Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $i.Save("$PWD\1.png")'
+          fi
       - uses: actions/upload-artifact@v7
         with:
-          name: release-files
-          path: dist/*
-          if-no-files-found: error
+          name: shots-${{ matrix.name }}
+          path: shots
 
-  publish:
-    name: Create the GitHub release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [check, checksums]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-files
-          path: dist
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-notes
-
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          options=()
-          # v1.0.0-rc.1 and the like never become "latest".
-          [[ "$GITHUB_REF_NAME" == *-* ]] && options+=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file notes.md \
-            "${options[@]}"
