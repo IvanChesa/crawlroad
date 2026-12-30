@@ -398,7 +398,7 @@ export const es: AppWords = {
     cutShort: ', a medias',
     lookedAt: (n, total) =>
       `${num(n)} de ${count(total, 'problema')} ${total === 1 ? 'visto' : 'vistos'}`,
-    crawlAgain: (site) => `Rastrear ${site} otra vez`,
+    crawlAgain: (site) => `Rastrear otra vez ${site}`,
     order: 'Orden',
     orders: {
       last: 'Los últimos rastreados',

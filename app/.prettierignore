@@ -1,5 +1,6 @@
 node_modules/
 .angular/
 dist/
+dist-e2e/
 src/app/words/report/
 package-lock.json

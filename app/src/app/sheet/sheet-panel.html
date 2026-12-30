@@ -6,7 +6,7 @@
 >
   @if (page(); as page) {
     <div class="sheet-in">
-      <header class="sheet-head">
+      <div class="sheet-head">
         <p class="sheet-status">
           <svg [appSign]="mark()"></svg><b>{{ urlWords.status(page) }}</b>
           @if (urlWords.hasKind(page)) {
@@ -27,12 +27,12 @@
             {{ t().pageHtml.copyUrl }}
           </button>
         </p>
-      </header>
+      </div>
       <div #body class="sheet-body" tabindex="0" role="region" aria-labelledby="sheet-h">
         <app-sheet-body class="holder" [page]="page" />
       </div>
       @if (position() || backTo()) {
-        <footer class="sheet-foot">
+        <div class="sheet-foot">
           @if (position()) {
             <button
               type="button"
@@ -63,7 +63,7 @@
               {{ t().pageHtml.next }}
             </button>
           }
-        </footer>
+        </div>
       }
     </div>
   }
