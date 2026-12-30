@@ -22,11 +22,33 @@ npm start
 The program says an address that ends in `#` and a ticket. Open it with 4200
 instead of 4351: `http://localhost:4200/#…`.
 
-Before calling something finished: `npm run lint`, `npm test` and
-`npm run build`.
+Before calling something finished: `npm run lint`, `npm test`, `npm run build`
+and `npm run e2e`.
 
 `npm test` also opens the HTML report of the program (`tools/report.test.mjs`),
 that says some of the same things with its own script.
+
+## The tests in a browser
+
+`npm run e2e` builds the program and uses it as a person would, with a site of
+this computer: `e2e/`, with [Playwright](https://playwright.dev). They use the
+Chrome that is installed, with a profile that is thrown away. `CI` has the three
+engines, and it is the only place where Firefox and WebKit (Safari) are seen.
+What they see is what `npm run build` left: run it first if you touched `src/`.
+
+- One test: `npm run e2e -- closed`, or `-g "part of its name"`. With `--ui` it
+  is seen while it goes.
+- When one fails, `npx playwright show-report dist-e2e/report` has the page at
+  each step. In CI it is in the files of the job.
+- `CRAWLROAD_BIN=some/crawlroad` tests that program, and not the one of here.
+- Every program that they open has its own folder, that is deleted at the end.
+  What they delete on Windows goes through the Recycle Bin of the user, and they
+  take it out of there.
+- Nothing waits for a fixed time: a test holds an answer of the site for the
+  crawl to be at a known point (`Site.hold`), and waits for what is seen. A test
+  that fails now and then is a fault of somebody: it is not tried again.
+- Whatever they look at, they also fail if there is an error in the console, or
+  if a page asks for something outside of the program.
 
 ## How it gets into the program
 

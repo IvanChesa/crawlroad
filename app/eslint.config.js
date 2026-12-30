@@ -4,7 +4,7 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  { ignores: ['dist/', '.angular/', 'src/app/words/report/'] },
+  { ignores: ['dist/', 'dist-e2e/', '.angular/', 'src/app/words/report/'] },
   {
     files: ['**/*.ts'],
     extends: [
@@ -36,6 +36,11 @@ export default defineConfig([
         })),
       ],
     },
+  },
+  {
+    // Playwright reads there which fixtures are used, even when they are none.
+    files: ['e2e/**/*.ts'],
+    rules: { 'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }] },
   },
   {
     files: ['**/*.html'],
